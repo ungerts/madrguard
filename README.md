@@ -27,6 +27,19 @@ cargo install --locked --path crates/madrguard-cli
 
 This installs the `madrguard` binary. Rust 1.88 or newer is required.
 
+### Container image
+
+A container image for `linux/amd64` and `linux/arm64` is published to the
+GitHub Container Registry with each release. Mount the repository at `/work`:
+
+```shell
+docker run --rm -v "$PWD:/work" ghcr.io/ungerts/madrguard:0.1.0 check docs/decisions
+```
+
+Without arguments the image runs `check .`. It contains only the static
+binary and root certificates for `--check-links`, and runs as a non-root user,
+so use `--fix` only on a mount the user `65532` may write to.
+
 ## Usage
 
 ```shell

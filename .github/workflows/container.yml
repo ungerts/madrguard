@@ -1,0 +1,96 @@
+name: Container
+
+# Builds the madrguard container image for linux/amd64 and linux/arm64 and
+# pushes it to the GitHub Container Registry (ghcr.io) when a version tag is
+# pushed. It can also be started by hand for an existing tag.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build, for example v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Use this workflow's Dockerfile for tags that predate it
+        if: hashFiles('Dockerfile') == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in Dockerfile .dockerignore; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/$f?ref=$GITHUB_SHA" \
+              -H "Accept: application/vnd.github.raw" > "$f"
+          done
+      - name: Tag must match the workspace version
+        id: meta
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match workspace version $version"
+            exit 1
+          fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          minor="${version%.*}"
+          tags="$image:$version,$image:$minor"
+          case "$version" in
+            *-*) ;;                      # no moving tags for pre-release suffixes
+            *) tags="$tags,$image:latest" ;;
+          esac
+          {
+            echo "version=$version"
+            echo "image=$image"
+            echo "tags=$tags"
+            echo "revision=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build for smoke test (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          load: true
+          tags: madrguard:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test
+        run: |
+          docker run --rm madrguard:smoke --version | grep -Fx "madrguard ${{ steps.meta.outputs.version }}"
+          docker run --rm -v "$PWD:/work:ro" madrguard:smoke check docs/decisions
+      - name: Build and push (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

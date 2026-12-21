@@ -94,3 +94,10 @@ Linux (x86_64), Windows (x86_64) and macOS (aarch64, x86_64), and creates the
 release with the archives, a `SHA256SUMS` file and the changelog section as
 notes. Versions `0.x` and versions with a suffix (`1.0.0-rc.1`) are marked as
 pre-releases.
+
+The same tag starts `.github/workflows/container.yml`. It builds the image
+from the `Dockerfile` for `linux/amd64` and `linux/arm64`, tests it, and pushes
+it to `ghcr.io/ungerts/madrguard` with the tags `<version>`, `<major>.<minor>`
+and `latest` (no `latest` for versions with a suffix). It can be started by
+hand for an existing tag (`gh workflow run container.yml -f tag=v<version>`).
+Build the image locally with `docker build -t madrguard .`.

@@ -1,0 +1,8 @@
+.git
+.github
+target
+reports
+scripts
+prompt.txt
+Dockerfile
+.dockerignore

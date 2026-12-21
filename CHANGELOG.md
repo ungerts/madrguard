@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Container image `ghcr.io/ungerts/madrguard` for `linux/amd64` and
+  `linux/arm64`, published with each release.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added
