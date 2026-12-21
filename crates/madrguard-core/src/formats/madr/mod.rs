@@ -47,7 +47,8 @@ pub fn parse(document: &SourceDocument) -> ParsedDocument {
     ParsedDocument {
         format: InputFormat::Madr,
         adr,
-        syntax: FormatSyntax::Markdown(syntax),
+        syntax: FormatSyntax::Markdown(Box::new(syntax)),
+        complete: true,
     }
 }
 

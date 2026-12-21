@@ -1,4 +1,4 @@
-use super::{adr_directories, is_markdown};
+use super::adr_directories;
 use crate::diagnostics::Severity;
 use crate::rules::{
     Category, Check, Finding, Formats, Needs, Rule, RuleMeta, RuleOption, Sink, WorkspaceContext,
@@ -12,7 +12,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: Formats::Any,
         summary: "ADR directories must contain only ADRs",
-        description: "Reports files in an ADR directory that are not Markdown files and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. Only directories whose complete listing is known are checked. This replaces madrlint's `.madrlintignore` file with a configuration setting.",
+        description: "Reports files in an ADR directory that are not ADR files (Markdown, or YAML when YADR is enabled in `files.formats`) and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. Only directories whose complete listing is known are checked. This replaces madrlint's `.madrlintignore` file with a configuration setting.",
         rationale: "The directory listing serves as an overview of all decisions.",
         valid_example: "decisions/\n├── 0001-use-postgresql.md\n└── images/\n    └── overview.png",
         invalid_example: "decisions/\n├── 0001-use-postgresql.md\n└── overview.png",
@@ -30,7 +30,7 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
     for dir in adr_directories(ctx).into_iter().filter(|d| d.complete) {
-        for file in dir.files.iter().filter(|f| !is_markdown(f)) {
+        for file in dir.files.iter().filter(|f| !dir.is_adr_file(f)) {
             sink.report(
                 Finding::new(
                     file.clone(),
@@ -65,6 +65,23 @@ mod tests {
             paths(&run("MG505", &ws, Config::default())),
             vec!["adr/0002-b.yaml", "adr/notes.txt", "adr/overview.png"]
         );
+    }
+
+    #[test]
+    fn yadr_files_are_expected_when_enabled() {
+        use super::super::test_support::yadr_config;
+        let ws = listed(&["0001-a.md", "0002-b.yaml", "notes.txt"]);
+        assert_eq!(
+            paths(&run("MG505", &ws, yadr_config())),
+            vec!["adr/notes.txt"]
+        );
+        // A directory with only YADR files is an ADR directory too.
+        let ws = listed(&["0001-a.yaml", "notes.txt"]);
+        assert_eq!(
+            paths(&run("MG505", &ws, yadr_config())),
+            vec!["adr/notes.txt"]
+        );
+        assert!(run("MG505", &ws, Config::default()).is_empty());
     }
 
     #[test]

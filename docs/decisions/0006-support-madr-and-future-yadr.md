@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0012
 date: 2026-12-21
 decision-makers: Tobias Unger
 ---
@@ -42,3 +42,7 @@ resolves aliases for `chosen-option` references, validates against the YADR
 JSON schema, and populates `Adr` directly; YADR-specific rules use
 `Formats::Only(&[InputFormat::Yadr])`. Detection stays explicit (by extension
 plus a required YADR marker or configuration), never by guessing.
+
+Superseded by
+[ADR 0012](0012-support-yadr-as-opt-in-format.md), which implements YADR
+support as an opt-in format.

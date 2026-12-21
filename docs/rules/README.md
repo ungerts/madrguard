@@ -17,6 +17,10 @@
 | [MG111](#mg111) | `misplaced-subsection` | structure | warning |  | MADR07a, MADR07b |
 | [MG112](#mg112) | `title-not-first` | structure | warning |  | MADR08a |
 | [MG113](#mg113) | `section-order` | structure | warning |  | MADR08b |
+| [MG114](#mg114) | `yadr-syntax` | structure | error |  |  |
+| [MG115](#mg115) | `yadr-unknown-key` | structure | warning |  |  |
+| [MG116](#mg116) | `yadr-value-type` | structure | error |  |  |
+| [MG117](#mg117) | `yadr-missing-element` | structure | warning |  |  |
 | [MG201](#mg201) | `front-matter-syntax` | metadata | error |  | MADR21 |
 | [MG202](#mg202) | `front-matter-duplicate-key` | metadata | error |  |  |
 | [MG203](#mg203) | `front-matter-trailing-whitespace` | metadata | warning | yes |  |
@@ -36,6 +40,7 @@
 | [MG504](#mg504) | `numbering-gap` | organization | warning |  | MADR41b |
 | [MG505](#mg505) | `unexpected-file` | organization | warning |  | MADR42 |
 | [MG601](#mg601) | `unknown-chosen-option` | semantic | warning |  |  |
+| [MG602](#mg602) | `unknown-option-id` | semantic | warning |  |  |
 
 <a name="mg101"></a>
 
@@ -50,7 +55,7 @@ The ADR must have a non-empty title.
 * Fixable: no
 * madrlint equivalent: `MADR01a`
 
-Reports ADRs without a title. In MADR, the title is the first level 1 heading; a heading without text counts as missing.
+Reports ADRs without a title. In MADR, the title is the first level 1 heading; a heading without text counts as missing. In YADR, it is the `title` key; a null or empty value counts as missing.
 
 **Why:** The title names the decision and is how readers find and refer to it.
 
@@ -84,7 +89,7 @@ The ADR must describe its context and problem statement.
 * Fixable: no
 * madrlint equivalent: `MADR01b`
 
-Reports ADRs without a context and problem statement. In MADR, the section headings `Context and Problem Statement`, `Context and Problem` and `Context` are accepted (case-insensitive).
+Reports ADRs without a context and problem statement. In MADR, the section headings `Context and Problem Statement`, `Context and Problem` and `Context` are accepted (case-insensitive). In YADR, it is the `context-and-problem-statement` key; a null or empty value counts as missing.
 
 **Why:** Without the problem, a decision cannot be understood or re-evaluated later.
 
@@ -122,7 +127,7 @@ The ADR must list the considered options.
 * Fixable: no
 * madrlint equivalent: `MADR01c`
 
-Reports ADRs without considered options. In MADR, the section headings `Considered Options`, `Considered Alternatives`, `Explored Options` and `Explored Alternatives` are accepted (case-insensitive).
+Reports ADRs without considered options. In MADR, the section headings `Considered Options`, `Considered Alternatives`, `Explored Options` and `Explored Alternatives` are accepted (case-insensitive). In YADR, it is the `considered-options` sequence; a null value or an empty sequence counts as missing.
 
 **Why:** A decision is only meaningful in comparison to its alternatives.
 
@@ -162,7 +167,7 @@ The ADR must state the decision outcome.
 * Fixable: no
 * madrlint equivalent: `MADR01d`
 
-Reports ADRs without a decision outcome (in MADR, a `Decision Outcome` section).
+Reports ADRs without a decision outcome (in MADR, a `Decision Outcome` section; in YADR, a `decision-outcome` mapping).
 
 **Why:** The outcome is the decision itself; an ADR without it records no decision.
 
@@ -243,7 +248,7 @@ The decision outcome must name the chosen option.
 * Fixable: no
 * madrlint equivalent: `MADR03a`
 
-Reports a decision outcome that does not name the chosen option. In MADR, a paragraph or list item of `Decision Outcome` must contain `Chosen option:` (also accepted: `Chosen alternative:`, `Selected option:`, `Selected alternative:`, and the MADR 4.x development wording `We chose option`), matched case-insensitively at word boundaries and ignoring inline formatting. The statement must name an option: `Chosen option:` with nothing after it does not count. An outcome written only as subsections (for example `### Option 2`) is reported too, because the statement must be in the section's own text. Empty outcome sections are left to MG105.
+Reports a decision outcome that does not name the chosen option. In MADR, a paragraph or list item of `Decision Outcome` must contain `Chosen option:` (also accepted: `Chosen alternative:`, `Selected option:`, `Selected alternative:`, and the MADR 4.x development wording `We chose option`), matched case-insensitively at word boundaries and ignoring inline formatting. The statement must name an option: `Chosen option:` with nothing after it does not count. An outcome written only as subsections (for example `### Option 2`) is reported too, because the statement must be in the section's own text. Empty outcome sections are left to MG105. In YADR, `decision-outcome.chosen-option.link` must be present and not empty.
 
 **Why:** Readers look for the decision first; an outcome without a clearly named choice is ambiguous.
 
@@ -313,7 +318,7 @@ The chosen option must be justified.
 * Fixable: no
 * madrlint equivalent: `MADR04`
 
-Reports a chosen option without a recognizable justification. For MADR this is a heuristic: after the option title, the statement must contain one of the whole words `because`, `since`, `as`, `rationale`, `reason(s)`, `reasoning`, `justification`, `justified`, `motivation` or `motivated`, or end with a colon followed by a list of reasons. Words inside the quoted option title and keywords embedded in other words (`was`, `reasonable`, `easy`) do not count (see madrlint issue #40). The check cannot judge whether the reason is good.
+Reports a chosen option without a recognizable justification. For MADR this is a heuristic: after the option title, the statement must contain one of the whole words `because`, `since`, `as`, `rationale`, `reason(s)`, `reasoning`, `justification`, `justified`, `motivation` or `motivated`, or end with a colon followed by a list of reasons. Words inside the quoted option title and keywords embedded in other words (`was`, `reasonable`, `easy`) do not count (see madrlint issue #40). In YADR, `decision-outcome.chosen-option.justification` must be present and not empty. The check cannot judge whether the reason is good.
 
 **Why:** The reason for a decision is needed to judge whether it still holds when circumstances change.
 
@@ -544,6 +549,131 @@ Which database?
 ## Decision Outcome
 
 Chosen option: "PostgreSQL", because the team knows it well.
+```
+
+<a name="mg114"></a>
+
+## MG114 `yadr-syntax`
+
+A YADR document must be one valid YAML mapping with unique keys.
+
+* Category: structure
+* Default severity: error
+* Scope: Document
+* Formats: yadr
+* Fixable: no
+
+Reports YADR documents that are not valid YAML, are empty, whose root is not a mapping, that contain more than one YAML document, or that repeat a key in the same mapping. When the document cannot be read, format-independent rules are skipped instead of reporting every element as missing.
+
+**Why:** A document that YAML tools cannot load, or load differently, cannot be validated or rendered reliably. YAML requires unique keys, but many loaders silently keep one of the values.
+
+Violation:
+
+```markdown
+title: Use PostgreSQL
+title: Use MongoDB
+considered-options: [PostgreSQL
+```
+
+Compliant:
+
+```markdown
+title: Use PostgreSQL
+considered-options:
+  - &postgresql PostgreSQL
+```
+
+<a name="mg115"></a>
+
+## MG115 `yadr-unknown-key`
+
+YADR documents should only use keys defined by the YADR schema.
+
+* Category: structure
+* Default severity: warning
+* Scope: Document
+* Formats: yadr
+* Fixable: no
+
+Reports keys that the YADR schema (adr/yadr 0.1.0) does not define, at the top level and inside `metadata`, `decision-outcome`, `chosen-option`, `consequences` and the entries of `pros-and-cons-of-the-options`. The option IDs that key `pros-and-cons-of-the-options` are free. A key that belongs to another mapping (such as a top-level `confirmation`, which belongs in `decision-outcome`) is reported with its place; otherwise a close known key is suggested. The keys `good` and `bad` of the YADR bare template are reported with the schema names `positive` and `negative`; they are still read as consequences.
+
+**Why:** A misspelled key (`decision-driver`, `consequence`) is silently ignored by tools, so the element looks missing or the content is lost.
+
+Violation:
+
+```markdown
+decision-driver:
+  - durability
+```
+
+Compliant:
+
+```markdown
+decision-drivers:
+  - durability
+```
+
+<a name="mg116"></a>
+
+## MG116 `yadr-value-type`
+
+YADR values must have the types defined by the YADR schema.
+
+* Category: structure
+* Default severity: error
+* Scope: Document
+* Formats: yadr
+* Fixable: no
+
+Reports values of known YADR keys whose type differs from the YADR schema (adr/yadr 0.1.0): strings (for example `title`, `metadata.status`, `metadata.decision-makers`, `chosen-option.link`), sequences of strings (`decision-drivers`, `considered-options`, `pros`, `cons`, the consequence lists) and mappings (`metadata`, `decision-outcome`, `chosen-option`, `consequences`, each entry of `pros-and-cons-of-the-options`). Any non-null scalar counts as a string, and an alias counts as the anchored value. Null values are left to the rules for missing elements.
+
+**Why:** Tools that convert YADR to JSON and validate it against the schema reject such documents, and renderers may drop the value.
+
+Violation:
+
+```markdown
+decision-drivers: durability and cost
+```
+
+Compliant:
+
+```markdown
+decision-drivers:
+  - durability
+  - cost
+```
+
+<a name="mg117"></a>
+
+## MG117 `yadr-missing-element`
+
+YADR documents should contain the elements the YADR schema requires.
+
+* Category: structure
+* Default severity: warning
+* Scope: Document
+* Formats: yadr
+* Fixable: no
+
+Reports elements that the YADR schema (adr/yadr 0.1.0) requires and that are absent or null: `decision-drivers`, `decision-outcome.consequences`, `consequences.neutral`, and `pros` and `cons` in each entry of `pros-and-cons-of-the-options`. An empty sequence (`neutral: []`) is accepted. The other required elements (title, context and problem statement, considered options, decision outcome, chosen option and justification) are reported by MG101-MG108. The YADR full template calls decision drivers and consequences optional, which is why this rule is a warning.
+
+**Why:** Documents that lack schema-required elements fail validation against the YADR JSON schema, even though the YADR templates present some of them as optional.
+
+Violation:
+
+```markdown
+decision-outcome:
+  consequences:
+    positive: [fast]
+```
+
+Compliant:
+
+```markdown
+decision-outcome:
+  consequences:
+    positive: [fast]
+    neutral: []
 ```
 
 <a name="mg201"></a>
@@ -974,7 +1104,7 @@ Orders must survive a restart.
 
 ## MG501 `invalid-filename`
 
-ADR file names must follow `NNNN-brief-description.md`.
+ADR file names must follow `NNNN-brief-description.md` (or `.yaml` for YADR).
 
 * Category: organization
 * Default severity: error
@@ -985,7 +1115,7 @@ ADR file names must follow `NNNN-brief-description.md`.
 * Setting `organization.number_width`: Number of digits (default 4).
 * Setting `organization.ignore`: Glob patterns of files to skip.
 
-Reports Markdown files in ADR directories whose names do not consist of a number with exactly `organization.number_width` digits (default 4), a hyphen, a description without whitespace, and the `.md` extension. Files matching `organization.ignore` (by default README.md, index.md, template files and hidden files) are not checked. Files are never renamed automatically.
+Reports ADR files (Markdown, and YAML when YADR is enabled) in ADR directories whose names do not consist of a number with exactly `organization.number_width` digits (default 4), a hyphen, a description without whitespace, and the conventional extension of the format: `.md` for MADR, `.yaml` for YADR. Files matching `organization.ignore` (by default README.md, index.md, template files and hidden files) are not checked. Files are never renamed automatically.
 
 **Why:** Fixed-width numbers keep the files sorted, and the description tells what a decision is about without opening the file.
 
@@ -1120,7 +1250,7 @@ ADR directories must contain only ADRs.
 * madrlint equivalent: `MADR42`
 * Setting `organization.ignore`: Glob patterns of files allowed in ADR directories.
 
-Reports files in an ADR directory that are not Markdown files and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. Only directories whose complete listing is known are checked. This replaces madrlint's `.madrlintignore` file with a configuration setting.
+Reports files in an ADR directory that are not ADR files (Markdown, or YAML when YADR is enabled in `files.formats`) and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. Only directories whose complete listing is known are checked. This replaces madrlint's `.madrlintignore` file with a configuration setting.
 
 **Why:** The directory listing serves as an overview of all decisions.
 
@@ -1181,4 +1311,42 @@ Compliant:
 ## Decision Outcome
 
 Chosen option: "PostgreSQL", because the team knows it well.
+```
+
+<a name="mg602"></a>
+
+## MG602 `unknown-option-id`
+
+Pros and cons must belong to a considered option.
+
+* Category: semantic
+* Default severity: warning
+* Scope: Document
+* Formats: yadr
+* Fixable: no
+
+Reports keys of `pros-and-cons-of-the-options` in YADR documents that match no considered option. Option IDs are the YAML anchors of the `considered-options` items (`- &postgresql PostgreSQL` has the ID `postgresql`). As the YADR templates allow, a key may also be an option title, compared like the chosen option in MG601. Skipped when `considered-options` is not a sequence.
+
+**Why:** Pros and cons that cannot be matched to an option are easy to misread, and usually come from a renamed option or a typo.
+
+Violation:
+
+```markdown
+considered-options:
+  - &postgresql PostgreSQL
+pros-and-cons-of-the-options:
+  postgres:
+    pros: [mature]
+    cons: []
+```
+
+Compliant:
+
+```markdown
+considered-options:
+  - &postgresql PostgreSQL
+pros-and-cons-of-the-options:
+  postgresql:
+    pros: [mature]
+    cons: []
 ```

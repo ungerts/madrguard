@@ -19,7 +19,8 @@ Decision Records.
 * Rules are pure and deterministic; report unknown facts as skipped checks,
   not as violations.
 * Format-independent rules read `ctx.adr()`; Markdown-specific rules read
-  `ctx.markdown()` and use `MADR_ONLY`.
+  `ctx.markdown()` and use `MADR_ONLY`; YADR-specific rules read
+  `ctx.yadr()` and use `YADR_ONLY`.
 * Do not expose parser types (`pulldown-cmark`, `saphyr-parser`) in public
   APIs.
 * Tests must not access public websites.

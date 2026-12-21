@@ -1,11 +1,13 @@
 //! MG5xx: organization of ADR directories.
 //!
-//! An *ADR directory* is a directory that contains at least one Markdown
-//! lint target. Rules about numbering and unexpected files need the complete
-//! directory listing (the workspace *inventory*), which is independent of
-//! which files were selected for document linting: files excluded from
-//! linting, and files that are not Markdown at all, are still part of the
-//! inventory. Only `organization.ignore` removes files from these rules.
+//! An *ADR directory* is a directory that contains at least one lint target
+//! in an enabled format (`files.formats`). *ADR files* are files with an
+//! extension of an enabled format (Markdown, and YAML when YADR is enabled).
+//! Rules about numbering and unexpected files need the complete directory
+//! listing (the workspace *inventory*), which is independent of which files
+//! were selected for document linting: files excluded from linting, and
+//! files that are not ADR files at all, are still part of the inventory.
+//! Only `organization.ignore` removes files from these rules.
 
 pub(crate) mod duplicate_number;
 pub(crate) mod invalid_filename;
@@ -15,8 +17,7 @@ pub(crate) mod unexpected_file;
 
 use std::collections::BTreeMap;
 
-use crate::config::FileMatcher;
-use crate::formats::InputFormat;
+use crate::config::{FileMatcher, FilesConfig};
 use crate::model::AdrId;
 use crate::resources::Requirements;
 use crate::rules::WorkspaceContext;
@@ -31,18 +32,25 @@ pub(super) struct AdrDirectory {
     pub complete: bool,
     /// Non-ignored files, sorted.
     pub files: Vec<RelPath>,
+    /// File selection settings, for the enabled formats.
+    files_config: FilesConfig,
 }
 
 impl AdrDirectory {
-    /// Markdown files.
-    pub fn markdown(&self) -> impl Iterator<Item = &RelPath> {
-        self.files.iter().filter(|p| is_markdown(p))
+    /// Whether `path` is an ADR file (an enabled format's extension).
+    pub fn is_adr_file(&self, path: &RelPath) -> bool {
+        self.files_config.is_adr_path(path)
     }
 
-    /// Markdown files with a number prefix, sorted by number then path.
+    /// ADR files.
+    pub fn adr_files(&self) -> impl Iterator<Item = &RelPath> {
+        self.files.iter().filter(|p| self.is_adr_file(p))
+    }
+
+    /// ADR files with a number prefix, sorted by number then path.
     pub fn numbered(&self) -> Vec<(AdrId, &RelPath)> {
         let mut numbered: Vec<_> = self
-            .markdown()
+            .adr_files()
             .filter_map(|p| Some((AdrId::from_file_name(p.file_name()?)?, p)))
             .collect();
         numbered.sort_by(|a, b| (a.0.number, a.1).cmp(&(b.0.number, b.1)));
@@ -50,21 +58,18 @@ impl AdrDirectory {
     }
 }
 
-pub(super) fn is_markdown(path: &RelPath) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
-}
-
 fn ignore_matcher(ctx: &WorkspaceContext<'_>) -> Option<FileMatcher> {
     FileMatcher::new(&ctx.config.organization.ignore, "organization.ignore").ok()
 }
 
-/// Parent directories of Markdown lint targets.
+/// Parent directories of lint targets in enabled formats.
 fn directory_paths(ctx: &WorkspaceContext<'_>) -> Vec<RelPath> {
     let mut dirs: Vec<RelPath> = ctx
         .workspace
         .targets()
-        .filter(|p| matches!(ctx.workspace.format(p), Some(Ok(InputFormat::Madr))))
+        .filter(|p| {
+            matches!(ctx.workspace.format(p), Some(Ok(format)) if ctx.config.files.enables(*format))
+        })
         .filter_map(RelPath::parent)
         .collect();
     dirs.sort();
@@ -102,6 +107,7 @@ pub(super) fn adr_directories(ctx: &WorkspaceContext<'_>) -> Vec<AdrDirectory> {
                 path: dir,
                 complete,
                 files: files.into_iter().filter(|p| !ignored(p)).collect(),
+                files_config: ctx.config.files.clone(),
             }
         })
         .collect()
@@ -125,13 +131,16 @@ pub(super) mod test_support {
     use crate::source::SourceDocument;
     use crate::workspace::Workspace;
 
-    /// A listed directory `adr` with the given files; Markdown files are targets.
+    /// A listed directory `adr` with the given files; Markdown and YAML
+    /// files are targets.
     pub fn listed(files: &[&str]) -> Workspace {
         let mut ws = Workspace::new();
         for f in files {
             let p = path(&format!("adr/{f}"));
             if f.ends_with(".md") {
                 ws.add_target(SourceDocument::new(p, "# T\n"));
+            } else if f.ends_with(".yaml") {
+                ws.add_target(SourceDocument::new(p, "title: T\n"));
             } else {
                 ws.add_file(p);
             }
@@ -139,6 +148,8 @@ pub(super) mod test_support {
         ws.mark_listed(path("adr"));
         ws
     }
+
+    pub(crate) use crate::rules::testing::yadr_config;
 
     pub fn run(rule: &str, ws: &Workspace, config: Config) -> Vec<Diagnostic> {
         run_workspace(rule, ws, config, &ResourceResults::disabled())

@@ -9,7 +9,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Error,
         formats: Formats::Any,
         summary: "The ADR must have a non-empty title",
-        description: "Reports ADRs without a title. In MADR, the title is the first level 1 heading; a heading without text counts as missing.",
+        description: "Reports ADRs without a title. In MADR, the title is the first level 1 heading; a heading without text counts as missing. In YADR, it is the `title` key; a null or empty value counts as missing.",
         rationale: "The title names the decision and is how readers find and refer to it.",
         valid_example: "# Use PostgreSQL for Persistence\n\n## Context and Problem Statement\n...",
         invalid_example: "## Context and Problem Statement\n\nOrders must survive a restart.",
@@ -26,11 +26,17 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     match &ctx.adr().title {
         None => sink.report(
             ctx.finding(ctx.start_span(), "the ADR has no title")
-                .help("add a level 1 heading that states the decision, such as `# Use PostgreSQL for Persistence`"),
+                .help(ctx.for_format(
+                    "add a level 1 heading that states the decision, such as `# Use PostgreSQL for Persistence`",
+                    "add a `title` key that states the decision, such as `title: Use PostgreSQL for Persistence`",
+                )),
         ),
         Some(title) if title.value.trim().is_empty() => sink.report(
             ctx.finding(title.span, "the title is empty")
-                .help("write the decision into the level 1 heading"),
+                .help(ctx.for_format(
+                    "write the decision into the level 1 heading",
+                    "write the decision into the `title` value",
+                )),
         ),
         Some(_) => {}
     }

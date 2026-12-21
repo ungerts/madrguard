@@ -9,10 +9,13 @@ use crate::config::{Config, ConfigError, resolve_rules};
 use crate::diagnostics::{
     Diagnostic, Location, OperationalFailure, RelatedLocation, Report, Severity, SkippedCheck,
 };
+use crate::formats::{InputFormat, ParsedDocument, UnsupportedFormat};
 use crate::resources::{Requirements, ResourceResults};
-use crate::rules::{Check, DocumentContext, Finding, Needs, Rule, Sink, Skip, WorkspaceContext};
+use crate::rules::{
+    Check, DocumentContext, Finding, Formats, Needs, Rule, Sink, Skip, WorkspaceContext,
+};
 use crate::source::{RelPath, SourceDocument, Span};
-use crate::workspace::Workspace;
+use crate::workspace::{DocumentRef, Workspace};
 
 /// A configured linter.
 #[derive(Debug, Clone)]
@@ -57,8 +60,8 @@ impl Linter {
             match rule.needs {
                 Needs::Nothing => {}
                 Needs::Document(needs) => {
-                    for document in workspace.target_documents() {
-                        if !rule.meta.formats.includes(document.parsed.format) {
+                    for document in self.target_documents(workspace) {
+                        if !applies(rule, document.parsed) {
                             continue;
                         }
                         let ctx = DocumentContext {
@@ -89,7 +92,7 @@ impl Linter {
     pub fn check_workspace(&self, workspace: &Workspace, resources: &ResourceResults) -> Report {
         let mut report = Report::default();
         for path in workspace.targets() {
-            match workspace.format(path) {
+            match self.format(workspace, path) {
                 Some(Err(unsupported)) => report.failures.push(OperationalFailure {
                     path: Some(path.clone()),
                     message: unsupported.to_string(),
@@ -103,8 +106,17 @@ impl Linter {
             let mut sink = Sink::default();
             match rule.check {
                 Check::Document(check) => {
-                    for document in workspace.target_documents() {
+                    for document in self.target_documents(workspace) {
                         if !rule.meta.formats.includes(document.parsed.format) {
+                            continue;
+                        }
+                        if !applies(rule, document.parsed) {
+                            // Absent elements are unknown, not missing.
+                            sink.skip(
+                                document.source.path().clone(),
+                                None,
+                                "the document could not be read; see the format's syntax rule",
+                            );
                             continue;
                         }
                         let ctx = DocumentContext {
@@ -140,6 +152,31 @@ impl Linter {
         report
     }
 
+    /// The format of a known document as the configuration sees it: formats
+    /// that are not enabled in `files.formats` are unsupported.
+    #[must_use]
+    pub fn format(
+        &self,
+        workspace: &Workspace,
+        path: &RelPath,
+    ) -> Option<Result<InputFormat, UnsupportedFormat>> {
+        workspace.format(path).map(|format| match format {
+            Ok(f) if !self.config.files.enables(*f) => Err(UnsupportedFormat::not_enabled(*f)),
+            other => other.clone(),
+        })
+    }
+
+    /// Analyzable lint targets in enabled formats, parsed.
+    fn target_documents<'w>(
+        &'w self,
+        workspace: &'w Workspace,
+    ) -> impl Iterator<Item = DocumentRef<'w>> + 'w {
+        workspace
+            .targets()
+            .filter(|path| matches!(self.format(workspace, path), Some(Ok(_))))
+            .filter_map(|path| workspace.document(path))
+    }
+
     /// Analyzes a single in-memory document without any knowledge of the
     /// surrounding project. Checks that need such knowledge (local link
     /// targets, directory organization) are reported as skipped.
@@ -149,6 +186,13 @@ impl Linter {
         workspace.add_target(document);
         self.check_workspace(&workspace, &ResourceResults::disabled())
     }
+}
+
+/// Whether a rule runs on a document: its format must match, and
+/// format-independent rules need complete semantics.
+fn applies(rule: &Rule, parsed: &ParsedDocument) -> bool {
+    rule.meta.formats.includes(parsed.format)
+        && (parsed.complete || !matches!(rule.meta.formats, Formats::Any))
 }
 
 fn location(workspace: &Workspace, path: RelPath, span: Option<Span>) -> Location {
@@ -203,6 +247,7 @@ fn to_skipped(workspace: &Workspace, rule: &Rule, skip: Skip) -> SkippedCheck {
 mod tests {
     use super::*;
     use crate::rules::REGISTRY;
+    use crate::rules::testing::yadr_config;
 
     fn doc(path: &str, text: &str) -> SourceDocument {
         SourceDocument::new(RelPath::new(path).expect("path"), text)
@@ -219,12 +264,58 @@ mod tests {
     }
 
     #[test]
+    fn valid_yadr_document_has_no_diagnostics() {
+        let linter = Linter::new(yadr_config()).expect("config");
+        let report = linter.check_document(doc(
+            "0001-use-postgresql.yaml",
+            crate::rules::testing::VALID_YADR,
+        ));
+        assert_eq!(report.diagnostics, vec![], "{:#?}", report.diagnostics);
+        assert_eq!(report.documents_checked, 1);
+    }
+
+    #[test]
     fn unsupported_format_is_an_operational_failure() {
         let linter = Linter::new(Config::default()).expect("config");
         let report = linter.check_document(doc("0001-x.yaml", "title: x\n"));
         assert_eq!(report.failures.len(), 1);
         assert_eq!(report.documents_checked, 0);
         assert!(report.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn yadr_is_checked_when_enabled() {
+        let linter = Linter::new(yadr_config()).expect("config");
+        let report = linter.check_document(doc("0001-x.yaml", "title: x\n"));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.documents_checked, 1);
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.rule_name == "missing-context")
+        );
+    }
+
+    #[test]
+    fn unreadable_documents_skip_format_independent_rules() {
+        let linter = Linter::new(yadr_config()).expect("config");
+        let report = linter.check_document(doc("0001-x.yaml", "title: [x\n"));
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .all(|d| d.rule_name == "yadr-syntax"),
+            "{:?}",
+            report.diagnostics
+        );
+        assert_eq!(report.diagnostics.len(), 1);
+        assert!(
+            report
+                .skipped
+                .iter()
+                .any(|s| s.rule_name == "missing-title")
+        );
     }
 
     #[test]

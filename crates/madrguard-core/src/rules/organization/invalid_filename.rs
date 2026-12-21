@@ -1,5 +1,6 @@
 use super::adr_directories;
 use crate::diagnostics::Severity;
+use crate::formats::InputFormat;
 use crate::rules::{
     Category, Check, Formats, Needs, Rule, RuleMeta, RuleOption, Sink, WorkspaceContext,
 };
@@ -12,8 +13,8 @@ pub(crate) const RULE: Rule = Rule {
         category: Category::Organization,
         default_severity: Severity::Error,
         formats: Formats::Any,
-        summary: "ADR file names must follow `NNNN-brief-description.md`",
-        description: "Reports Markdown files in ADR directories whose names do not consist of a number with exactly `organization.number_width` digits (default 4), a hyphen, a description without whitespace, and the `.md` extension. Files matching `organization.ignore` (by default README.md, index.md, template files and hidden files) are not checked. Files are never renamed automatically.",
+        summary: "ADR file names must follow `NNNN-brief-description.md` (or `.yaml` for YADR)",
+        description: "Reports ADR files (Markdown, and YAML when YADR is enabled) in ADR directories whose names do not consist of a number with exactly `organization.number_width` digits (default 4), a hyphen, a description without whitespace, and the conventional extension of the format: `.md` for MADR, `.yaml` for YADR. Files matching `organization.ignore` (by default README.md, index.md, template files and hidden files) are not checked. Files are never renamed automatically.",
         rationale: "Fixed-width numbers keep the files sorted, and the description tells what a decision is about without opening the file.",
         valid_example: "decisions/\n├── 0001-use-postgresql.md\n└── 0002-use-rest.md",
         invalid_example: "decisions/\n├── 1-use-postgresql.md\n└── use-rest.md",
@@ -38,8 +39,12 @@ pub(crate) const RULE: Rule = Rule {
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
     let width = ctx.config.organization.number_width;
     for dir in adr_directories(ctx) {
-        for file in dir.markdown() {
-            if let Some(problem) = problem(file, width) {
+        for file in dir.adr_files() {
+            let extension = file
+                .extension()
+                .and_then(InputFormat::from_extension)
+                .map_or("md", |f| f.extensions()[0]);
+            if let Some(problem) = problem(file, width, extension) {
                 sink.report(
                     crate::rules::Finding::new(
                         file.clone(),
@@ -50,7 +55,7 @@ fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
                         ),
                     )
                     .help(format!(
-                        "rename the file to `{}-brief-description.md`",
+                        "rename the file to `{}-brief-description.{extension}`",
                         "N".repeat(width)
                     )),
                 );
@@ -59,10 +64,13 @@ fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
     }
 }
 
-fn problem(path: &RelPath, width: usize) -> Option<String> {
+fn problem(path: &RelPath, width: usize, extension: &str) -> Option<String> {
     let name = path.file_name()?;
-    let Some(stem) = name.strip_suffix(".md") else {
-        return Some("must have the extension `.md`".to_owned());
+    let Some(stem) = name
+        .strip_suffix(extension)
+        .and_then(|s| s.strip_suffix('.'))
+    else {
+        return Some(format!("must have the extension `.{extension}`"));
     };
     let digits = stem.bytes().take_while(u8::is_ascii_digit).count();
     if digits == 0 {
@@ -124,6 +132,19 @@ mod tests {
                 "adr/use-rest.md"
             ]
         );
+    }
+
+    #[test]
+    fn yadr_names_when_enabled() {
+        use super::super::test_support::yadr_config;
+        let ws = listed(&["0001-a.yaml", "0002-b.yml", "3-c.yaml", "0004-d.md"]);
+        assert_eq!(
+            paths(&run("MG501", &ws, yadr_config())),
+            vec!["adr/0002-b.yml", "adr/3-c.yaml"]
+        );
+        // Without YADR, YAML files are not ADR files.
+        let ws = listed(&["0001-a.md", "notes.yaml"]);
+        assert!(run("MG501", &ws, Config::default()).is_empty());
     }
 
     #[test]

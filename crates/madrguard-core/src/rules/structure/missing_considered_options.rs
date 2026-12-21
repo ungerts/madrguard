@@ -10,7 +10,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Error,
         formats: Formats::Any,
         summary: "The ADR must list the considered options",
-        description: "Reports ADRs without considered options. In MADR, the section headings `Considered Options`, `Considered Alternatives`, `Explored Options` and `Explored Alternatives` are accepted (case-insensitive).",
+        description: "Reports ADRs without considered options. In MADR, the section headings `Considered Options`, `Considered Alternatives`, `Explored Options` and `Explored Alternatives` are accepted (case-insensitive). In YADR, it is the `considered-options` sequence; a null value or an empty sequence counts as missing.",
         rationale: "A decision is only meaningful in comparison to its alternatives.",
         valid_example: "## Considered Options\n\n* PostgreSQL\n* MongoDB",
         invalid_example: "# Use PostgreSQL\n\n## Context and Problem Statement\n\nWhich database?\n\n## Decision Outcome\n\nChosen option: \"PostgreSQL\", because the team knows it well.",
@@ -30,7 +30,10 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
                 missing_element_span(ctx),
                 "the ADR does not list the considered options",
             )
-            .help("add a `## Considered Options` section with one list item per option"),
+            .help(ctx.for_format(
+                "add a `## Considered Options` section with one list item per option",
+                "add a `considered-options` sequence with one anchored item per option, such as `- &postgresql PostgreSQL`",
+            )),
         );
     }
 }

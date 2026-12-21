@@ -6,6 +6,7 @@
 //! never leave this module.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use saphyr_parser::{Event, Parser, ScalarStyle};
 
@@ -38,6 +39,8 @@ pub enum YamlNode {
         kind: ScalarKind,
         /// Whether the value was omitted entirely.
         empty: bool,
+        /// Anchor name (`&name`), if the node is anchored.
+        anchor: Option<String>,
         /// Location.
         span: Span,
     },
@@ -45,6 +48,8 @@ pub enum YamlNode {
     Sequence {
         /// Items in order.
         items: Vec<YamlNode>,
+        /// Anchor name (`&name`), if the node is anchored.
+        anchor: Option<String>,
         /// Location of the start of the sequence.
         span: Span,
     },
@@ -52,11 +57,19 @@ pub enum YamlNode {
     Mapping {
         /// Key/value pairs in order.
         entries: Vec<(YamlNode, YamlNode)>,
+        /// Anchor name (`&name`), if the node is anchored.
+        anchor: Option<String>,
         /// Location of the start of the mapping.
         span: Span,
     },
-    /// An alias (`*anchor`).
+    /// An alias (`*anchor`). Aliases are not expanded into copies of the
+    /// anchored node, which keeps the tree linear in the input size; the
+    /// text of an anchored scalar is recorded instead.
     Alias {
+        /// Name of the referenced anchor.
+        name: String,
+        /// Text of the referenced node if it is a non-empty scalar.
+        value: Option<String>,
         /// Location.
         span: Span,
     },
@@ -70,7 +83,7 @@ impl YamlNode {
             YamlNode::Scalar { span, .. }
             | YamlNode::Sequence { span, .. }
             | YamlNode::Mapping { span, .. }
-            | YamlNode::Alias { span } => *span,
+            | YamlNode::Alias { span, .. } => *span,
         }
     }
 
@@ -94,6 +107,26 @@ impl YamlNode {
             || matches!(self, YamlNode::Scalar { value, kind: ScalarKind::Plain, .. } if matches!(value.as_str(), "~" | "null" | "Null" | "NULL"))
     }
 
+    /// The scalar text, following an alias to an anchored scalar.
+    #[must_use]
+    pub fn as_resolved_scalar(&self) -> Option<&str> {
+        match self {
+            YamlNode::Alias { value, .. } => value.as_deref(),
+            _ => self.as_scalar(),
+        }
+    }
+
+    /// The anchor name of an anchored node.
+    #[must_use]
+    pub fn anchor(&self) -> Option<&str> {
+        match self {
+            YamlNode::Scalar { anchor, .. }
+            | YamlNode::Sequence { anchor, .. }
+            | YamlNode::Mapping { anchor, .. } => anchor.as_deref(),
+            YamlNode::Alias { .. } => None,
+        }
+    }
+
     /// Looks up a key in a mapping (first occurrence).
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&YamlNode> {
@@ -103,6 +136,26 @@ impl YamlNode {
                 .find(|(k, _)| k.as_scalar() == Some(key))
                 .map(|(_, v)| v),
             _ => None,
+        }
+    }
+
+    /// Visits this node and all nodes below it (keys and values), in source
+    /// order.
+    pub fn walk<'a>(&'a self, visit: &mut dyn FnMut(&'a YamlNode)) {
+        visit(self);
+        match self {
+            YamlNode::Sequence { items, .. } => {
+                for item in items {
+                    item.walk(visit);
+                }
+            }
+            YamlNode::Mapping { entries, .. } => {
+                for (key, value) in entries {
+                    key.walk(visit);
+                    value.walk(visit);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -141,8 +194,34 @@ pub struct YamlDocument {
 }
 
 enum Frame {
-    Seq(Vec<YamlNode>, Span),
-    Map(Vec<(YamlNode, YamlNode)>, Option<YamlNode>, Span),
+    Seq(Vec<YamlNode>, Option<String>, Span),
+    Map(
+        Vec<(YamlNode, YamlNode)>,
+        Option<YamlNode>,
+        Option<String>,
+        Span,
+    ),
+}
+
+/// The name of the anchor among the node properties (anchor and tag, in
+/// either order) that start at byte `pos` of `text`. The parser reports
+/// anchors only as numeric IDs, so the name is read back from the source.
+fn anchor_name_at(text: &str, pos: usize) -> Option<String> {
+    let mut rest = text.get(pos..)?;
+    for _ in 0..2 {
+        let end = rest
+            .find(|c: char| c.is_whitespace() || matches!(c, ',' | '[' | ']' | '{' | '}'))
+            .unwrap_or(rest.len());
+        let token = &rest[..end];
+        if let Some(name) = token.strip_prefix('&') {
+            return (!name.is_empty()).then(|| name.to_owned());
+        }
+        if !token.starts_with('!') {
+            return None;
+        }
+        rest = rest[end..].trim_start();
+    }
+    None
 }
 
 /// Parses `text`, whose first byte lies at absolute offset `base` in the
@@ -160,6 +239,13 @@ pub fn parse(text: &str, base: usize) -> YamlDocument {
     let mut stack: Vec<Frame> = Vec::new();
     let mut root: Option<YamlNode> = None;
     let mut documents = 0usize;
+    // Anchor ID -> (name, text of the anchored scalar).
+    let mut anchors: HashMap<usize, (String, Option<String>)> = HashMap::new();
+    let anchor_name = |id: usize, start: usize| -> Option<String> {
+        (id > 0)
+            .then(|| anchor_name_at(text, start - base))
+            .flatten()
+    };
 
     for item in Parser::new_from_str(text) {
         let (event, span) = match item {
@@ -182,7 +268,7 @@ pub fn parse(text: &str, base: usize) -> YamlDocument {
                 documents += 1;
                 None
             }
-            Event::Scalar(value, style, _, _) => {
+            Event::Scalar(value, style, anchor_id, _) => {
                 let kind = match style {
                     ScalarStyle::SingleQuoted => ScalarKind::SingleQuoted,
                     ScalarStyle::DoubleQuoted => ScalarKind::DoubleQuoted,
@@ -191,36 +277,70 @@ pub fn parse(text: &str, base: usize) -> YamlDocument {
                     _ => ScalarKind::Plain,
                 };
                 let empty = span.is_empty() && kind == ScalarKind::Plain;
+                let value = Cow::into_owned(value);
+                let anchor = anchor_name(anchor_id, span.start);
+                if anchor_id > 0 {
+                    let text = (!empty).then(|| value.clone());
+                    anchors.insert(anchor_id, (anchor.clone().unwrap_or_default(), text));
+                }
                 Some(YamlNode::Scalar {
-                    value: Cow::into_owned(value),
+                    value,
                     kind,
                     empty,
+                    anchor,
                     span,
                 })
             }
-            Event::Alias(_) => Some(YamlNode::Alias { span }),
-            Event::SequenceStart(..) => {
-                stack.push(Frame::Seq(Vec::new(), span));
+            Event::Alias(id) => {
+                let (name, value) = anchors.get(&id).cloned().unwrap_or_default();
+                let name = if name.is_empty() {
+                    text.get(span.start - base..span.end - base)
+                        .unwrap_or_default()
+                        .trim_start_matches('*')
+                        .to_owned()
+                } else {
+                    name
+                };
+                Some(YamlNode::Alias { name, value, span })
+            }
+            Event::SequenceStart(anchor_id, _) => {
+                let anchor = anchor_name(anchor_id, span.start);
+                if anchor_id > 0 {
+                    anchors.insert(anchor_id, (anchor.clone().unwrap_or_default(), None));
+                }
+                stack.push(Frame::Seq(Vec::new(), anchor, span));
                 None
             }
-            Event::MappingStart(..) => {
-                stack.push(Frame::Map(Vec::new(), None, span));
+            Event::MappingStart(anchor_id, _) => {
+                let anchor = anchor_name(anchor_id, span.start);
+                if anchor_id > 0 {
+                    anchors.insert(anchor_id, (anchor.clone().unwrap_or_default(), None));
+                }
+                stack.push(Frame::Map(Vec::new(), None, anchor, span));
                 None
             }
             Event::SequenceEnd => match stack.pop() {
-                Some(Frame::Seq(items, span)) => Some(YamlNode::Sequence { items, span }),
+                Some(Frame::Seq(items, anchor, span)) => Some(YamlNode::Sequence {
+                    items,
+                    anchor,
+                    span,
+                }),
                 _ => None,
             },
             Event::MappingEnd => match stack.pop() {
-                Some(Frame::Map(entries, _, span)) => Some(YamlNode::Mapping { entries, span }),
+                Some(Frame::Map(entries, _, anchor, span)) => Some(YamlNode::Mapping {
+                    entries,
+                    anchor,
+                    span,
+                }),
                 _ => None,
             },
             _ => None,
         };
         if let Some(node) = completed {
             match stack.last_mut() {
-                Some(Frame::Seq(items, _)) => items.push(node),
-                Some(Frame::Map(entries, pending, _)) => match pending.take() {
+                Some(Frame::Seq(items, ..)) => items.push(node),
+                Some(Frame::Map(entries, pending, ..)) => match pending.take() {
                     Some(key) => entries.push((key, node)),
                     None => *pending = Some(node),
                 },
@@ -301,6 +421,38 @@ mod tests {
         );
         let notes = root.get("notes").expect("notes");
         assert_eq!(&text[notes.span().start..notes.span().start + 1], "|");
+    }
+
+    #[test]
+    fn records_anchors_and_resolves_aliases() {
+        let text = "options:\n  - &pg 'PostgreSQL'\n  - &mongo !!str MongoDB\n  - [&x a, *pg]\nchosen: *pg\nmap: &m\n  k: v\nref: *m\n";
+        let doc = parse(text, 0);
+        assert!(doc.error.is_none(), "{:?}", doc.error);
+        let root = doc.root.expect("root");
+        let Some(YamlNode::Sequence { items, .. }) = root.get("options") else {
+            panic!("sequence expected");
+        };
+        assert_eq!(items[0].anchor(), Some("pg"));
+        assert_eq!(items[1].anchor(), Some("mongo"));
+        assert_eq!(items[1].as_scalar(), Some("MongoDB"));
+        let YamlNode::Sequence { items: inner, .. } = &items[2] else {
+            panic!("flow sequence expected");
+        };
+        assert_eq!(inner[0].anchor(), Some("x"));
+        assert_eq!(inner[1].as_resolved_scalar(), Some("PostgreSQL"));
+        let chosen = root.get("chosen").expect("chosen");
+        assert!(matches!(chosen, YamlNode::Alias { name, .. } if name == "pg"));
+        assert_eq!(chosen.as_resolved_scalar(), Some("PostgreSQL"));
+        assert_eq!(chosen.as_scalar(), None);
+        assert_eq!(root.get("map").and_then(YamlNode::anchor), Some("m"));
+        let reference = root.get("ref").expect("ref");
+        assert!(matches!(reference, YamlNode::Alias { name, value: None, .. } if name == "m"));
+    }
+
+    #[test]
+    fn unknown_alias_is_a_syntax_error() {
+        let doc = parse("a: *missing\n", 0);
+        assert!(doc.error.is_some());
     }
 
     #[test]

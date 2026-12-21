@@ -4,7 +4,9 @@ A fast, extensible linter for Architectural Decision Records (ADRs).
 
 madrguard validates [Markdown Architectural Decision Records (MADR)](https://adr.github.io/madr/):
 document structure, YAML front matter, local and external links, Markdown
-style, and the organization of ADR directories. It is a single native binary
+style, and the organization of ADR directories. It also validates
+[YAML ADRs (YADR)](https://github.com/adr/yadr) against the YADR schema
+(opt-in, see [YADR](#yadr-yaml-adrs)). It is a single native binary
 for Windows, Linux and macOS, and its analysis engine is a pure Rust library
 that compiles to WebAssembly.
 
@@ -103,12 +105,12 @@ findings, not as an operational error.
 
 | Range | Category | Examples |
 |---|---|---|
-| MG1xx | Structure | missing title/context/options/outcome, empty sections, chosen option and justification, heading levels, nesting, order |
+| MG1xx | Structure | missing title/context/options/outcome, empty sections, chosen option and justification, heading levels, nesting, order; YADR syntax, unknown keys, value types and required elements |
 | MG2xx | Metadata | YAML syntax, duplicate keys, trailing whitespace, line length, empty values, value types |
 | MG3xx | Links | missing relative and root-relative targets, anchors (also across documents), non-portable paths, external links (opt-in) |
 | MG4xx | Style | list marker convention, trailing whitespace |
 | MG5xx | Organization | file names, duplicate numbers, numbering start and gaps, unexpected files |
-| MG6xx | Semantics | chosen option not among the considered options |
+| MG6xx | Semantics | chosen option not among the considered options, YADR pros and cons for unknown options |
 
 The full list with examples is in the [rule reference](docs/rules/README.md),
 generated from the rule registry (`madrguard rules --format markdown`).
@@ -130,6 +132,7 @@ fail_on = "warning"         # error | warning | info
 MG113 = "info"              # override per rule (ID or name)
 
 [files]                     # which files a directory check lints
+formats = ["madr"]          # add "yadr" to lint YAML ADRs
 include = ["docs/decisions/**/*.md"]
 exclude = ["**/template.md"]
 
@@ -162,6 +165,26 @@ options. Unknown keys, unknown rules and invalid values are errors. Details:
 The project root (used for `/`-links and paths in output) is the directory of
 the configuration file, otherwise the nearest Git repository root, otherwise
 the current directory; override it with `--root`.
+
+### YADR (YAML ADRs)
+
+YAML files are only treated as ADRs when YADR is enabled, so that other YAML
+files are never mistaken for ADRs:
+
+```toml
+[files]
+formats = ["madr", "yadr"]
+include = ["docs/decisions/**/*.md", "docs/decisions/**/*.yaml"]
+```
+
+YADR documents (`.yaml`, `.yml`) are checked by the format-independent rules
+(title, context, options, outcome, chosen option, justification, numbering)
+and by YADR-specific rules derived from the YADR 0.1.0 schema: YAML syntax and
+duplicate keys (MG114), unknown keys (MG115), value types (MG116),
+schema-required elements (MG117) and pros and cons for unknown options
+(MG602). Option IDs are the anchors of `considered-options`, and
+`chosen-option.link` is resolved through its alias (`link: *postgresql`).
+Links inside YADR strings are not checked yet.
 
 ## Continuous integration
 
@@ -199,9 +222,10 @@ those facts from disk and, if enabled, from the network.
 
 ## Status and limitations
 
-* Supported: MADR 4 in Markdown (`.md`, `.markdown`).
-* Not yet supported: YADR (YAML ADRs) is reported as unsupported, never
-  guessed; WebAssembly bindings, editor/LSP integration, SARIF output.
+* Supported: MADR 4 in Markdown (`.md`, `.markdown`); YADR 0.1.0 (`.yaml`,
+  `.yml`) when enabled in `files.formats`.
+* Not yet supported: link checks inside YADR documents; WebAssembly
+  bindings, editor/LSP integration, SARIF output.
 * The justification check (MG108) is a keyword heuristic.
 * Network link checking does not use HTTP proxies yet.
 * See [CHANGELOG.md](CHANGELOG.md) and the

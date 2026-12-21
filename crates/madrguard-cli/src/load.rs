@@ -27,7 +27,8 @@ pub struct Inputs {
 /// Collects lint targets from the path arguments.
 ///
 /// Directories are walked recursively, honoring `.gitignore` and skipping
-/// hidden files; Markdown files matching `files.include` and not matching
+/// hidden files; files of an enabled format (`files.formats`: Markdown, and
+/// YAML when YADR is enabled) matching `files.include` and not matching
 /// `files.exclude` are selected. Explicitly named files are always selected.
 ///
 /// # Errors
@@ -66,10 +67,7 @@ pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Input
                 let Some(rel) = to_rel(root, entry.path()) else {
                     continue;
                 };
-                let markdown = rel.extension().is_some_and(|e| {
-                    e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown")
-                });
-                if markdown
+                if config.files.is_adr_path(&rel)
                     && (include.is_empty() || include.matches(&rel))
                     && !exclude.matches(&rel)
                 {

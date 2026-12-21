@@ -10,6 +10,25 @@ use crate::workspace::Workspace;
 /// A complete, valid MADR used as a base for tests.
 pub(crate) const VALID_MADR: &str = "---\nstatus: accepted\ndate: 2024-05-01\n---\n\n# Use PostgreSQL for Persistence\n\n## Context and Problem Statement\n\nOrders must survive a restart.\n\n## Considered Options\n\n* PostgreSQL\n* MongoDB\n\n## Decision Outcome\n\nChosen option: \"PostgreSQL\", because the team knows it well.\n\n### Consequences\n\n* Good, because no training is needed\n";
 
+/// A complete, valid YADR document used as a base for tests.
+pub(crate) const VALID_YADR: &str = "---\nmetadata:\n  status: accepted\n  date: \"2024-05-01\"\ntitle: Use PostgreSQL for Persistence\ncontext-and-problem-statement: Orders must survive a restart.\ndecision-drivers:\n  - durability\nconsidered-options:\n  - &postgresql PostgreSQL\n  - &mongodb MongoDB\npros-and-cons-of-the-options:\n  postgresql:\n    pros: [&known known by the team]\n    cons: []\ndecision-outcome:\n  chosen-option:\n    link: *postgresql\n    justification: the team knows it well\n  consequences:\n    positive: [*known]\n    neutral: []\n";
+
+/// The default configuration with YADR enabled.
+pub(crate) fn yadr_config() -> Config {
+    let mut config = Config::default();
+    config.files.formats.push(crate::formats::InputFormat::Yadr);
+    config.files.include.push("**/*.yaml".to_owned());
+    config
+}
+
+/// Runs a single rule on one YADR document at `docs/adr/0001-test.yaml`,
+/// with YADR enabled.
+pub(crate) fn run_yadr(rule: &str, text: &str) -> Vec<Diagnostic> {
+    let mut ws = Workspace::new();
+    ws.add_target(SourceDocument::new(path("docs/adr/0001-test.yaml"), text));
+    run_workspace(rule, &ws, yadr_config(), &ResourceResults::disabled())
+}
+
 pub(crate) fn path(p: &str) -> RelPath {
     RelPath::new(p).expect("valid test path")
 }

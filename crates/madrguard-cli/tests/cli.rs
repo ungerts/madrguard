@@ -139,13 +139,121 @@ fn unsupported_input_format_is_reported_not_ignored() {
         .args(["check", "adr/0001-x.yaml"])
         .assert()
         .code(2)
-        .stdout(predicate::str::contains("YAML input is not supported yet"));
-    // In a directory scan, YAML files are not selected as ADRs.
+        .stdout(predicate::str::contains(
+            "add \"yadr\" to `files.formats` in madrguard.toml",
+        ));
+    // In a directory scan, YAML files are not selected as ADRs by default.
     let dir = project(&[("adr/0001-x.md", VALID), ("adr/config.yaml", "a: 1\n")]);
     madrguard(dir.path())
         .args(["check", "adr", "--ignore", "MG505"])
         .assert()
         .code(0);
+}
+
+const VALID_YADR: &str = "metadata:\n  status: accepted\ntitle: Use PostgreSQL for Persistence\ncontext-and-problem-statement: Orders must survive a restart.\ndecision-drivers: [durability]\nconsidered-options:\n  - &postgresql PostgreSQL\n  - &mongodb MongoDB\ndecision-outcome:\n  chosen-option:\n    link: *postgresql\n    justification: the team knows it well\n  consequences:\n    neutral: []\n";
+
+const YADR_CONFIG: &str =
+    "[files]\nformats = [\"madr\", \"yadr\"]\ninclude = [\"**/*.md\", \"**/*.yaml\"]\n";
+
+#[test]
+fn yadr_directory_is_checked_when_enabled() {
+    let dir = project(&[
+        ("madrguard.toml", YADR_CONFIG),
+        ("adr/0001-use-postgresql.yaml", VALID_YADR),
+        ("adr/0002-use-rest.md", VALID),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(
+            "All checks passed (2 documents checked).",
+        ));
+}
+
+#[test]
+fn yadr_violations_have_locations() {
+    let text = VALID_YADR
+        .replace("link: *postgresql", "link: *mongodb\n    lnk: x")
+        .replace("decision-drivers: [durability]\n", "");
+    let dir = project(&[
+        ("madrguard.toml", YADR_CONFIG),
+        ("adr/0001-x.yaml", &text),
+        ("adr/0002-broken.yaml", "title: [unclosed\n"),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--format", "errorformat"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("adr/0001-x.yaml:11:5:"))
+        .stdout(predicate::str::contains("[MG115]"))
+        .stdout(predicate::str::contains("[MG117]"))
+        .stdout(predicate::str::contains("adr/0002-broken.yaml:2:1:"))
+        .stdout(predicate::str::contains("[MG114]"))
+        // A syntax error does not cascade into missing elements.
+        .stdout(predicate::str::contains("[MG101]").not());
+}
+
+#[test]
+fn upstream_yadr_templates_and_examples() {
+    // Copies of adr/yadr files; see tests/fixtures/yadr/README.md.
+    let files = [
+        (
+            "yadr-template-full.yaml",
+            include_str!("fixtures/yadr/yadr-template-full.yaml"),
+        ),
+        (
+            "yadr-template-bare.yaml",
+            include_str!("fixtures/yadr/yadr-template-bare.yaml"),
+        ),
+        (
+            "use-yaml-as-adr-syntax.yaml",
+            include_str!("fixtures/yadr/use-yaml-as-adr-syntax.yaml"),
+        ),
+        (
+            "yaml-as-additional-syntax-for-madr.yaml",
+            include_str!("fixtures/yadr/yaml-as-additional-syntax-for-madr.yaml"),
+        ),
+    ];
+    let mut entries: Vec<(String, &str)> = files
+        .iter()
+        .map(|(name, text)| (format!("adr/{name}"), *text))
+        .collect();
+    entries.push(("madrguard.toml".to_owned(), YADR_CONFIG));
+    let entries: Vec<(&str, &str)> = entries.iter().map(|(p, t)| (p.as_str(), *t)).collect();
+    let dir = project(&entries);
+    let output = madrguard(dir.path())
+        .args(["check", "adr", "--ignore", "MG5", "--format", "errorformat"])
+        .output()
+        .expect("run");
+    let stdout = String::from_utf8(output.stdout).expect("utf-8");
+    // Only the documented divergences from the YADR schema remain: the bare
+    // template's `good`/`bad`, and `confirmation` at the top level.
+    assert_eq!(
+        stdout.lines().collect::<Vec<_>>(),
+        vec![
+            "adr/yadr-template-bare.yaml:49:5: warning: [MG115] unknown key `good` in `decision-outcome.consequences`",
+            "adr/yadr-template-bare.yaml:55:5: warning: [MG115] unknown key `bad` in `decision-outcome.consequences`",
+            "adr/yadr-template-bare.yaml:59:1: warning: [MG115] unknown key `confirmation` at the top level",
+            "adr/yaml-as-additional-syntax-for-madr.yaml:35:1: warning: [MG115] unknown key `confirmation` at the top level",
+        ]
+    );
+}
+
+#[test]
+fn yadr_config_without_yaml_include_is_rejected() {
+    let dir = project(&[
+        (
+            "madrguard.toml",
+            "[files]\nformats = [\"madr\", \"yadr\"]\n",
+        ),
+        ("adr/0001-x.md", VALID),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("no pattern matches YAML files"));
 }
 
 #[test]
@@ -552,7 +660,7 @@ fn no_files_to_check_is_an_error_unless_allowed() {
             .code(2)
             .stdout("")
             .stderr(
-                predicate::str::contains("no Markdown files found to check")
+                predicate::str::contains("no ADR files found to check")
                     .and(predicate::str::contains("madrguard.toml"))
                     .and(predicate::str::contains("--allow-empty")),
             );
@@ -562,7 +670,7 @@ fn no_files_to_check_is_an_error_unless_allowed() {
         .assert()
         .code(0)
         .stderr(predicate::str::contains(
-            "warning: no Markdown files found to check",
+            "warning: no ADR files found to check",
         ));
     madrguard(dir.path())
         .args(["check", "empty", "--allow-empty", "--quiet"])

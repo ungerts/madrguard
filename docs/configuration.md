@@ -6,7 +6,7 @@ The search stops at the first directory that contains `.git` (a directory, or
 a file for worktrees and submodules): a nested repository, such as a vendored
 project or a submodule, never uses the configuration of an enclosing project.
 
-If the given paths contain no Markdown file to check (for example because
+If the given paths contain no ADR file to check (for example because
 `files.include` does not match them), madrguard exits with code 2 instead of
 reporting success. Pass `--allow-empty` to accept an empty set of files.
 All sections and keys are optional; unknown keys, unknown rule IDs and
@@ -42,14 +42,25 @@ missing-justification = "error"
 ## `[files]`
 
 Which files a directory check lints. Explicitly named files are always
-linted.
+linted if their format is enabled.
 
 | Key | Default | Description |
 |---|---|---|
+| `formats` | `["madr"]` | ADR formats to analyze: `"madr"` (`.md`, `.markdown`) and `"yadr"` (`.yaml`, `.yml`). YADR is opt-in so that other YAML files are never mistaken for ADRs. A file of a format that is not enabled is reported as unsupported (exit code 2) when named explicitly and skipped in directory walks. Organization rules treat the files of all enabled formats in a directory as one sequence. |
 | `include` | `["**/*.md"]` | Project-relative globs. `*` does not cross `/`; `**` matches any depth. Patterns without `/` match file names. |
 | `exclude` | `[]` | Globs of files not to lint. Excluded files still count for organization rules. |
 
 Directory walks honor `.gitignore` and skip hidden files.
+
+When `formats` contains `"yadr"`, `include` must contain a pattern for YAML
+files (ending in `.yaml`, `.yml` or `*`); otherwise the configuration is
+rejected, because a directory check would silently skip every YADR document:
+
+```toml
+[files]
+formats = ["madr", "yadr"]
+include = ["docs/decisions/**/*.md", "docs/decisions/**/*.yaml"]
+```
 
 ## `[links]`
 

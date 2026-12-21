@@ -26,6 +26,7 @@ use serde::Serialize;
 use crate::config::Config;
 use crate::diagnostics::{Fix, Severity};
 use crate::formats::madr::MarkdownSyntax;
+use crate::formats::yadr::YadrSyntax;
 use crate::formats::{InputFormat, ParsedDocument};
 use crate::model::Adr;
 use crate::resources::{Requirements, ResourceResults};
@@ -125,6 +126,9 @@ impl Serialize for Formats {
 
 /// Shorthand for rules that only apply to Markdown ADRs.
 pub(crate) const MADR_ONLY: Formats = Formats::Only(&[InputFormat::Madr]);
+
+/// Shorthand for rules that only apply to YADR documents.
+pub(crate) const YADR_ONLY: Formats = Formats::Only(&[InputFormat::Yadr]);
 
 /// A configuration setting that influences a rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -270,11 +274,32 @@ impl<'a> DocumentContext<'a> {
         Finding::new(self.path().clone(), Some(span), message)
     }
 
-    /// A span at the start of the document body (after front matter), used
-    /// for findings about missing elements.
+    /// YADR syntax, if this is a YADR document.
+    #[must_use]
+    pub fn yadr(&self) -> Option<&'a YadrSyntax> {
+        self.parsed.yadr()
+    }
+
+    /// A span at the start of the document body (after front matter; for
+    /// YADR, the root mapping), used for findings about missing elements.
     #[must_use]
     pub fn start_span(&self) -> Span {
-        Span::empty(self.markdown().map_or(0, |md| md.body.start))
+        let start = match (self.markdown(), self.yadr().and_then(YadrSyntax::root)) {
+            (Some(md), _) => md.body.start,
+            (None, Some(root)) => root.span().start,
+            (None, None) => 0,
+        };
+        Span::empty(start)
+    }
+
+    /// Picks the text for the document's format, for help texts that name
+    /// format-specific syntax.
+    #[must_use]
+    pub fn for_format(&self, madr: &'static str, yadr: &'static str) -> &'static str {
+        match self.parsed.format {
+            InputFormat::Madr => madr,
+            InputFormat::Yadr => yadr,
+        }
     }
 }
 
@@ -422,6 +447,10 @@ pub static REGISTRY: &[&Rule] = &[
     &structure::misplaced_subsection::RULE,
     &structure::title_not_first::RULE,
     &structure::section_order::RULE,
+    &structure::yadr_syntax::RULE,
+    &structure::yadr_unknown_key::RULE,
+    &structure::yadr_value_type::RULE,
+    &structure::yadr_missing_element::RULE,
     &metadata::front_matter_syntax::RULE,
     &metadata::duplicate_key::RULE,
     &metadata::trailing_whitespace::RULE,
@@ -441,6 +470,7 @@ pub static REGISTRY: &[&Rule] = &[
     &organization::numbering_gap::RULE,
     &organization::unexpected_file::RULE,
     &semantic::unknown_chosen_option::RULE,
+    &semantic::unknown_option_id::RULE,
 ];
 
 /// All registered rules.

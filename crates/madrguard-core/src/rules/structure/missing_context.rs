@@ -10,7 +10,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Error,
         formats: Formats::Any,
         summary: "The ADR must describe its context and problem statement",
-        description: "Reports ADRs without a context and problem statement. In MADR, the section headings `Context and Problem Statement`, `Context and Problem` and `Context` are accepted (case-insensitive).",
+        description: "Reports ADRs without a context and problem statement. In MADR, the section headings `Context and Problem Statement`, `Context and Problem` and `Context` are accepted (case-insensitive). In YADR, it is the `context-and-problem-statement` key; a null or empty value counts as missing.",
         rationale: "Without the problem, a decision cannot be understood or re-evaluated later.",
         valid_example: "# Use PostgreSQL\n\n## Context and Problem Statement\n\nOrders must survive a restart. Which database should we use?",
         invalid_example: "# Use PostgreSQL\n\n## Considered Options\n\n* PostgreSQL\n* MongoDB",
@@ -30,7 +30,10 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
                 missing_element_span(ctx),
                 "the ADR has no context and problem statement",
             )
-            .help("add a `## Context and Problem Statement` section that describes the problem"),
+            .help(ctx.for_format(
+                "add a `## Context and Problem Statement` section that describes the problem",
+                "add a `context-and-problem-statement` key that describes the problem",
+            )),
         );
     }
 }

@@ -13,6 +13,10 @@ pub(crate) mod missing_title;
 pub(crate) mod multiple_titles;
 pub(crate) mod section_order;
 pub(crate) mod title_not_first;
+pub(crate) mod yadr_missing_element;
+pub(crate) mod yadr_syntax;
+pub(crate) mod yadr_unknown_key;
+pub(crate) mod yadr_value_type;
 
 use crate::rules::DocumentContext;
 use crate::source::Span;

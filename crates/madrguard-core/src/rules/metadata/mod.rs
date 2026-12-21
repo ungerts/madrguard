@@ -41,19 +41,5 @@ pub(super) fn lines(text: &str, content: Span) -> Vec<Span> {
 
 /// Visits every node of a YAML tree.
 pub(super) fn walk<'a>(node: &'a YamlNode, visit: &mut dyn FnMut(&'a YamlNode)) {
-    visit(node);
-    match node {
-        YamlNode::Sequence { items, .. } => {
-            for item in items {
-                walk(item, visit);
-            }
-        }
-        YamlNode::Mapping { entries, .. } => {
-            for (key, value) in entries {
-                walk(key, visit);
-                walk(value, visit);
-            }
-        }
-        _ => {}
-    }
+    node.walk(visit);
 }

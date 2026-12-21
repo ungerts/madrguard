@@ -29,7 +29,7 @@ checkers and a local HTTP server.
            name: "my-rule",
            category: Category::Structure,
            default_severity: Severity::Warning,
-           formats: Formats::Any,          // or MADR_ONLY for Markdown syntax rules
+           formats: Formats::Any,          // or MADR_ONLY / YADR_ONLY for format syntax rules
            summary: "...",
            description: "...",
            rationale: "...",

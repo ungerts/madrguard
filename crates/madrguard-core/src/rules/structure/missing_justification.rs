@@ -9,7 +9,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: Formats::Any,
         summary: "The chosen option must be justified",
-        description: "Reports a chosen option without a recognizable justification. For MADR this is a heuristic: after the option title, the statement must contain one of the whole words `because`, `since`, `as`, `rationale`, `reason(s)`, `reasoning`, `justification`, `justified`, `motivation` or `motivated`, or end with a colon followed by a list of reasons. Words inside the quoted option title and keywords embedded in other words (`was`, `reasonable`, `easy`) do not count (see madrlint issue #40). The check cannot judge whether the reason is good.",
+        description: "Reports a chosen option without a recognizable justification. For MADR this is a heuristic: after the option title, the statement must contain one of the whole words `because`, `since`, `as`, `rationale`, `reason(s)`, `reasoning`, `justification`, `justified`, `motivation` or `motivated`, or end with a colon followed by a list of reasons. Words inside the quoted option title and keywords embedded in other words (`was`, `reasonable`, `easy`) do not count (see madrlint issue #40). In YADR, `decision-outcome.chosen-option.justification` must be present and not empty. The check cannot judge whether the reason is good.",
         rationale: "The reason for a decision is needed to judge whether it still holds when circumstances change.",
         valid_example: "## Decision Outcome\n\nChosen option: \"PostgreSQL\", because the team knows it well.",
         invalid_example: "## Decision Outcome\n\nChosen option: \"PostgreSQL\". The value was 5.",
@@ -29,7 +29,10 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     if chosen.justification.is_none() {
         sink.report(
             ctx.finding(chosen.statement.span, format!("the chosen option `{}` has no justification", chosen.title.value))
-                .help("add the reason to the statement: `Chosen option: \"<option>\", because <justification>`")
+                .help(ctx.for_format(
+                    "add the reason to the statement: `Chosen option: \"<option>\", because <justification>`",
+                    "add a `justification` to `chosen-option`",
+                ))
                 .explanation("Justifications are recognized by rationale keywords such as `because`; this is a heuristic, not a judgement of the reason."),
         );
     }

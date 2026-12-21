@@ -1,3 +1,4 @@
-//! MG6xx: semantic consistency, independent of the input format.
+//! MG6xx: semantic consistency.
 
 pub(crate) mod unknown_chosen_option;
+pub(crate) mod unknown_option_id;

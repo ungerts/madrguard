@@ -62,7 +62,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     );
 }
 
-fn normalize(text: &str) -> String {
+pub(super) fn normalize(text: &str) -> String {
     text.chars()
         .map(|c| {
             if c.is_alphanumeric() {
@@ -77,7 +77,7 @@ fn normalize(text: &str) -> String {
         .join(" ")
 }
 
-fn matches(option: &str, chosen: &str) -> bool {
+pub(super) fn matches(option: &str, chosen: &str) -> bool {
     option == chosen
         || option
             .strip_prefix(chosen)
@@ -89,6 +89,20 @@ fn matches(option: &str, chosen: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn yadr_links() {
+        use crate::rules::testing::{VALID_YADR, run_yadr};
+        assert!(run_yadr("MG601", VALID_YADR).is_empty());
+        // An alias to something other than an option.
+        let text = "considered-options:\n  - &a Option A\nmore-information: &other Something else\ndecision-outcome:\n  chosen-option:\n    link: *other\n    justification: x\n";
+        let d = run_yadr("MG601", text);
+        assert_eq!(d.len(), 1);
+        assert!(d[0].message.contains("`Something else`"));
+        // An option ID as a string, as in the YADR bare template.
+        let text = "considered-options:\n  - &a Option A\ndecision-outcome:\n  chosen-option:\n    link: \"*a\"\n    justification: x\n";
+        assert!(run_yadr("MG601", text).is_empty());
+    }
+
     use crate::rules::testing::{VALID_MADR, run};
 
     fn doc(options: &str, chosen: &str) -> String {

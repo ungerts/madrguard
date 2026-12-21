@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Container image `ghcr.io/ungerts/madrguard` for `linux/amd64` and
   `linux/arm64`, published with each release.
+- YADR (YAML ADRs, adr/yadr 0.1.0) support, opt-in with
+  `files.formats = ["madr", "yadr"]`: `.yaml`/`.yml` documents are checked by
+  the format-independent rules and organization rules, and by new rules
+  derived from the YADR schema: MG114 `yadr-syntax`, MG115 `yadr-unknown-key`,
+  MG116 `yadr-value-type`, MG117 `yadr-missing-element` and MG602
+  `unknown-option-id`. Option IDs come from YAML anchors; `chosen-option.link`
+  is resolved through its alias.
+
+### Changed
+
+- A document that cannot be read (a YADR document with a YAML syntax error)
+  no longer produces findings from format-independent rules; they are
+  recorded as skipped checks.
+- The message for a YAML file given while YADR is disabled now explains how
+  to enable YADR; "no Markdown files found" is now "no ADR files found".
+- Core API: `InputFormat::Yadr`, `FormatSyntax::Yaml`, `ParsedDocument::complete`
+  and `Linter::format` were added; `UnsupportedFormat::Yaml` was replaced by
+  `UnsupportedFormat::YadrNotEnabled`; `FormatSyntax::Markdown` is boxed.
 
 ## [0.1.0] - 2026-12-21
 

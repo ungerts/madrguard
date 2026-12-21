@@ -34,9 +34,10 @@ no async runtime, no terminal or HTTP dependencies, and compiles for
 | Module | Responsibility |
 |---|---|
 | `source` | `SourceDocument`, byte `Span`s, `Spanned<T>`, `LineIndex` (LF/CRLF, character columns), `RelPath` (platform-independent project paths) |
-| `formats` | Format detection (by extension; YAML is explicitly unsupported), `ParsedDocument` = format syntax + normalized `Adr` |
+| `formats` | Format detection (by extension; whether a format is analyzed is decided by `files.formats`), `ParsedDocument` = format syntax + normalized `Adr` + completeness flag |
 | `formats::madr` | Front matter split, Markdown syntax extraction in one `pulldown-cmark` pass (headings, sections, blocks, list items, links, anchors), GitHub slugs, normalization |
-| `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events (reusable for YADR) |
+| `formats::yadr` | YADR parser on the YAML node tree (option IDs from anchors, chosen option through aliases), the YADR schema table and a schema walker for YADR rules |
+| `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets, shared by MADR front matter and YADR |
 | `model` | Format-independent `Adr`: id, title, metadata, context, drivers, options, outcome (chosen option, justification, consequences, confirmation), references |
 | `links` | Link destination classification and resolution (`/` = project root, non-portable paths, percent-decoding) |
 | `workspace` | Lint targets, supporting documents, file system knowledge (exists / missing / unknown), complete directory listings, lazily cached parse results |
@@ -50,12 +51,16 @@ no async runtime, no terminal or HTTP dependencies, and compiles for
 
 1. **Raw source**: `SourceDocument` (text, path, line index).
 2. **Format syntax**: `MarkdownSyntax` (heading levels, Setext vs. ATX, list
-   markers, link syntax, code block ranges, front matter YAML tree).
+   markers, link syntax, code block ranges, front matter YAML tree) or
+   `YadrSyntax` (the YAML node tree of a YADR document).
 3. **Semantics**: `Adr`, with every value carrying the span it came from.
 
-Format-specific rules (`Formats::Only(&[InputFormat::Madr])`) read layer 2;
-format-independent rules (`Formats::Any`) read layer 3 and will run unchanged
-on YADR documents.
+Format-specific rules (`MADR_ONLY`, `YADR_ONLY`) read layer 2;
+format-independent rules (`Formats::Any`) read layer 3 and run on both
+formats. When a document cannot be read at all (a YADR document with a YAML
+syntax error), `ParsedDocument::complete` is false and the engine skips
+format-independent rules for it, recording skipped checks: its elements are
+unknown, not missing.
 
 ### Rules
 
@@ -83,8 +88,8 @@ it never claims that files are missing just because it cannot see them.
 ### Inventory versus lint targets
 
 Organization rules (MG5xx) see the complete listing of each ADR directory
-(a directory containing at least one lint target), including files excluded
-from linting and non-Markdown files. Only `organization.ignore` removes files
+(a directory containing at least one lint target in an enabled format),
+including files excluded from linting and files of other types. Only `organization.ignore` removes files
 from these rules. The CLI lists directories only below directory arguments, so
 checking a single file does not trigger numbering or unexpected-file checks.
 
@@ -101,9 +106,10 @@ checking a single file does not trigger numbering or unexpected-file checks.
 
 ## Extension points
 
-* **YADR**: add `InputFormat::Yadr`, `FormatSyntax::Yaml`, a parser building
-  `Adr` from the YAML node tree, and YADR-specific rules. See
-  [ADR 0006](decisions/0006-support-madr-and-future-yadr.md).
+* **Formats**: a new format adds an `InputFormat` variant with its
+  extensions, a `FormatSyntax` variant, a parser building `Adr`, and
+  format-specific rules. YADR was added this way; see
+  [ADR 0012](decisions/0012-support-yadr-as-opt-in-format.md).
 * **WebAssembly**: a `madrguard-wasm` crate wrapping `Linter` with
   `wasm-bindgen`, accepting documents and a virtual file list, returning the
   serialized `Report`. See [ADR 0008](decisions/0008-support-webassembly.md).

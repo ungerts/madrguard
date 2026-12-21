@@ -191,13 +191,13 @@ fn check<C: UrlChecker>(
                 |p| format!("`{}`", p.display()),
             );
             return Err(CliError::Usage(format!(
-                "no Markdown files found to check (project root `{}`, configuration {config}); \
-                 check the paths and `files.include`, or pass --allow-empty",
+                "no ADR files found to check (project root `{}`, configuration {config}); \
+                 check the paths, `files.include` and `files.formats`, or pass --allow-empty",
                 project.root.display()
             )));
         }
         if !args.quiet {
-            eprintln!("warning: no Markdown files found to check");
+            eprintln!("warning: no ADR files found to check");
         }
     }
 

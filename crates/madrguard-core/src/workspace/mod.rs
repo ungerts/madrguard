@@ -217,7 +217,9 @@ impl Workspace {
         self.documents.get(path).map(|e| &e.source)
     }
 
-    /// Detected format of a known document.
+    /// Detected format of a known document, by extension. Whether the format
+    /// is enabled is decided by the configuration; see
+    /// [`Linter::format`](crate::Linter::format).
     #[must_use]
     pub fn format(&self, path: &RelPath) -> Option<&Result<InputFormat, UnsupportedFormat>> {
         self.documents.get(path).map(|e| &e.format)
@@ -244,7 +246,8 @@ impl Workspace {
         })
     }
 
-    /// All analyzable lint targets, parsed.
+    /// All lint targets in a recognized format, parsed, regardless of which
+    /// formats the configuration enables.
     pub fn target_documents(&self) -> impl Iterator<Item = DocumentRef<'_>> {
         self.targets.iter().filter_map(|p| self.document(p))
     }
@@ -310,13 +313,16 @@ mod tests {
     fn parses_lazily_and_rejects_unsupported() {
         let mut ws = Workspace::new();
         ws.add_target(SourceDocument::new(p("a.md"), "# A\n"));
-        ws.add_target(SourceDocument::new(p("b.yaml"), "a: 1\n"));
+        ws.add_target(SourceDocument::new(p("b.txt"), "a: 1\n"));
+        ws.add_target(SourceDocument::new(p("c.yaml"), "a: 1\n"));
         assert!(ws.document(&p("a.md")).is_some());
-        assert!(ws.document(&p("b.yaml")).is_none());
+        assert!(ws.document(&p("b.txt")).is_none());
         assert!(matches!(
-            ws.format(&p("b.yaml")),
-            Some(Err(UnsupportedFormat::Yaml))
+            ws.format(&p("b.txt")),
+            Some(Err(UnsupportedFormat::Unknown(_)))
         ));
-        assert_eq!(ws.target_documents().count(), 1);
+        // Whether YADR is analyzed is decided by the linter configuration.
+        assert_eq!(ws.format(&p("c.yaml")), Some(&Ok(InputFormat::Yadr)));
+        assert_eq!(ws.target_documents().count(), 2);
     }
 }

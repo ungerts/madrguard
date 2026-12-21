@@ -81,6 +81,16 @@ mod tests {
     }
 
     #[test]
+    fn numbers_are_shared_across_formats() {
+        use super::super::test_support::yadr_config;
+        let ws = listed(&["0001-a.md", "0001-b.yaml", "0002-c.yaml"]);
+        assert_eq!(
+            paths(&run("MG502", &ws, yadr_config())),
+            vec!["adr/0001-b.yaml"]
+        );
+    }
+
+    #[test]
     fn same_number_in_different_directories_is_fine() {
         let mut ws = listed(&["0001-a.md"]);
         ws.add_target(crate::source::SourceDocument::new(
