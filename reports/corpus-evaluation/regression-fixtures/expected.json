@@ -1,0 +1,283 @@
+[
+  {
+    "id": "R01-keyword-inside-word",
+    "scenario": "madrlint #40: \"was\" contains \"as\"",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG108"
+        ],
+        "absent": []
+      }
+    ]
+  },
+  {
+    "id": "R02-keyword-prefix-word",
+    "scenario": "madrlint #40: \"reasonable\" contains \"reason\"",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG108"
+        ],
+        "absent": []
+      }
+    ]
+  },
+  {
+    "id": "R03-keyword-before-statement",
+    "scenario": "madrlint #40: \"Rationale\" before the chosen option hides the later \"because\"",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG107"
+        ],
+        "absent": [
+          "MG108"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R04-keyword-in-option-title",
+    "scenario": "keyword only inside the quoted option title",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG108"
+        ],
+        "absent": [
+          "MG601"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R05-reasons-as-list-items",
+    "scenario": "madrlint #40: reasons as separate list items without keyword (MADR 2 style)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG108"
+        ],
+        "absent": [
+          "MG106"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R06-colon-list-justification",
+    "scenario": "justification given as a colon followed by a list",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [],
+        "absent": [
+          "MG108"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R07-cross-file-anchors",
+    "scenario": "madrlint #38: anchors into other files, GitHub slugs (hyphen, inline code, non-ASCII, repeated)",
+    "expect": [
+      {
+        "file": "docs/decisions/0002-use-x.md",
+        "present": [],
+        "absent": [
+          "MG301",
+          "MG302"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R08-cross-file-anchor-invalid",
+    "scenario": "madrlint #38: invalid anchor into another file is checked against that file",
+    "expect": [
+      {
+        "file": "docs/decisions/0002-use-x.md",
+        "present": [
+          "MG302"
+        ],
+        "absent": [
+          "MG301"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R09-anchor-of-linking-file",
+    "scenario": "madrlint #38 (old behaviour): anchor exists in the linking file but not in the target",
+    "expect": [
+      {
+        "file": "docs/decisions/0002-use-x.md",
+        "present": [
+          "MG302"
+        ],
+        "absent": []
+      }
+    ]
+  },
+  {
+    "id": "R10-missing-target-with-anchor",
+    "scenario": "madrlint #38: missing target file with anchor is a missing file, not an anchor error",
+    "expect": [
+      {
+        "file": "docs/decisions/0002-use-x.md",
+        "present": [
+          "MG301"
+        ],
+        "absent": [
+          "MG302"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R11-non-ascii",
+    "scenario": "madrlint #39: text outside ASCII (option matching, title)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-waehle.md",
+        "present": [],
+        "absent": [
+          "MG101",
+          "MG601",
+          "MG108"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R12-missing-referenced-files",
+    "scenario": "missing referenced files (link, image, reference definition)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG301"
+        ],
+        "absent": [],
+        "count": {
+          "MG301": 3
+        }
+      }
+    ]
+  },
+  {
+    "id": "R13-exit-code",
+    "scenario": "violations found must exit 1 (madrlint 1.1.0 exits 0)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG101"
+        ],
+        "absent": [],
+        "exit": 1
+      }
+    ]
+  },
+  {
+    "id": "R14-empty-chosen-option",
+    "scenario": "empty \"Chosen option:\" statement must name no option",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG106"
+        ],
+        "absent": []
+      }
+    ]
+  },
+  {
+    "id": "R15-numbered-option-reference",
+    "scenario": "chosen option referenced with its list number (operate-first style)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [],
+        "absent": [
+          "MG601"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R16-chosen-option-nested-list",
+    "scenario": "chosen option given as a nested list item (uniffi style)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [],
+        "absent": [],
+        "note": "documents the diagnostic message; must not name an empty option"
+      }
+    ]
+  },
+  {
+    "id": "R17-plural-chosen-options",
+    "scenario": "\"Chosen options:\" (plural) naming two options",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [],
+        "absent": [
+          "MG106"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "R18-external-link-private-host",
+    "scenario": "opt-in link check: loopback URL is skipped, not a violation (no public network)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [],
+        "absent": [
+          "MG305"
+        ],
+        "check_links": true
+      }
+    ]
+  },
+  {
+    "id": "R19-outcome-only-subsection",
+    "scenario": "Decision Outcome contains only a subsection naming the option (SK 0047 style)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [
+          "MG106"
+        ],
+        "absent": []
+      }
+    ]
+  },
+  {
+    "id": "R20-bom-front-matter",
+    "scenario": "UTF-8 BOM before front matter (SK 0044; madrlint 1.1.0 treats the front matter as body)",
+    "expect": [
+      {
+        "file": "docs/decisions/0001-use-x.md",
+        "present": [],
+        "absent": [
+          "MG101",
+          "MG105",
+          "MG109",
+          "MG112",
+          "MG201"
+        ]
+      }
+    ]
+  }
+]

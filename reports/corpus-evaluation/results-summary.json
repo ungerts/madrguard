@@ -1,0 +1,353 @@
+{
+    "generated":  "2026-12-21T22:56:42+01:00",
+    "environment":  {
+                        "date":  "2026-12-21T22:52:26+01:00",
+                        "madrguard_revision":  "5bfe8689d132acd47ddc8a34b6a652d304806059",
+                        "madrguard_worktree_status":  "?? prompt.txt\n?? reports/\n?? scripts/",
+                        "madrguard_version":  "madrguard 0.1.0",
+                        "binary":  "target\\release\\madrguard.exe",
+                        "binary_sha256":  "a9e484e584ac3156f438e78aaa07744b10b50119a29c4dc5f9b7063e4b9bda03",
+                        "build_profile":  "release (cargo build --workspace --release)",
+                        "rustc":  "rustc 1.100.1 (20ddd0171 2026-11-25)",
+                        "cargo":  "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+                        "os":  "Microsoft Windows 10 Pro 10.0.19045 (64-Bit)",
+                        "cpu":  "11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz (8 logical processors)",
+                        "memory_gb":  31.7,
+                        "powershell":  "5.1.19041.6456",
+                        "git":  "git version 2.43.0.windows.1",
+                        "configuration":  "empty madrguard.toml passed with --config (built-in defaults); --root set to the corpus repository root",
+                        "profile":  "madr-4 (the only implemented profile)",
+                        "enabled_rules":  [
+                                              "MG101",
+                                              "MG102",
+                                              "MG103",
+                                              "MG104",
+                                              "MG105",
+                                              "MG106",
+                                              "MG107",
+                                              "MG108",
+                                              "MG109",
+                                              "MG110",
+                                              "MG111",
+                                              "MG112",
+                                              "MG113",
+                                              "MG201",
+                                              "MG202",
+                                              "MG203",
+                                              "MG204",
+                                              "MG205",
+                                              "MG206",
+                                              "MG301",
+                                              "MG302",
+                                              "MG303",
+                                              "MG304",
+                                              "MG305",
+                                              "MG401",
+                                              "MG402",
+                                              "MG501",
+                                              "MG502",
+                                              "MG503",
+                                              "MG504",
+                                              "MG505",
+                                              "MG601"
+                                          ],
+                        "network_validation":  "disabled (no --check-links, links.network = false)",
+                        "timeout_seconds_per_invocation":  60
+                    },
+    "corpus":  {
+                   "repositories":  11,
+                   "real_world_repositories":  10,
+                   "genuine_adrs_real_world":  305,
+                   "markdown_files_all":  350
+               },
+    "totals":  {
+                   "diagnostics_directory_runs_all_files":  3046,
+                   "diagnostics_on_genuine_real_world_adrs":  2861,
+                   "individual_invocations":  350,
+                   "individual_crashes":  0,
+                   "individual_timeouts":  0,
+                   "individual_operational_failures":  0,
+                   "individual_exit_code_mismatches":  0,
+                   "output_checks":  308,
+                   "output_checks_failed":  0,
+                   "location_problems":  0,
+                   "mode_a_vs_b_differences":  0,
+                   "profile_cases":  39,
+                   "profile_cases_failed":  0,
+                   "determinism_comparisons":  33,
+                   "determinism_differences":  0,
+                   "mutations_applied":  311,
+                   "mutation_outcomes":  [
+                                             {
+                                                 "outcome":  "as expected",
+                                                 "count":  301
+                                             },
+                                             {
+                                                 "outcome":  "not detected (documented gap)",
+                                                 "count":  8
+                                             },
+                                             {
+                                                 "outcome":  "as expected, plus additional diagnostics",
+                                                 "count":  2
+                                             }
+                                         ],
+                   "workspace_mutation_outcomes":  [
+                                                       {
+                                                           "outcome":  "as expected",
+                                                           "count":  16
+                                                       }
+                                                   ],
+                   "stress_inputs":  20,
+                   "stress_timeouts":  0,
+                   "stress_panics":  0,
+                   "differential_pairs":  570,
+                   "differential_agreement":  [
+                                                  {
+                                                      "agreement":  "both",
+                                                      "count":  476
+                                                  },
+                                                  {
+                                                      "agreement":  "madrguard only",
+                                                      "count":  34
+                                                  },
+                                                  {
+                                                      "agreement":  "madrlint only",
+                                                      "count":  56
+                                                  },
+                                                  {
+                                                      "agreement":  "both (count differs)",
+                                                      "count":  4
+                                                  }
+                                              ]
+               },
+    "per_document_timing":  {
+                                "count":  1050,
+                                "min_ms":  20.97,
+                                "median_ms":  26.62,
+                                "p95_ms":  35.35,
+                                "max_ms":  76.23,
+                                "mean_ms":  27.56
+                            },
+    "repositories":  [
+                         {
+                             "corpus":  "JabRef_jabref",
+                             "role":  "real-world",
+                             "commit":  "5600665c5add54daea925287dbf88b90b477d083",
+                             "markdown_files":  89,
+                             "genuine_adrs":  87,
+                             "directory_run":  {
+                                                   "documents_checked":  89,
+                                                   "diagnostics":  31,
+                                                   "errors":  3,
+                                                   "warnings":  28,
+                                                   "diagnostics_on_genuine_adrs":  21
+                                               },
+                             "genuine_adrs_without_findings":  69,
+                             "genuine_adrs_without_findings_ignoring_style":  70,
+                             "individual_runs":  89,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "adr_madr",
+                             "role":  "real-world",
+                             "commit":  "0aeec91ad7d208ecc1e8244b4d8b73ee11aeb26d",
+                             "markdown_files":  21,
+                             "genuine_adrs":  19,
+                             "directory_run":  {
+                                                   "documents_checked":  21,
+                                                   "diagnostics":  10,
+                                                   "errors":  3,
+                                                   "warnings":  7,
+                                                   "diagnostics_on_genuine_adrs":  0
+                                               },
+                             "genuine_adrs_without_findings":  19,
+                             "genuine_adrs_without_findings_ignoring_style":  19,
+                             "individual_runs":  21,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "adr_madrlint",
+                             "role":  "fixtures",
+                             "commit":  "deb2451371fa60f9b9a7cff767785bb917d28996",
+                             "markdown_files":  25,
+                             "genuine_adrs":  0,
+                             "directory_run":  {
+                                                   "documents_checked":  25,
+                                                   "diagnostics":  32,
+                                                   "errors":  19,
+                                                   "warnings":  13,
+                                                   "diagnostics_on_genuine_adrs":  0
+                                               },
+                             "genuine_adrs_without_findings":  0,
+                             "genuine_adrs_without_findings_ignoring_style":  0,
+                             "individual_runs":  25,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "microsoft_semantic-kernel",
+                             "role":  "real-world",
+                             "commit":  "f63e0ed87184485933684c2178660f161731f73e",
+                             "markdown_files":  80,
+                             "genuine_adrs":  77,
+                             "directory_run":  {
+                                                   "documents_checked":  80,
+                                                   "diagnostics":  2139,
+                                                   "errors":  114,
+                                                   "warnings":  2025,
+                                                   "diagnostics_on_genuine_adrs":  2100
+                                               },
+                             "genuine_adrs_without_findings":  0,
+                             "genuine_adrs_without_findings_ignoring_style":  1,
+                             "individual_runs":  80,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "Sylius_Sylius",
+                             "role":  "real-world",
+                             "commit":  "59f48eda11c0f05ebcb7eae01416fe89ded556b3",
+                             "markdown_files":  28,
+                             "genuine_adrs":  26,
+                             "directory_run":  {
+                                                   "documents_checked":  28,
+                                                   "diagnostics":  194,
+                                                   "errors":  47,
+                                                   "warnings":  147,
+                                                   "diagnostics_on_genuine_adrs":  184
+                                               },
+                             "genuine_adrs_without_findings":  0,
+                             "genuine_adrs_without_findings_ignoring_style":  0,
+                             "individual_runs":  28,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "winery_winery",
+                             "role":  "real-world",
+                             "commit":  "f0a77f72e88b7789d4c11968639b71a340b04c3a",
+                             "markdown_files":  36,
+                             "genuine_adrs":  34,
+                             "directory_run":  {
+                                                   "documents_checked":  36,
+                                                   "diagnostics":  144,
+                                                   "errors":  30,
+                                                   "warnings":  114,
+                                                   "diagnostics_on_genuine_adrs":  109
+                                               },
+                             "genuine_adrs_without_findings":  5,
+                             "genuine_adrs_without_findings_ignoring_style":  9,
+                             "individual_runs":  36,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "operate-first_blueprint",
+                             "role":  "real-world",
+                             "commit":  "fd0131b25f76d838e203b7dcc9d87bd810e13227",
+                             "markdown_files":  23,
+                             "genuine_adrs":  22,
+                             "directory_run":  {
+                                                   "documents_checked":  23,
+                                                   "diagnostics":  155,
+                                                   "errors":  10,
+                                                   "warnings":  145,
+                                                   "diagnostics_on_genuine_adrs":  154
+                                               },
+                             "genuine_adrs_without_findings":  5,
+                             "genuine_adrs_without_findings_ignoring_style":  5,
+                             "individual_runs":  23,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "mozilla_application-services",
+                             "role":  "real-world",
+                             "commit":  "adaa20c7c1af91a030a8847f08dde9c98398256f",
+                             "markdown_files":  13,
+                             "genuine_adrs":  11,
+                             "directory_run":  {
+                                                   "documents_checked":  13,
+                                                   "diagnostics":  86,
+                                                   "errors":  18,
+                                                   "warnings":  68,
+                                                   "diagnostics_on_genuine_adrs":  80
+                                               },
+                             "genuine_adrs_without_findings":  1,
+                             "genuine_adrs_without_findings_ignoring_style":  2,
+                             "individual_runs":  13,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "mozilla_uniffi-rs",
+                             "role":  "real-world",
+                             "commit":  "2e66b4d8e031838acb67b9b3f0c60dab97d9055f",
+                             "markdown_files":  12,
+                             "genuine_adrs":  10,
+                             "directory_run":  {
+                                                   "documents_checked":  12,
+                                                   "diagnostics":  33,
+                                                   "errors":  14,
+                                                   "warnings":  19,
+                                                   "diagnostics_on_genuine_adrs":  29
+                                               },
+                             "genuine_adrs_without_findings":  0,
+                             "genuine_adrs_without_findings_ignoring_style":  0,
+                             "individual_runs":  12,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "openshift_lvm-operator",
+                             "role":  "real-world",
+                             "commit":  "97902da568481d49b8b0cd879730917d98beaea8",
+                             "markdown_files":  14,
+                             "genuine_adrs":  12,
+                             "directory_run":  {
+                                                   "documents_checked":  14,
+                                                   "diagnostics":  30,
+                                                   "errors":  4,
+                                                   "warnings":  26,
+                                                   "diagnostics_on_genuine_adrs":  21
+                                               },
+                             "genuine_adrs_without_findings":  2,
+                             "genuine_adrs_without_findings_ignoring_style":  6,
+                             "individual_runs":  14,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         },
+                         {
+                             "corpus":  "json-schema-org_json-schema-spec",
+                             "role":  "real-world",
+                             "commit":  "f9686d09df51c73819a7335f433f84208bba17d5",
+                             "markdown_files":  9,
+                             "genuine_adrs":  7,
+                             "directory_run":  {
+                                                   "documents_checked":  9,
+                                                   "diagnostics":  192,
+                                                   "errors":  12,
+                                                   "warnings":  180,
+                                                   "diagnostics_on_genuine_adrs":  163
+                                               },
+                             "genuine_adrs_without_findings":  0,
+                             "genuine_adrs_without_findings_ignoring_style":  1,
+                             "individual_runs":  9,
+                             "individual_exit_mismatches":  0,
+                             "crashes":  0,
+                             "timeouts":  0
+                         }
+                     ]
+}

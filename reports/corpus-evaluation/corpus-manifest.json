@@ -1,0 +1,288 @@
+[
+    {
+        "id":  "JabRef_jabref",
+        "repository":  "https://github.com/JabRef/jabref",
+        "branch":  "main",
+        "commit":  "5600665c5add54daea925287dbf88b90b477d083",
+        "commit_date":  "2026-12-21T20:08:25+00:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "docs/decisions",
+        "license":  "MIT",
+        "role":  "real-world",
+        "primary":  true,
+        "madr_variant":  "MADR 3/4 (front matter, \"Chosen option\")",
+        "markdown_files":  89,
+        "genuine_adrs":  87,
+        "excluded_non_adr":  [
+                                 "adr-template.md",
+                                 "index.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/JabRef/jabref/tree/5600665c5add54daea925287dbf88b90b477d083/docs/decisions",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "adr_madr",
+        "repository":  "https://github.com/adr/madr",
+        "branch":  "develop",
+        "commit":  "0aeec91ad7d208ecc1e8244b4d8b73ee11aeb26d",
+        "commit_date":  "2026-12-04T09:27:29+01:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "docs/decisions",
+        "license":  "MIT OR CC0-1.0",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 4 (reference project)",
+        "markdown_files":  21,
+        "genuine_adrs":  19,
+        "excluded_non_adr":  [
+                                 "adr-template.md",
+                                 "index.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/adr/madr/tree/0aeec91ad7d208ecc1e8244b4d8b73ee11aeb26d/docs/decisions",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "adr_madrlint",
+        "repository":  "https://github.com/adr/madrlint",
+        "branch":  "main",
+        "commit":  "deb2451371fa60f9b9a7cff767785bb917d28996",
+        "commit_date":  "2026-12-18T09:26:07+01:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "madr-samples",
+        "license":  "MIT",
+        "role":  "fixtures",
+        "primary":  false,
+        "madr_variant":  "madrlint samples (copies of MADR ADRs plus invalid fixtures)",
+        "markdown_files":  25,
+        "genuine_adrs":  0,
+        "excluded_non_adr":  [
+
+                             ],
+        "fixtures":  [
+                         "0000-random-ass.md",
+                         "0-s-a.md"
+                     ],
+        "samples":  23,
+        "source_link":  "https://github.com/adr/madrlint/tree/deb2451371fa60f9b9a7cff767785bb917d28996/madr-samples",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "microsoft_semantic-kernel",
+        "repository":  "https://github.com/microsoft/semantic-kernel",
+        "branch":  "main",
+        "commit":  "f63e0ed87184485933684c2178660f161731f73e",
+        "commit_date":  "2026-12-18T19:22:33+00:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "docs/decisions",
+        "license":  "MIT",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 3 derivative (loosely followed)",
+        "markdown_files":  80,
+        "genuine_adrs":  77,
+        "excluded_non_adr":  [
+                                 "adr-short-template.md",
+                                 "adr-template.md",
+                                 "README.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/microsoft/semantic-kernel/tree/f63e0ed87184485933684c2178660f161731f73e/docs/decisions",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "Sylius_Sylius",
+        "repository":  "https://github.com/Sylius/Sylius",
+        "branch":  "2.3",
+        "commit":  "59f48eda11c0f05ebcb7eae01416fe89ded556b3",
+        "commit_date":  "2026-12-21T16:27:17+01:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "adr",
+        "license":  "MIT",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 2 derivative, date-based file names",
+        "markdown_files":  28,
+        "genuine_adrs":  26,
+        "excluded_non_adr":  [
+                                 "_readme.md",
+                                 "_template.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/Sylius/Sylius/tree/59f48eda11c0f05ebcb7eae01416fe89ded556b3/adr",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "winery_winery",
+        "repository":  "https://github.com/winery/winery",
+        "branch":  "main",
+        "commit":  "f0a77f72e88b7789d4c11968639b71a340b04c3a",
+        "commit_date":  "2026-09-26T15:19:51+02:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "docs/adr",
+        "license":  "Apache-2.0",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 1.x/2.x (Considered Alternatives, Chosen Alternative)",
+        "markdown_files":  36,
+        "genuine_adrs":  34,
+        "excluded_non_adr":  [
+                                 "index.md",
+                                 "template.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/winery/winery/tree/f0a77f72e88b7789d4c11968639b71a340b04c3a/docs/adr",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "operate-first_blueprint",
+        "repository":  "https://github.com/operate-first/blueprint",
+        "branch":  "main",
+        "commit":  "fd0131b25f76d838e203b7dcc9d87bd810e13227",
+        "commit_date":  "2023-04-26T16:27:05+02:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "adr",
+        "license":  "GPL-3.0",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 2",
+        "markdown_files":  23,
+        "genuine_adrs":  22,
+        "excluded_non_adr":  [
+                                 "template.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/operate-first/blueprint/tree/fd0131b25f76d838e203b7dcc9d87bd810e13227/adr",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "mozilla_application-services",
+        "repository":  "https://github.com/mozilla/application-services",
+        "branch":  "main",
+        "commit":  "adaa20c7c1af91a030a8847f08dde9c98398256f",
+        "commit_date":  "2026-12-21T19:39:20+00:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "docs/adr",
+        "license":  "MPL-2.0",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 2",
+        "markdown_files":  13,
+        "genuine_adrs":  11,
+        "excluded_non_adr":  [
+                                 "README.md",
+                                 "template.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/mozilla/application-services/tree/adaa20c7c1af91a030a8847f08dde9c98398256f/docs/adr",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "mozilla_uniffi-rs",
+        "repository":  "https://github.com/mozilla/uniffi-rs",
+        "branch":  "main",
+        "commit":  "2e66b4d8e031838acb67b9b3f0c60dab97d9055f",
+        "commit_date":  "2026-12-21T12:37:45-05:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "docs/adr",
+        "license":  "MPL-2.0",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 2",
+        "markdown_files":  12,
+        "genuine_adrs":  10,
+        "excluded_non_adr":  [
+                                 "README.md",
+                                 "template.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/mozilla/uniffi-rs/tree/2e66b4d8e031838acb67b9b3f0c60dab97d9055f/docs/adr",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "openshift_lvm-operator",
+        "repository":  "https://github.com/openshift/lvm-operator",
+        "branch":  "main",
+        "commit":  "97902da568481d49b8b0cd879730917d98beaea8",
+        "commit_date":  "2026-12-19T02:23:57+00:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "docs/decisions",
+        "license":  "Apache-2.0",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 4",
+        "markdown_files":  14,
+        "genuine_adrs":  12,
+        "excluded_non_adr":  [
+                                 "adr-template.md",
+                                 "index.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/openshift/lvm-operator/tree/97902da568481d49b8b0cd879730917d98beaea8/docs/decisions",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    },
+    {
+        "id":  "json-schema-org_json-schema-spec",
+        "repository":  "https://github.com/json-schema-org/json-schema-spec",
+        "branch":  "main",
+        "commit":  "f9686d09df51c73819a7335f433f84208bba17d5",
+        "commit_date":  "2026-12-21T12:19:08-08:00",
+        "retrieved":  "2026-12-21",
+        "adr_directory":  "adr",
+        "license":  "BSD-3-Clause",
+        "role":  "real-world",
+        "primary":  false,
+        "madr_variant":  "MADR 3, date-based file names",
+        "markdown_files":  9,
+        "genuine_adrs":  7,
+        "excluded_non_adr":  [
+                                 "README.md",
+                                 "template.md"
+                             ],
+        "fixtures":  [
+
+                     ],
+        "samples":  0,
+        "source_link":  "https://github.com/json-schema-org/json-schema-spec/tree/f9686d09df51c73819a7335f433f84208bba17d5/adr",
+        "working_tree_modifications":  0,
+        "checkout":  "git, depth 1, blob:none, sparse (all except .github/.claude/.vscode/.devcontainer), core.autocrlf=false"
+    }
+]
