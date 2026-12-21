@@ -1,6 +1,6 @@
 //! The normalized, format-independent ADR model.
 //!
-//! Format parsers (MADR today, YADR in the future) populate [`Adr`] directly.
+//! Format parsers (MADR and YADR) populate [`Adr`] directly.
 //! The model contains *semantic* information only: Markdown heading levels or
 //! list markers do not belong here. Every value keeps the [`Span`] it was
 //! derived from, so semantic rules can point diagnostics at the original text.

@@ -1,8 +1,8 @@
 //! Typed, validated configuration.
 //!
 //! Loading (finding and reading `madrguard.toml`) is the caller's job; this
-//! module only parses text and validates values, so the CLI, tests and a
-//! future WebAssembly binding share the same semantics. Precedence is:
+//! module only parses text and validates values, so the CLI, tests and the
+//! WebAssembly bindings share the same semantics. Precedence is:
 //! built-in defaults, then repository configuration, then explicit caller
 //! overrides (applied by mutating the public fields before validation).
 

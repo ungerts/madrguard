@@ -2,7 +2,7 @@
 //!
 //! The tree exists so that rules can check YAML structure (duplicate keys,
 //! value types) with exact source positions. It is format-neutral and is
-//! intended to be reused by a future YADR parser. Third-party parser types
+//! shared by MADR front matter and the YADR parser. Third-party parser types
 //! never leave this module.
 
 use std::borrow::Cow;

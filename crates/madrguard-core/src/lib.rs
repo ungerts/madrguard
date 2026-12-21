@@ -29,7 +29,7 @@
 //! ## Architecture
 //!
 //! * [`source`]: documents, byte spans, line/column conversion, project paths;
-//! * [`formats`]: format detection and parsers (MADR today);
+//! * [`formats`]: format detection and parsers (MADR and YADR);
 //! * [`model`]: the normalized, format-independent ADR model;
 //! * [`rules`]: rule metadata and the static registry;
 //! * [`engine`]: rule execution;

@@ -1,129 +1,656 @@
 # Architecture
 
-madrguard is a Cargo workspace with a functional core and an imperative
-shell.
+madrguard is a linter for Architectural Decision Records. It is a Cargo
+workspace built as a functional core with imperative shells around it: one
+platform-independent analysis engine, and two thin adapters that bring
+documents in and carry reports out.
 
-```text
-madrguard-cli  ─────► madrguard-core
-madrguard-wasm ─────► madrguard-core
+This page is for contributors. It explains how the crates depend on each
+other, how a document becomes a report, and where to extend the system. The
+decisions behind the design are recorded as MADRs in
+[`docs/decisions`](decisions/); each section links the ones it relies on.
+
+* [Architectural overview](#architectural-overview)
+* [Crates and dependency boundaries](#crates-and-dependency-boundaries)
+* [The two-phase analysis lifecycle](#the-two-phase-analysis-lifecycle)
+* [Parsing and normalization](#parsing-and-normalization)
+* [Rule registry and execution](#rule-registry-and-execution)
+* [Incomplete documents](#incomplete-documents)
+* [Resource knowledge](#resource-knowledge)
+* [Inventory versus lint targets](#inventory-versus-lint-targets)
+* [Core modules](#core-modules)
+* [CLI adapter](#cli-adapter)
+* [WebAssembly adapter](#webassembly-adapter)
+* [Reports and output](#reports-and-output)
+* [Extension points](#extension-points)
+
+## Architectural overview
+
+* **One engine, several hosts.** All parsing, normalization, rule logic and
+  report construction live in `madrguard-core`. The native CLI and the
+  WebAssembly bindings call the same `Linter`; neither reimplements analysis.
+* **No I/O in the core.** The core never reads files, lists directories,
+  makes HTTP requests, prints or exits. Callers hand it a `Workspace` (what
+  they know about the project) and `ResourceResults` (outcomes of external
+  checks), and receive a `Report`
+  ([ADR 0003](decisions/0003-separate-core-from-platform-io.md)).
+* **Two formats, one model.** MADR (Markdown) and YADR (YAML, opt-in) are
+  parsed by separate parsers into a shared, format-independent `Adr`
+  ([ADR 0005](decisions/0005-use-format-independent-adr-model.md),
+  [ADR 0012](decisions/0012-support-yadr-as-opt-in-format.md)).
+* **Rules are data plus a function.** Each rule is a constant in a static
+  registry; the engine iterates the registry without knowing individual rules
+  ([ADR 0004](decisions/0004-use-static-rule-registry.md)).
+* **Unknown is not missing.** A fact the caller did not supply produces a
+  skipped check, never a violation.
+* **Structured results.** Diagnostics, skipped checks and operational
+  failures are plain data with byte spans and line/column positions;
+  rendering is the adapters' job
+  ([ADR 0007](decisions/0007-use-structured-diagnostics.md)).
+
+## Crates and dependency boundaries
+
+```mermaid
+flowchart TB
+    subgraph consumers["Consumers"]
+        direction LR
+        shell["Terminal and CI users"]
+        rustlib["Rust programs"]
+        jsapp["JavaScript / TypeScript hosts:<br/>browsers, Node.js, editors"]
+    end
+
+    subgraph cli["madrguard-cli (native shell)"]
+        direction TB
+        cliargs["Arguments and config discovery<br/>clap"]
+        clifs["File discovery, exact-case checks<br/>ignore, std::fs"]
+        clinet["Opt-in URL checks<br/>reqwest, tokio"]
+        clirender["Renderers, exit codes"]
+    end
+
+    subgraph wasm["madrguard-wasm (bindings)"]
+        direction TB
+        wasmexp["Exported functions<br/>wasm-bindgen, serde-wasm-bindgen"]
+        wasmapi["Binding logic in plain Rust<br/>api.rs"]
+    end
+
+    subgraph core["madrguard-core: no I/O, builds for wasm32-unknown-unknown"]
+        direction TB
+        coreparse["MADR and YADR parsers, Adr model"]
+        coreengine["Linter and static rule registry"]
+        corereport["Report and output envelope"]
+    end
+
+    shell --> cli
+    rustlib --> core
+    jsapp --> wasm
+    cli --> core
+    wasm --> core
 ```
 
-`madrguard-core` never depends on the CLI or binding crates. It has no I/O,
-no async runtime, no terminal or HTTP dependencies, and compiles for
-`wasm32-unknown-unknown`. Its dependencies are `pulldown-cmark`,
-`saphyr-parser`, `serde`, `thiserror`, `toml` and `globset`.
+Arrows are crate dependencies (or use, for consumers). The only internal
+edges are `madrguard-cli → madrguard-core` and `madrguard-wasm →
+madrguard-core`; the core depends on neither adapter
+([ADR 0002](decisions/0002-use-cargo-workspace.md)).
 
-## Data flow
+| Crate | Depends on | Must not contain |
+|---|---|---|
+| `madrguard-core` | `pulldown-cmark`, `saphyr-parser`, `serde`, `thiserror`, `toml`, `globset` | `std::fs`, `std::net`, printing, process exit, async runtimes, terminal or HTTP crates, JavaScript bindings |
+| `madrguard-cli` | core, `clap`, `ignore`, `reqwest`, `tokio`, `serde`, `serde_json`, `thiserror` | analysis logic |
+| `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | file system or network access, analysis logic |
 
-```text
-                ┌──────────────────────── madrguard-cli ───────────────────────┐
- args, config ─►│ discover files ─► Workspace ──┐                              │
-                │                                ▼                             │
-                │        Linter::requirements(&Workspace) ─► Requirements      │
-                │   satisfy from disk (exact-case stat, listings, documents)   │
-                │   check URLs (opt-in, network.rs) ─► ResourceResults         │
-                │                                ▼                             │
-                │   Linter::check_workspace(&Workspace, &ResourceResults)      │
-                │                                ▼                             │
-                │   Report ─► renderer (human/json/github/errorformat) ─► out  │
-                └──────────────────────────────────────────────────────────────┘
+The core's WebAssembly compatibility is a decision of its own
+([ADR 0008](decisions/0008-support-webassembly.md)) and is checked with
+`cargo check -p madrguard-core --target wasm32-unknown-unknown`. Parser types
+from `pulldown-cmark` and `saphyr-parser` never appear in public APIs, so the
+parsers can be replaced without breaking callers.
+
+Where facts about files and links come from is each host's business. The CLI
+answers from the local disk and, if asked, the network; a JavaScript host
+answers from virtual files, editor buffers or its own link checker. The core
+sees only the answers.
+
+## The two-phase analysis lifecycle
+
+A complete analysis takes two calls to the engine. The first asks what the
+engine needs to know; the second analyzes with the answers. Both adapters
+follow this sequence.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Caller (CLI or JS host)
+    participant P as Caller's resource providers
+    participant L as Linter (core)
+
+    C->>C: Build Workspace from lint targets
+    C->>L: requirements(workspace)
+    L-->>C: Requirements: paths, documents, directories, urls
+    C->>P: Resolve unknown paths, documents, listings
+    P-->>C: Facts recorded in the Workspace
+    alt External link validation wanted
+        C->>P: Check Requirements.urls
+        P-->>C: ResourceOutcome per URL
+        C->>C: ResourceResults::enabled() with outcomes
+    else Not wanted
+        C->>C: ResourceResults::disabled()
+    end
+    C->>L: check_workspace(workspace, resources)
+    L-->>C: Report
+    C->>C: Render or serialize the Report
 ```
+
+`Linter::requirements` runs the `needs` function of every enabled rule and
+returns only what is still unknown: paths whose existence is unknown,
+documents whose content is needed for cross-document anchors, ADR directories
+whose complete listing is needed, and external URLs. URLs are always listed;
+whether to check them is the caller's decision. Requirements the caller
+leaves unanswered turn into skipped checks.
+
+`Linter::check_document` is a shortcut for a lone in-memory document: it
+builds a one-document workspace and calls `check_workspace` with disabled
+resources, so every check that needs project knowledge is skipped.
+
+How each adapter answers the requirements:
+
+| Step | `madrguard-cli` | `madrguard-wasm` caller |
+|---|---|---|
+| Configuration | `madrguard.toml` found upward from the first path; CLI flags override | TOML text or object passed in `WorkspaceInput.config` |
+| Lint targets | `.gitignore`-aware walk filtered by `files.*`, or explicit files, or stdin | `WorkspaceInput.targets` |
+| `paths` | Exact-case lookup in cached directory listings | `files`, `directories`, `missing` |
+| `documents` | Read from disk and added as supporting documents | `supporting` |
+| `directories` | Listed only below directory arguments, then marked listed | entries in `files`/`directories` plus `listed` |
+| `urls` | Checked by `network.rs` only with `links.network` / `--check-links` | Checked by the host if it wants, passed as `resources` |
+| Result | Rendered by a CLI renderer; exit code from the report | JavaScript object in the JSON report shape |
+
+## Parsing and normalization
+
+Every document passes through three layers:
+
+1. **Raw source**: `SourceDocument` holds the text, its project-relative
+   `RelPath` and a `LineIndex`.
+2. **Format syntax**: `MarkdownSyntax` for MADR or `YadrSyntax` for YADR,
+   wrapped in `FormatSyntax`. Format-specific rules read this layer.
+3. **Semantics**: the format-independent `Adr`. Every value carries the span
+   it came from, so semantic rules can point at the original text.
+
+```mermaid
+flowchart TB
+    src["SourceDocument<br/>text, RelPath, LineIndex"]
+    detect{"InputFormat by extension"}
+    src --> detect
+
+    subgraph madr["formats::madr"]
+        fm["Split front matter<br/>BOM, --- fences"]
+        cmark["One pulldown-cmark pass<br/>over the body"]
+        mdsyn["MarkdownSyntax<br/>headings, sections, blocks, list items,<br/>links, GitHub-style heading anchors"]
+        mdnorm["Normalize sections"]
+        fm --> cmark --> mdsyn --> mdnorm
+    end
+
+    subgraph yaml["formats::yaml (shared)"]
+        ytree["YAML node tree from saphyr-parser events<br/>spans, anchor names, alias targets"]
+    end
+
+    subgraph yadr["formats::yadr"]
+        ysyn["YadrSyntax<br/>YAML tree and links"]
+        ylinks["Links in string values:<br/>MADR link parser, then<br/>located in the YAML source"]
+        ynorm["Normalize known keys<br/>option IDs from anchors,<br/>chosen option through alias"]
+        schema["YADR schema table and walker<br/>used by YADR rules"]
+    end
+
+    subgraph parsed["ParsedDocument"]
+        adr["adr: Adr<br/>spanned values"]
+        syn["syntax: FormatSyntax"]
+        complete["complete: bool"]
+    end
+
+    detect -->|".md, .markdown"| fm
+    detect -->|".yaml, .yml (if enabled)"| ytree
+    fm -->|"front matter"| ytree
+    ytree -->|"front matter tree"| mdsyn
+    ytree --> ysyn
+    ylinks --> ysyn
+    ysyn --> ynorm
+    ysyn --- schema
+    mdsyn --> syn
+    ysyn --> syn
+    mdnorm --> adr
+    ynorm --> adr
+```
+
+**Format detection** is by extension only, never by content sniffing
+(`.md`/`.markdown` → MADR, `.yaml`/`.yml` → YADR). Whether a detected format
+is analyzed is decided by `files.formats`: YAML files are YADR documents only
+when `"yadr"` is enabled, so arbitrary YAML is never mistaken for an ADR. A
+target in a format that is not enabled, or with an unknown extension, becomes
+an operational failure.
+
+**Parsing never fails.** Malformed input is recorded in the syntax layer (an
+unterminated front matter, a YAML error) and reported by rules.
+
+**The shared YAML tree** (`formats::yaml`) is built from `saphyr-parser`
+events and keeps, for every node, its source span, its anchor name and, for
+aliases, the anchor it refers to. MADR uses it for front matter; YADR uses it
+for the whole document. The third-party event types never leave the module.
+
+**MADR** splits off front matter, parses the body once with `pulldown-cmark`
+into `MarkdownSyntax`, and normalizes headings and sections into `Adr`.
+
+**YADR** keeps the YAML tree in `YadrSyntax` and maps the known keys directly
+into `Adr`: considered options are identified by their YAML anchors, and
+`chosen-option.link` refers to an option through an alias. YADR string values
+are Markdown, so their links are extracted with the MADR link parser and then
+located in the scalar's source text (by written form, then destination,
+otherwise the whole value). YADR is never converted into Markdown. The YADR
+schema table and its walker are used by YADR-specific rules (unknown keys,
+value types, missing elements). When the YAML is malformed or its root is not
+a mapping, the parser returns an empty `Adr` with `complete = false`; see
+[Incomplete documents](#incomplete-documents).
+
+Both paths end in the same `Adr`: ID (from the file name), title, metadata,
+context, decision drivers, considered options, decision outcome (chosen
+option, justification, consequences, confirmation), more information, and
+references to other documents. Nothing is invented: absent elements stay
+`None` or empty.
+
+Each document is parsed at most once, lazily, when a rule first asks for it;
+the `Workspace` caches the result.
+
+## Rule registry and execution
+
+A rule is a `Rule { meta, check, needs }` constant in its own file:
+
+* `meta`: `RuleMeta` with stable ID (`MG101`) and name (`missing-title`),
+  category, default severity, formats, summary, description, rationale,
+  examples, madrlint mapping, fixability, network flag and settings. Rule
+  listings and [the rule reference](rules/README.md) are generated from it.
+* `check`: `Check::Document(fn)` or `Check::Workspace(fn)`. The variant
+  determines the rule's `Scope`.
+* `needs`: `Needs::Nothing`, `Needs::Document(fn)` or `Needs::Workspace(fn)`,
+  declaring `Requirements`.
+
+All rules are listed once, sorted by ID, in the static `REGISTRY` in
+`rules/mod.rs`.
+
+```mermaid
+flowchart TB
+    config["Validated Config<br/>lint.select, lint.ignore, severity"]
+    registry["Static REGISTRY"]
+    select["Linter::new: resolve_rules<br/>enabled rules with effective severity"]
+    config --> select
+    registry --> select
+
+    select --> each["For each enabled rule"]
+    each --> kind{"rule.check"}
+
+    kind -->|"Check::Document"| perdoc["For each target in an enabled format"]
+    perdoc --> fmt{"meta.formats includes<br/>the document's format?"}
+    fmt -->|"no"| notrun["Not run, nothing recorded"]
+    fmt -->|"yes"| comp{"Document complete, or<br/>rule not Formats::Any?"}
+    comp -->|"no"| engskip["Engine records a Skip"]
+    comp -->|"yes"| dctx["DocumentContext<br/>source, parsed, workspace,<br/>config, resources"]
+
+    kind -->|"Check::Workspace"| wctx["WorkspaceContext<br/>workspace, config, resources"]
+
+    dctx --> fn["Pure check function"]
+    wctx --> fn
+    fn --> sink["Sink: Finding and Skip"]
+    engskip --> sink
+    sink --> conv["to_diagnostic / to_skipped<br/>rule ID, name, severity, line and column"]
+    conv --> report["Report<br/>Diagnostic, SkippedCheck"]
+    report --> norm["Report::normalize<br/>deterministic order"]
+```
+
+Rules receive immutable contexts, perform no I/O, cannot observe each other,
+and do not depend on execution order. A rule reports a `Finding` (path, span,
+message, optional help, explanation, related locations and fix) or a `Skip`
+(path, optional span, reason) to its `Sink`. The engine adds rule ID, name and
+effective severity, converts spans into line and column positions, and sorts
+the report so that the output does not depend on insertion order. Adding a
+rule therefore never changes the engine.
+
+Formats and scope are independent characteristics, not a hierarchy:
+
+| `meta.formats` | Reads | Examples |
+|---|---|---|
+| `MADR_ONLY` | `ctx.markdown()`: Markdown syntax, front matter tree | heading levels, list markers, front matter keys |
+| `YADR_ONLY` | `ctx.yadr()`: YAML tree, schema walker | `yadr-syntax`, unknown keys, value types, option IDs |
+| `ALL_FORMATS` | `ctx.links()`: the links of either syntax | local targets, anchors, external links |
+| `Formats::Any` | `ctx.adr()`: the normalized model | missing title, context, chosen option; organization rules |
+
+`ALL_FORMATS` (`Formats::Only` with every format) is for syntax-level rules
+that work on every format, such as link rules. Unlike `Formats::Any`, they do
+not depend on complete semantics.
+
+Most rules are document rules. Workspace rules (`Check::Workspace`) run once
+per analysis and see every document and file system fact in the workspace;
+the organization rules (MG5xx) are the current workspace rules. The engine
+does not filter workspace rules by format.
+
+## Incomplete documents
+
+`ParsedDocument::complete` is `false` when a document's content cannot be
+read at all; today that is a YADR document with a YAML syntax error or a root
+that is not a mapping. MADR documents are always complete: Markdown always
+parses, and front matter errors are reported by their own rules.
+
+```mermaid
+flowchart TB
+    doc["Target in an enabled format"] --> fmtok{"Rule's formats include<br/>the document's format?"}
+    fmtok -->|"no"| skipsilent["Rule does not run"]
+    fmtok -->|"yes"| complete{"ParsedDocument::complete?"}
+    complete -->|"true"| run["Rule runs"]
+    complete -->|"false"| any{"Formats::Any?"}
+    any -->|"no: MADR_ONLY, YADR_ONLY,<br/>ALL_FORMATS"| runsyntax["Rule runs on the syntax layer,<br/>e.g. yadr-syntax reports the error"]
+    any -->|"yes"| skipped["SkippedCheck: document could not<br/>be read; elements are unknown"]
+```
+
+Without this distinction, a single misplaced bracket in a YADR document would
+also produce "missing title", "missing context" and similar diagnostics,
+because the empty `Adr` lacks every element. Recording these checks as
+skipped keeps the report to the one real problem. Format-specific and
+`ALL_FORMATS` rules still run: they read the syntax layer, which records the
+error, and are responsible for not reporting consequences of it (an
+incomplete YADR document has no extracted links, for example). Workspace
+rules are not affected.
+
+## Resource knowledge
+
+Rules that depend on facts outside the document distinguish three states:
+known to exist, known to be missing, and unknown. Only confirmed absence is a
+violation.
+
+Local link targets (MG301 for relative links, MG303 for links starting with
+`/`):
+
+```mermaid
+flowchart LR
+    lpath["Resolved target path"] --> exist{"Workspace::existence"}
+    exist -->|"Exists"| lok["Nothing reported"]
+    exist -->|"Missing"| ldiag["Diagnostic: missing target"]
+    exist -->|"Unknown"| lskip["SkippedCheck"]
+```
+
+External links (MG305):
+
+```mermaid
+flowchart LR
+    url["URL"] --> enabled{"ResourceResults<br/>enabled?"}
+    enabled -->|"no"| quiet["Not judged"]
+    enabled -->|"yes"| outcome{"ResourceOutcome"}
+    outcome -->|"Valid"| eok["Nothing reported"]
+    outcome -->|"Invalid, e.g. CLI:<br/>HTTP 404, 410"| ediag["Diagnostic: broken link"]
+    outcome -->|"Unreachable, RateLimited,<br/>PermissionDenied, Timeout,<br/>NotChecked, or none"| eskip["SkippedCheck"]
+```
+
+**Local resources.** `Workspace::existence` answers *exists* for recorded
+files and directories (and for directories with a known descendant). It
+answers *missing* for paths recorded as missing, for paths absent from a
+completely listed parent directory, and for paths below a missing path or a
+file. Everything else is *unknown*. The CLI checks existence with exact
+letter case on every platform, so a link that only works on a
+case-insensitive file system is reported as missing. Cross-document anchors
+(MG302) need the target document's content; when it is not supplied, the
+check is skipped.
+
+**External resources.** The core lists URLs in `Requirements::urls`; it never
+checks them. `ResourceOutcome` has seven variants: `Valid`, `Invalid`,
+`Unreachable`, `RateLimited`, `PermissionDenied`, `Timeout` and `NotChecked`.
+Only `Invalid` is a confirmed failure (`is_confirmed_broken`); the CLI's HTTP
+adapter produces it only for HTTP 404 and 410. Every other outcome, and a URL
+without an outcome, is a skipped check: an inconclusive check is never
+presented as a broken link. With `ResourceResults::disabled()`, external
+links are not judged at all
+([ADR 0009](decisions/0009-external-link-validation-strategy.md)).
+
+Links starting with `/` resolve against the project root on every platform
+([ADR 0010](decisions/0010-resolve-root-relative-links-consistently.md)).
+
+## Inventory versus lint targets
+
+A `Workspace` holds more than the documents being linted:
+
+* **Lint targets**: documents selected for linting (`add_target`).
+* **Supporting documents**: documents whose content is known but which are
+  not linted, such as the target of a cross-document anchor
+  (`add_supporting_document`).
+* **File system knowledge**: files and directories that exist, paths known
+  to be missing, and directories whose children are completely known
+  (`mark_listed`).
+
+```mermaid
+flowchart TB
+    args["CLI path arguments"] --> disc["load::discover<br/>.gitignore-aware walk;<br/>files.formats, include, exclude"]
+    disc --> targets["Lint targets"]
+    targets --> dirs["ADR directories:<br/>parents of targets in enabled formats"]
+    dirs --> below{"Below a directory argument?"}
+    below -->|"yes"| listed["Complete listing: every file,<br/>including excluded and non-ADR files"]
+    below -->|"no: single file argument"| unlisted["Not listed: only<br/>lint targets are known"]
+    listed --> ignore["Remove organization.ignore matches"]
+    unlisted --> ignore
+    ignore --> full["Listed: all organization rules"]
+    ignore --> partial["Not listed: filename and<br/>duplicate-number checks on targets"]
+```
+
+Organization rules (MG5xx) work on ADR directories: the parent directories of
+lint targets in enabled formats. When a directory is completely listed, the
+rules see all its files, including files excluded from linting by
+`files.exclude` and files of other types; excluding a document from linting
+does not remove it from the inventory, so its number still counts. Only
+`organization.ignore` removes files from these rules. Numbering start,
+numbering gaps and unexpected files (MG503 to MG505) need a complete listing
+and do not run for unlisted directories; invalid file names and duplicate
+numbers (MG501, MG502) fall back to the lint targets.
+
+The CLI requests listings only for directories below a directory argument.
+`madrguard check docs/decisions` therefore checks numbering and unexpected
+files, while `madrguard check docs/decisions/0007-x.md` does not: a single
+file says nothing about its neighbors.
 
 ## Core modules
 
 | Module | Responsibility |
 |---|---|
-| `source` | `SourceDocument`, byte `Span`s, `Spanned<T>`, `LineIndex` (LF/CRLF, character columns), `RelPath` (platform-independent project paths) |
-| `formats` | Format detection (by extension; whether a format is analyzed is decided by `files.formats`), `ParsedDocument` = format syntax + normalized `Adr` + completeness flag |
-| `formats::madr` | Front matter split, Markdown syntax extraction in one `pulldown-cmark` pass (headings, sections, blocks, list items, links, anchors), GitHub slugs, normalization |
-| `formats::yadr` | YADR parser on the YAML node tree (option IDs from anchors, chosen option through aliases), Markdown links in string values (located in the YAML source), the YADR schema table and a schema walker for YADR rules |
-| `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets, shared by MADR front matter and YADR |
-| `model` | Format-independent `Adr`: id, title, metadata, context, drivers, options, outcome (chosen option, justification, consequences, confirmation), references |
-| `links` | Format-neutral `Link` type, link destination classification and resolution (`/` = project root, non-portable paths, percent-decoding) |
+| `source` | `SourceDocument`; UTF-8 byte `Span`s and `Spanned<T>`; `LineIndex` (LF and CRLF, 1-based lines, columns in Unicode scalar values); `RelPath` (platform-independent project paths with `/`) |
+| `formats` | `InputFormat` detection by extension; `ParsedDocument` = `FormatSyntax` + normalized `Adr` + `complete` flag; `parse` dispatch |
+| `formats::madr` | Front matter split, one `pulldown-cmark` pass for headings, sections, blocks, list items, links and anchors, GitHub-style heading slugs, normalization |
+| `formats::yadr` | YADR parser on the YAML tree (option IDs from anchors, chosen option through aliases), Markdown links in string values located in the YAML source, YADR schema table and walker |
+| `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets; shared by MADR front matter and YADR |
+| `model` | Format-independent `Adr`: ID, title, metadata, context, drivers, options, outcome (chosen option, justification, consequences, confirmation), more information, references |
+| `links` | Format-neutral `Link`, destination classification and resolution (`/` = project root, non-portable paths such as drive letters, UNC and `file:`, percent-decoding) |
 | `workspace` | Lint targets, supporting documents, file system knowledge (exists / missing / unknown), complete directory listings, lazily cached parse results |
-| `resources` | `Requirements` and `ResourceResults` with distinct outcomes (valid, invalid, unreachable, rate limited, permission denied, timeout, not checked) |
-| `rules` | Rule metadata, check functions, contexts, the static `REGISTRY` |
-| `engine` | `Linter`: rule selection, requirement collection, execution, conversion to diagnostics |
-| `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` |
-| `config` | Typed configuration with validation, rule selectors, glob matching |
-| `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by the CLI's JSON output and the WebAssembly bindings |
+| `resources` | `Requirements` (paths, documents, directories, URLs) and `ResourceResults` with seven `ResourceOutcome`s |
+| `rules` | `Rule`, `RuleMeta`, `Check`, `Needs`, contexts, `Finding`, `Skip`, `Sink`, the static `REGISTRY` |
+| `engine` | `Linter`: rule selection, requirement collection, format and completeness gating, execution, conversion to diagnostics |
+| `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` (non-overlapping edits) |
+| `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher` |
+| `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly |
 
-### Three layers per document
+**Spans and positions.** Spans are byte offsets into the UTF-8 text. The
+engine converts them into 1-based lines and 1-based columns counted in
+Unicode scalar values when it builds a diagnostic.
 
-1. **Raw source**: `SourceDocument` (text, path, line index).
-2. **Format syntax**: `MarkdownSyntax` (heading levels, Setext vs. ATX, list
-   markers, link syntax, code block ranges, front matter YAML tree) or
-   `YadrSyntax` (the YAML node tree of a YADR document).
-3. **Semantics**: `Adr`, with every value carrying the span it came from.
+**Fixes** are safe text edits: a `Fix` is a set of non-overlapping
+`TextEdit`s on byte spans, applied together or not at all. `apply_fixes`
+skips fixes that overlap an earlier one; running the check again yields
+them. Fixes never invent content or rename files.
 
-Format-specific rules (`MADR_ONLY`, `YADR_ONLY`) read layer 2;
-format-independent rules (`Formats::Any`) read layer 3 and run on both
-formats. When a document cannot be read at all (a YADR document with a YAML
-syntax error), `ParsedDocument::complete` is false and the engine skips
-format-independent rules for it, recording skipped checks: its elements are
-unknown, not missing.
+## CLI adapter
 
-### Rules
-
-A rule is a `Rule { meta, check, needs }` constant in its own file:
-
-* `meta`: stable ID (`MG101`), name (`missing-title`), category, default
-  severity, formats, summary, description, rationale, examples, madrlint
-  mapping, fixability, network flag, settings;
-* `check`: `Check::Document(fn)` or `Check::Workspace(fn)`, pure functions
-  that report `Finding`s and `Skip`s to a `Sink`;
-* `needs`: optional function declaring `Requirements` (paths, documents,
-  directory listings, URLs).
-
-The engine iterates the registry; it has no knowledge of individual rules.
-Rules receive immutable contexts and cannot observe each other.
-
-### Unknown versus missing
-
-The workspace distinguishes *exists*, *missing* and *unknown*. A link whose
-target existence is unknown produces a `SkippedCheck`, not a diagnostic.
-Likewise, an external link is only reported when a check confirmed it broken
-(HTTP 404/410). This makes `Linter::check_document` on a lone document safe:
-it never claims that files are missing just because it cannot see them.
-
-### Inventory versus lint targets
-
-Organization rules (MG5xx) see the complete listing of each ADR directory
-(a directory containing at least one lint target in an enabled format),
-including files excluded from linting and files of other types. Only `organization.ignore` removes files
-from these rules. The CLI lists directories only below directory arguments, so
-checking a single file does not trigger numbering or unexpected-file checks.
-
-## CLI modules
+`madrguard-cli` is the imperative shell. It owns every side effect: reading
+arguments and files, walking directories, HTTP requests, writing output and
+fixed files, and the process exit code.
 
 | Module | Responsibility |
 |---|---|
-| `cli` | `clap` definitions |
-| `project` | Configuration discovery, root resolution, path conversion |
-| `load` | File discovery (`ignore` crate, `.gitignore`-aware), workspace building, exact-case existence checks, requirement satisfaction |
-| `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, public-address-only DNS resolver |
-| `render` | `Renderer` trait with human, JSON, GitHub Actions and errorformat implementations; rule listings |
+| `cli` | `clap` definitions for `check`, `rules` and `explain` |
+| `project` | Configuration discovery (`madrguard.toml` upward from the first path, or `--config`), root resolution (`--root`), conversion between native paths and `RelPath` |
+| `load` | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
+| `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
+| `render` | `Renderer` trait with human, JSON, GitHub Actions and errorformat implementations; rule listings and explanations |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
-## WebAssembly bindings
+The `check` command:
 
-`madrguard-wasm` wraps the core with `wasm-bindgen`. Its functions take plain
-JavaScript values (`serde-wasm-bindgen`) and return reports in the CLI's JSON
-shape; `checkDocument` checks one document, `requirements` and
-`checkWorkspace` run the same two-step flow as the CLI, with the caller
-answering from its own file system or editor state and supplying link check
-outcomes. The logic lives in `api` as plain Rust tested on the host;
-`wasm-bindgen-test` runs the exported functions in Node.js. See
-[ADR 0013](decisions/0013-provide-webassembly-bindings.md) and the
-[crate README](../crates/madrguard-wasm/README.md).
+1. Loads the project configuration and applies CLI overrides (`--select`,
+   `--ignore`, `--fail-on`, `--check-links`), then validates it through
+   `Linter::new`.
+2. Discovers lint targets, or reads one document from stdin under
+   `--stdin-filename`. Finding no file is an error unless `--allow-empty`.
+3. With `--fix`, runs the analysis without network checks, writes fixes to
+   lint targets, rediscovers and repeats until nothing changes (at most ten
+   passes).
+4. Runs the final analysis: builds the workspace, satisfies requirements from
+   disk, checks URLs if `links.network` is set, calls `check_workspace` and
+   adds file read failures to the report.
+5. Renders the report to stdout or `--output`.
+6. Exits with 2 if there are operational failures, 1 if any diagnostic
+   reaches `lint.fail_on`, and 0 otherwise. Usage and configuration errors
+   also exit with 2.
+
+## WebAssembly adapter
+
+`madrguard-wasm` exposes the core to JavaScript and TypeScript
+([ADR 0013](decisions/0013-provide-webassembly-bindings.md)). Values cross
+the boundary as plain JavaScript objects converted with `serde-wasm-bindgen`;
+TypeScript declarations are generated. The crate performs no file or network
+access: callers pass documents and project knowledge in, and perform any link
+checks themselves.
+
+The binding logic lives in `api.rs` as ordinary Rust (configuration parsing,
+`WorkspaceInput` to `Workspace`, resource outcomes to `ResourceResults`) and
+is tested on the host with `cargo test`. `lib.rs` only converts values;
+`wasm-bindgen-test` runs the exported functions in Node.js
+(`wasm-pack test --node`).
+
+| Function | Signature | Behavior |
+|---|---|---|
+| `checkDocument` | `(path: string, text: string, config?: Config) => Report` | `Linter::check_document`; project-dependent checks are skipped |
+| `requirements` | `(input: WorkspaceInput) => Requirements` | `Linter::requirements` |
+| `checkWorkspace` | `(input: WorkspaceInput, resources?: ResourceResults) => Report` | `Linter::check_workspace`; without `resources`, external links are not judged |
+| `applyFixes` | `(text: string, fixes: Fix[]) => FixResult` | `apply_fixes` |
+| `rules` | `() => RuleInfo[]` | Same structure as `madrguard rules --format json` |
+| `version` | `() => string` | The madrguard version |
+
+`Config` is TOML text or an object with the same structure; both are
+validated like a configuration file. `WorkspaceInput` holds `config`,
+`targets`, `supporting`, `files`, `directories`, `missing` and `listed`,
+which map one-to-one to `Workspace` methods. Invalid input or configuration
+throws. The [crate README](../crates/madrguard-wasm/README.md) has usage
+examples, the Node.js example that answers requirements from disk, and an
+in-browser demo page.
+
+## Reports and output
+
+The `Report` is the boundary between analysis and presentation. Everything
+the adapters show is derived from it; nothing in the core formats text for a
+terminal.
+
+```mermaid
+flowchart TB
+    subgraph core["madrguard-core"]
+        diag["Diagnostic"]
+        skip["SkippedCheck"]
+        fail["OperationalFailure"]
+        report["Report"]
+        envelope["output::ReportOutput<br/>schema_version, tool,<br/>summary from output::Counts,<br/>flattened Report"]
+        diag --> report
+        skip --> report
+        fail --> report
+        report --> envelope
+    end
+
+    subgraph cli["madrguard-cli renderers"]
+        human["Human"]
+        gh["GitHub Actions"]
+        ef["errorformat"]
+        json["JSON via serde_json"]
+    end
+
+    subgraph wasm["madrguard-wasm"]
+        jsobj["JavaScript object via<br/>serde-wasm-bindgen"]
+    end
+
+    report --> human
+    report --> gh
+    report --> ef
+    envelope --> json
+    envelope --> jsobj
+```
+
+* **Report** contains diagnostics, skipped checks, operational failures and
+  the number of documents checked, in deterministic order. Diagnostics carry
+  rule ID and name, severity, message, location (path, span, start and end
+  positions), related locations, explanation, help and an optional fix.
+* **Operational failures** are inputs that could not be analyzed: a target in
+  an unsupported or disabled format (from the engine) or an unreadable file
+  (added by the CLI). They are neither passes nor violations.
+* **`output::ReportOutput`** wraps a report with `schema_version`
+  (`REPORT_SCHEMA_VERSION`, currently 1), tool name and version, and a
+  summary (counts by severity, fixable, skipped, failures, fixes applied,
+  `fail_on`). The CLI's JSON renderer and the WebAssembly functions serialize
+  this same type, so `madrguard check --format json` and `checkWorkspace`
+  share one schema. `output::rule_entries` likewise backs both
+  `madrguard rules --format json` and `rules()`.
+* The human, GitHub Actions and errorformat renderers read the `Report`
+  directly (the human renderer also uses `Counts` for its summary). They are
+  pure functions from report to string.
 
 ## Extension points
 
-* **Formats**: a new format adds an `InputFormat` variant with its
-  extensions, a `FormatSyntax` variant, a parser building `Adr`, and
-  format-specific rules. YADR was added this way; see
-  [ADR 0012](decisions/0012-support-yadr-as-opt-in-format.md).
-* **SARIF / LSP**: new renderers or adapters over `Report`; LSP needs a
-  UTF-16 position conversion from spans.
-* **Repository-wide analysis** (supersession graphs): workspace rules already
-  see all parsed documents; `Adr::references` records links to other ADRs.
+### Input formats
+
+YADR was added as the second format this way, without changes to
+format-independent rules
+([ADR 0012](decisions/0012-support-yadr-as-opt-in-format.md), which
+supersedes [ADR 0006](decisions/0006-support-madr-and-future-yadr.md)). A new
+format needs coordinated additions to:
+
+* `InputFormat`: a variant, its identifier and its extensions, which drive
+  detection;
+* `FormatSyntax`: a variant holding the format's syntax, with an accessor on
+  `ParsedDocument` and `DocumentContext`;
+* a parser module that builds the syntax and normalizes it into `Adr`,
+  setting `complete` honestly, and a branch in `formats::parse`;
+* `DocumentContext::links` and `start_span`, if the format has links or a
+  different body start;
+* format-specific rules (`Formats::Only`), and a review of `ALL_FORMATS`
+  rules;
+* configuration (`files.formats`) and the `UnsupportedFormat` messages;
+* tests, the rule reference, and adapter behavior such as the CLI's file
+  discovery.
+
+### Rules
+
+Follow [Adding a rule](../CONTRIBUTING.md#adding-a-rule):
+
+1. Pick an unused ID in the category range and a kebab-case name; never reuse
+   either.
+2. Create the rule file with a `pub(crate) const RULE: Rule`, its metadata
+   and formats (`Formats::Any` reading `ctx.adr()`, or `MADR_ONLY` /
+   `YADR_ONLY` reading the syntax).
+3. Declare requirements in `needs` if the rule depends on files, documents,
+   listings or URLs, and report unknown facts with `sink.skip(...)`.
+4. Declare the module and add one line to `REGISTRY`.
+5. Write tests: valid and invalid examples with positions, and boundary
+   cases.
+6. Regenerate `docs/rules/README.md` (a test fails if it is outdated) and add
+   a CHANGELOG entry.
+
+The engine does not change.
+
+### Integrations
+
+The following are possible extensions, not implemented features. They can
+build on `Report`, the span model and the two-phase lifecycle:
+
+* **SARIF**: a new CLI renderer and `CheckFormat` variant.
+* **Language Server Protocol and IDE integrations**: on top of the core or
+  the WebAssembly bindings. LSP positions count UTF-16 code units by default,
+  so byte spans or scalar-value columns must be converted; they do not map
+  directly.
+* **Browser applications**: already possible with `madrguard-wasm`, as the
+  demo page shows; richer applications supply their own file inventories.
+* **Repository-wide analysis and supersession graphs**: workspace rules
+  already see all parsed documents, and `Adr::references` records links to
+  other documents.

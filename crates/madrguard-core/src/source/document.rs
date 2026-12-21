@@ -4,10 +4,10 @@ use super::{LineCol, LineIndex, RelPath, Span};
 
 /// An in-memory source document.
 ///
-/// The core never reads files itself; callers (the CLI, tests, a future WASM
-/// binding) construct `SourceDocument`s from whatever storage they use. The
-/// path is project-relative and is used for format detection, relative link
-/// resolution and diagnostics.
+/// The core never reads files itself; callers (the CLI, tests, the
+/// WebAssembly bindings) construct `SourceDocument`s from whatever storage
+/// they use. The path is project-relative and is used for format detection,
+/// relative link resolution and diagnostics.
 #[derive(Debug, Clone)]
 pub struct SourceDocument {
     path: RelPath,
