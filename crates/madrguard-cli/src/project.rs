@@ -85,6 +85,24 @@ pub fn to_abs(root: &Path, path: &RelPath) -> PathBuf {
     out
 }
 
+/// Finds the configuration file in `start` or one of its ancestors, without
+/// leaving the Git repository that contains `start`: the search stops at the
+/// first directory that has a `.git` entry (a directory, or a file for
+/// worktrees and submodules). A nested repository is a project of its own and
+/// must not pick up the configuration of an enclosing project.
+fn find_config(start: &Path) -> Option<PathBuf> {
+    for dir in start.ancestors() {
+        let candidate = dir.join(CONFIG_FILE);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        if dir.join(".git").exists() {
+            return None;
+        }
+    }
+    None
+}
+
 /// Finds `name` in `start` or one of its ancestors.
 fn find_upwards(start: &Path, name: &str) -> Option<PathBuf> {
     start
@@ -124,7 +142,7 @@ pub fn load(
             }
             Some(path)
         }
-        None => find_upwards(&start_dir, CONFIG_FILE).filter(|p| p.is_file()),
+        None => find_config(&start_dir),
     };
 
     let config = match &config_path {

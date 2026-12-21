@@ -103,7 +103,8 @@ pub struct ConsideredOption {
 pub struct DecisionOutcome {
     /// Location of the whole element.
     pub span: Span,
-    /// Text of the outcome itself, excluding consequences and confirmation.
+    /// Text of the outcome itself, including subsections other than
+    /// consequences and confirmation.
     pub text: String,
     /// The chosen option, if it could be identified.
     pub chosen: Option<ChosenOption>,

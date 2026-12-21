@@ -2,6 +2,13 @@
 
 madrguard is configured with a `madrguard.toml` file. Without `--config`, the
 file is searched in the directory of the first checked path and its parents.
+The search stops at the first directory that contains `.git` (a directory, or
+a file for worktrees and submodules): a nested repository, such as a vendored
+project or a submodule, never uses the configuration of an enclosing project.
+
+If the given paths contain no Markdown file to check (for example because
+`files.include` does not match them), madrguard exits with code 2 instead of
+reporting success. Pass `--allow-empty` to accept an empty set of files.
 All sections and keys are optional; unknown keys, unknown rule IDs and
 out-of-range values are rejected with exit code 2.
 

@@ -98,7 +98,8 @@ generated from the rule registry (`madrguard rules --format markdown`).
 ## Configuration
 
 madrguard reads `madrguard.toml` from the checked path or its nearest parent
-directory. All settings are optional:
+directory, but does not look beyond the root of the Git repository that
+contains the checked path. All settings are optional:
 
 ```toml
 [lint]

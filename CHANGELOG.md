@@ -24,4 +24,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `madrguard rules` (human, JSON, Markdown) and `madrguard explain`.
 - `madrguard.toml` configuration with validation.
 - Architectural decision records in `docs/decisions`.
+- `--allow-empty` to accept a check that finds no Markdown file.
+
+### Changed
+
+- Configuration discovery stops at the root of the enclosing Git repository,
+  so a nested repository no longer picks up an outer `madrguard.toml`.
+- A check that finds no Markdown file exits with code 2 instead of 0.
+
+### Fixed
+
+- MG106 reports a Decision Outcome that names the option only in a
+  subsection (`### Option 2`) or only has consequences.
+- `Chosen option:` without an option name is reported by MG106 instead of
+  MG108 with an empty option title.
 

@@ -76,7 +76,7 @@ pub(crate) fn normalize(document: &SourceDocument, syntax: &mut MarkdownSyntax) 
             let (chosen, statement) = chosen_option(syntax, section);
             let outcome = DecisionOutcome {
                 span: section.span,
-                text: section_text(syntax, section).value,
+                text: outcome_text(syntax, section),
                 chosen,
                 consequences: syntax
                     .section(MadrSection::Consequences)
@@ -145,6 +145,38 @@ fn section_text(syntax: &MarkdownSyntax, section: &Section) -> Spanned<String> {
         .collect::<Vec<_>>()
         .join("\n\n");
     Spanned::new(text, section.span)
+}
+
+/// Text of the Decision Outcome: its direct content and the content of its
+/// subsections, except Consequences and Confirmation, which the model keeps
+/// separately. An outcome written only as subsections (`### Option 2`) thus
+/// still has text.
+fn outcome_text(syntax: &MarkdownSyntax, section: &Section) -> String {
+    let mut parts = Vec::new();
+    collect_outcome_text(syntax, section, &mut parts);
+    parts.join("\n\n")
+}
+
+fn collect_outcome_text(syntax: &MarkdownSyntax, section: &Section, parts: &mut Vec<String>) {
+    parts.extend(
+        syntax
+            .blocks_of(section)
+            .filter(|b| b.is_content())
+            .map(|b| b.text.clone())
+            .filter(|t| !t.is_empty()),
+    );
+    for &child in &section.children {
+        let child = &syntax.sections[child];
+        let heading = syntax.heading_of(child);
+        if matches!(
+            heading.known,
+            Some(MadrSection::Consequences | MadrSection::Confirmation)
+        ) {
+            continue;
+        }
+        parts.push(heading.text.clone());
+        collect_outcome_text(syntax, child, parts);
+    }
 }
 
 fn list_items(syntax: &MarkdownSyntax, section: &Section) -> Vec<Spanned<String>> {
@@ -227,6 +259,12 @@ fn chosen_option(
         let statement_text = &unit.text[offset..];
         let rest = &statement_text[prefix_len..];
         let (title, remainder) = split_title(rest);
+        if !title.chars().any(char::is_alphanumeric) {
+            // "Chosen option:" without an option name does not name the
+            // chosen option; MG106 reports it instead of MG108 reporting an
+            // empty title.
+            continue;
+        }
         let justification = find_justification(remainder)
             .map(|j| j.to_owned())
             .or_else(|| {
@@ -305,6 +343,16 @@ fn split_title(rest: &str) -> (&str, &str) {
             _ => None,
         };
         if let Some(close) = close {
+            // A title that itself starts with a quote, written in doubled
+            // quotes: `""A" and "B""` names the option `A" and "B`.
+            let doubled_open: String = [open, open].iter().collect();
+            let doubled_close: String = [close, close].iter().collect();
+            if let Some(body) = trimmed.strip_prefix(doubled_open.as_str())
+                && let Some(end) = body.find(doubled_close.as_str())
+                && !body[..end].trim().is_empty()
+            {
+                return (body[..end].trim(), &body[end + doubled_close.len()..]);
+            }
             let body = &trimmed[open.len_utf8()..];
             if let Some(end) = body.find(close) {
                 return (body[..end].trim(), &body[end + close.len_utf8()..]);
@@ -431,6 +479,12 @@ mod tests {
         assert_eq!(split_title(" PostgreSQL, because it fits").0, "PostgreSQL");
         assert_eq!(split_title(" PostgreSQL because it fits").0, "PostgreSQL");
         assert_eq!(split_title(" PostgreSQL.").0, "PostgreSQL");
+        // A title that contains quotes, written in doubled quotes.
+        assert_eq!(
+            split_title(" \"\"A\" and \"B\"\", because it fits").0,
+            "A\" and \"B"
+        );
+        assert_eq!(split_title(" \"\", because it fits").0, "");
     }
 
     #[test]

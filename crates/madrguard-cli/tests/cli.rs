@@ -501,6 +501,77 @@ fn external_links_are_opt_in_and_private_hosts_blocked_by_default() {
 }
 
 #[test]
+fn config_discovery_stops_at_the_git_repository_boundary() {
+    // An outer project whose configuration would match nothing in the inner
+    // repository and would hide the inner document's MG109.
+    let outer = project(&[
+        (
+            "madrguard.toml",
+            "[lint]\nignore = [\"MG109\"]\n\n[files]\ninclude = [\"docs/decisions/**/*.md\"]\n",
+        ),
+        ("vendor/inner/adr/0001-x.md", &format!("{VALID}\n# Extra\n")),
+    ]);
+    let inner = outer.path().join("vendor/inner");
+    fs::create_dir(inner.join(".git")).expect("git marker");
+    for cwd in [outer.path(), inner.as_path()] {
+        madrguard(cwd)
+            .arg("check")
+            .arg(inner.join("adr"))
+            .args(["--format", "json"])
+            .assert()
+            .code(1)
+            .stdout(
+                predicate::str::contains("\"documents_checked\": 1")
+                    .and(predicate::str::contains("MG109")),
+            );
+    }
+    // A `.git` file (worktree or submodule) is a boundary as well.
+    fs::remove_dir(inner.join(".git")).expect("remove marker");
+    fs::write(inner.join(".git"), "gitdir: ../../.git/modules/inner\n").expect("write");
+    madrguard(outer.path())
+        .args(["check", "vendor/inner/adr"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("MG109"));
+}
+
+#[test]
+fn no_files_to_check_is_an_error_unless_allowed() {
+    let dir = project(&[
+        (
+            "madrguard.toml",
+            "[files]\ninclude = [\"docs/decisions/**/*.md\"]\n",
+        ),
+        ("adr/0001-x.md", VALID),
+    ]);
+    fs::create_dir(dir.path().join("empty")).expect("mkdir");
+    for path in ["adr", "empty"] {
+        madrguard(dir.path())
+            .args(["check", path])
+            .assert()
+            .code(2)
+            .stdout("")
+            .stderr(
+                predicate::str::contains("no Markdown files found to check")
+                    .and(predicate::str::contains("madrguard.toml"))
+                    .and(predicate::str::contains("--allow-empty")),
+            );
+    }
+    madrguard(dir.path())
+        .args(["check", "empty", "--allow-empty"])
+        .assert()
+        .code(0)
+        .stderr(predicate::str::contains(
+            "warning: no Markdown files found to check",
+        ));
+    madrguard(dir.path())
+        .args(["check", "empty", "--allow-empty", "--quiet"])
+        .assert()
+        .code(0)
+        .stderr("");
+}
+
+#[test]
 fn quiet_mode_prints_only_findings() {
     let dir = project(&[("adr/0001-x.md", VALID)]);
     madrguard(dir.path())

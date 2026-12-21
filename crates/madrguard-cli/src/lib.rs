@@ -30,8 +30,8 @@ pub mod exit {
     pub const SUCCESS: u8 = 0;
     /// Findings at or above the failure threshold.
     pub const VIOLATIONS: u8 = 1;
-    /// Invalid invocation, configuration error, or an input that could not
-    /// be analyzed.
+    /// Invalid invocation, configuration error, an input that could not be
+    /// analyzed, or no file to check (unless `--allow-empty`).
     pub const ERROR: u8 = 2;
 }
 
@@ -182,8 +182,23 @@ fn check<C: UrlChecker>(
             .map_err(|e| CliError::Io(format!("cannot read stdin: {e}")))?;
         inputs.stdin = Some((logical, text));
     }
-    if inputs.files.is_empty() && inputs.stdin.is_none() && !args.quiet {
-        eprintln!("warning: no Markdown files found to check");
+    if inputs.files.is_empty() && inputs.stdin.is_none() {
+        // Checking nothing must not look like a passing check, for example
+        // when `files.include` does not match the given directory.
+        if !args.allow_empty {
+            let config = project.config_path.as_ref().map_or_else(
+                || "built-in defaults".to_owned(),
+                |p| format!("`{}`", p.display()),
+            );
+            return Err(CliError::Usage(format!(
+                "no Markdown files found to check (project root `{}`, configuration {config}); \
+                 check the paths and `files.include`, or pass --allow-empty",
+                project.root.display()
+            )));
+        }
+        if !args.quiet {
+            eprintln!("warning: no Markdown files found to check");
+        }
     }
 
     let checker = make_checker(config.links.clone());

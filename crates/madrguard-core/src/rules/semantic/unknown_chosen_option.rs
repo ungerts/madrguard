@@ -118,6 +118,17 @@ mod tests {
             .is_empty()
         );
         assert!(run("MG601", &doc("* Use *Rust*", "\"Use Rust\"")).is_empty());
+        // Option titles containing quotes, chosen in doubled quotes.
+        assert!(
+            run(
+                "MG601",
+                &doc(
+                    "* \"A\" and \"B\"\n* \"C\" and \"D\"",
+                    "\"\"A\" and \"B\"\""
+                )
+            )
+            .is_empty()
+        );
     }
 
     #[test]

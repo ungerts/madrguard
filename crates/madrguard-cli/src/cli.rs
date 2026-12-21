@@ -19,7 +19,8 @@ Examples:
 Exit codes:
   0  no findings at or above the failure threshold (--fail-on)
   1  findings at or above the failure threshold
-  2  invalid invocation, configuration error, or an input that could not be analyzed";
+  2  invalid invocation, configuration error, an input that could not be analyzed,
+     or no Markdown file found to check (see --allow-empty)";
 
 /// madrguard: a linter for Architectural Decision Records (MADR).
 #[derive(Debug, Parser)]
@@ -77,7 +78,8 @@ pub struct CheckArgs {
     #[arg(required = true, value_name = "PATH")]
     pub paths: Vec<PathBuf>,
 
-    /// Configuration file [default: nearest madrguard.toml upwards from PATH].
+    /// Configuration file [default: nearest madrguard.toml upwards from PATH,
+    /// not beyond the root of the enclosing Git repository].
     #[arg(long, value_name = "FILE")]
     pub config: Option<PathBuf>,
 
@@ -118,6 +120,10 @@ pub struct CheckArgs {
     /// Overwrite the output file if it exists.
     #[arg(long, requires = "output")]
     pub force: bool,
+
+    /// Exit with 0 instead of 2 when no Markdown file is found to check.
+    #[arg(long)]
+    pub allow_empty: bool,
 
     /// Logical project path of the document read from stdin.
     #[arg(long, value_name = "PATH")]

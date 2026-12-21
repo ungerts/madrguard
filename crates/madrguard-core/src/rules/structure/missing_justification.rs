@@ -89,6 +89,16 @@ mod tests {
     }
 
     #[test]
+    fn empty_statement_is_left_to_mg106() {
+        for s in [
+            "Chosen option:\n\nWe will see.",
+            "Chosen option:\n  * **X**",
+        ] {
+            assert!(run("MG108", &outcome(s)).is_empty(), "{s}");
+        }
+    }
+
+    #[test]
     fn reasons_as_further_list_items_without_keyword_are_reported() {
         let s = "* Chosen option: \"X\"\n* Works with JavaScript\n* Easy to use";
         assert_eq!(run("MG108", &outcome(s)).len(), 1);
