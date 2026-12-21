@@ -7,6 +7,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 cargo check -p madrguard-core --target wasm32-unknown-unknown   # needs: rustup target add wasm32-unknown-unknown
+wasm-pack test --node crates/madrguard-wasm                      # needs: cargo install wasm-pack, Node.js
 cargo run -p madrguard-cli -- check docs/decisions               # lint our own ADRs
 ```
 

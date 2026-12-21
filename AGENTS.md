@@ -9,6 +9,9 @@ Decision Records.
   `std::net`, printing, process exit, async runtimes, or terminal/HTTP
   crates. Must compile for `wasm32-unknown-unknown`.
 * `crates/madrguard-cli`: the `madrguard` binary; all I/O, rendering, network.
+* `crates/madrguard-wasm`: `wasm-bindgen` bindings over the core; no I/O,
+  plain JavaScript values in and out, reports in the CLI's JSON shape
+  (`madrguard_core::output`). Logic in `api.rs`, tested on the host.
 * `docs/decisions`: MADRs about this project; `docs/rules/README.md` is
   generated.
 
@@ -35,6 +38,10 @@ cargo test --workspace
 cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md
 cargo run -p madrguard-cli -- check docs/decisions
 cargo check -p madrguard-core --target wasm32-unknown-unknown
+wasm-pack test --node crates/madrguard-wasm
 ```
+
+On Windows, run `wasm-pack test` from a path without `\u` (for example a
+`subst` drive); the wasm-bindgen test runner breaks on `C:\Users\…`.
 
 Do not commit, push or publish without explicit permission.

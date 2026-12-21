@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/madrguard-core", "crates/madrguard-cli"]
+members = ["crates/madrguard-core", "crates/madrguard-cli", "crates/madrguard-wasm"]
 
 [workspace.package]
 version = "0.1.0"
@@ -27,6 +27,9 @@ insta = { version = "1", features = ["json"] }
 assert_cmd = "2"
 predicates = "3"
 tempfile = "3"
+wasm-bindgen = "0.2"
+serde-wasm-bindgen = "0.6"
+wasm-bindgen-test = "0.3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

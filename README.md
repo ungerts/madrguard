@@ -8,7 +8,8 @@ style, and the organization of ADR directories. It also validates
 [YAML ADRs (YADR)](https://github.com/adr/yadr) against the YADR schema
 (opt-in, see [YADR](#yadr-yaml-adrs)). It is a single native binary
 for Windows, Linux and macOS, and its analysis engine is a pure Rust library
-that compiles to WebAssembly.
+that also runs as WebAssembly in browsers and Node.js
+([madrguard-wasm](crates/madrguard-wasm/README.md)).
 
 madrguard is inspired by [madrlint](https://github.com/adr/madrlint) and
 covers its documented rules, with its own implementation, rule IDs and CLI
@@ -225,7 +226,8 @@ those facts from disk and, if enabled, from the network.
 
 * Supported: MADR 4 in Markdown (`.md`, `.markdown`); YADR 0.1.0 (`.yaml`,
   `.yml`) when enabled in `files.formats`.
-* Not yet supported: WebAssembly bindings, editor/LSP integration, SARIF output.
+* WebAssembly bindings are built as CI artifacts, not yet published to npm.
+* Not yet supported: editor/LSP integration, SARIF output.
 * The justification check (MG108) is a keyword heuristic.
 * Network link checking does not use HTTP proxies yet.
 * See [CHANGELOG.md](CHANGELOG.md) and the

@@ -35,7 +35,8 @@
 //! * [`engine`]: rule execution;
 //! * [`diagnostics`]: findings, skipped checks, failures, fixes;
 //! * [`config`]: typed and validated configuration;
-//! * [`workspace`] and [`resources`]: project knowledge supplied by callers.
+//! * [`workspace`] and [`resources`]: project knowledge supplied by callers;
+//! * [`output`]: serializable report and rule listings shared by front ends.
 
 pub mod config;
 pub mod diagnostics;
@@ -43,6 +44,7 @@ pub mod engine;
 pub mod formats;
 pub mod links;
 pub mod model;
+pub mod output;
 pub mod resources;
 pub mod rules;
 pub mod source;

@@ -65,20 +65,8 @@ pub fn table() -> String {
 /// JSON array of all rule metadata.
 #[must_use]
 pub fn json() -> String {
-    #[derive(serde::Serialize)]
-    struct Entry<'a> {
-        #[serde(flatten)]
-        meta: &'a madrguard_core::rules::RuleMeta,
-        scope: madrguard_core::rules::Scope,
-    }
-    let entries: Vec<_> = REGISTRY
-        .iter()
-        .map(|r| Entry {
-            meta: &r.meta,
-            scope: r.scope(),
-        })
-        .collect();
-    let mut text = serde_json::to_string_pretty(&entries).unwrap_or_default();
+    let mut text =
+        serde_json::to_string_pretty(&madrguard_core::output::rule_entries()).unwrap_or_default();
     text.push('\n');
     text
 }

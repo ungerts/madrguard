@@ -53,7 +53,7 @@ jobs:
       - run: cargo doc --locked --workspace --no-deps
 
   wasm:
-    name: WebAssembly core
+    name: WebAssembly
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +61,33 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
       - run: cargo check --locked -p madrguard-core --target wasm32-unknown-unknown
+      - name: Run binding tests in Node.js
+        run: wasm-pack test --node crates/madrguard-wasm -- --locked
+      - name: Build packages
+        run: |
+          for target in web nodejs; do
+            wasm-pack build crates/madrguard-wasm --release --target "$target" \
+              --out-dir "../../target/wasm-pkg/$target" -- --locked
+          done
+      - name: Smoke-test the Node.js package
+        run: node crates/madrguard-wasm/examples/node/check.cjs docs/decisions/*.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madrguard-wasm-web
+          path: target/wasm-pkg/web
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madrguard-wasm-nodejs
+          path: target/wasm-pkg/nodejs
+          if-no-files-found: error
 
   msrv:
     name: Minimum supported Rust version

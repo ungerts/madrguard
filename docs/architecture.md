@@ -5,7 +5,7 @@ shell.
 
 ```text
 madrguard-cli  ─────► madrguard-core
-madrguard-wasm ─────► madrguard-core      (planned)
+madrguard-wasm ─────► madrguard-core
 ```
 
 `madrguard-core` never depends on the CLI or binding crates. It has no I/O,
@@ -46,6 +46,7 @@ no async runtime, no terminal or HTTP dependencies, and compiles for
 | `engine` | `Linter`: rule selection, requirement collection, execution, conversion to diagnostics |
 | `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` |
 | `config` | Typed configuration with validation, rule selectors, glob matching |
+| `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by the CLI's JSON output and the WebAssembly bindings |
 
 ### Three layers per document
 
@@ -104,15 +105,24 @@ checking a single file does not trigger numbering or unexpected-file checks.
 | `render` | `Renderer` trait with human, JSON, GitHub Actions and errorformat implementations; rule listings |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
+## WebAssembly bindings
+
+`madrguard-wasm` wraps the core with `wasm-bindgen`. Its functions take plain
+JavaScript values (`serde-wasm-bindgen`) and return reports in the CLI's JSON
+shape; `checkDocument` checks one document, `requirements` and
+`checkWorkspace` run the same two-step flow as the CLI, with the caller
+answering from its own file system or editor state and supplying link check
+outcomes. The logic lives in `api` as plain Rust tested on the host;
+`wasm-bindgen-test` runs the exported functions in Node.js. See
+[ADR 0013](decisions/0013-provide-webassembly-bindings.md) and the
+[crate README](../crates/madrguard-wasm/README.md).
+
 ## Extension points
 
 * **Formats**: a new format adds an `InputFormat` variant with its
   extensions, a `FormatSyntax` variant, a parser building `Adr`, and
   format-specific rules. YADR was added this way; see
   [ADR 0012](decisions/0012-support-yadr-as-opt-in-format.md).
-* **WebAssembly**: a `madrguard-wasm` crate wrapping `Linter` with
-  `wasm-bindgen`, accepting documents and a virtual file list, returning the
-  serialized `Report`. See [ADR 0008](decisions/0008-support-webassembly.md).
 * **SARIF / LSP**: new renderers or adapters over `Report`; LSP needs a
   UTF-16 position conversion from spans.
 * **Repository-wide analysis** (supersession graphs): workspace rules already

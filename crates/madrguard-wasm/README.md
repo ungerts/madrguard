@@ -1,0 +1,107 @@
+# madrguard-wasm
+
+WebAssembly bindings for [madrguard](../../README.md), a linter for
+Architectural Decision Records. The same engine as the CLI runs in browsers,
+Node.js and editors; documents, configuration and project knowledge are
+passed in memory. The bindings perform no file or network access.
+
+Nothing is published to npm yet. CI builds two packages as workflow
+artifacts (`madrguard-wasm-web`, `madrguard-wasm-nodejs`); build them locally
+with [wasm-pack](https://rustwasm.github.io/wasm-pack/):
+
+```shell
+wasm-pack build crates/madrguard-wasm --release --target web    --out-dir ../../target/wasm-pkg/web
+wasm-pack build crates/madrguard-wasm --release --target nodejs --out-dir ../../target/wasm-pkg/nodejs
+```
+
+TypeScript declarations are included.
+
+## Checking one document
+
+```js
+import init, { checkDocument } from "./madrguard_wasm.js"; // --target web
+await init();
+
+const report = checkDocument("docs/decisions/0001-use-postgresql.md", text);
+for (const d of report.diagnostics) {
+  console.log(`${d.location.start?.line}: ${d.rule_id} ${d.message}`);
+}
+```
+
+Checks that need knowledge of the project (local link targets, directory
+organization) are reported in `report.skipped`.
+
+## Configuration
+
+Every function that takes a configuration accepts the text of a
+`madrguard.toml` (the default form) or an object with the same structure:
+
+```js
+checkDocument(path, text, '[lint]\nignore = ["MG401"]\n');
+checkDocument(path, text, { lint: { ignore: ["MG401"] } });
+```
+
+Both are validated like a configuration file; errors are thrown.
+
+## Checking a project
+
+Pass the documents to check, ask what the engine needs, answer, and check:
+
+```js
+const input = { config, targets: [{ path, text }] };
+const needed = requirements(input);
+// needed.paths: does each path exist? -> input.files / input.missing
+// needed.documents: contents of linked documents -> input.supporting
+// needed.directories: complete listings -> input.files, input.directories, input.listed
+// needed.urls: external links; check them if you like -> resources
+const report = checkWorkspace(input, resources);
+```
+
+Unanswered questions become skipped checks, never violations. Without
+`resources`, external links are not judged at all. With it, `resources`
+holds outcomes of link checks you performed yourself, keyed by URL; URLs
+without an outcome are reported as skipped:
+
+```js
+{ "https://example.com/gone": { outcome: "invalid", reason: "HTTP 404" } }
+```
+
+Other outcomes: `valid`, `unreachable` (`reason`), `rate-limited`,
+`permission-denied` (`status`), `timeout`, `not-checked` (`reason`). Only
+`invalid` produces a diagnostic.
+
+[`examples/node/check.cjs`](examples/node/check.cjs) answers the questions
+from the file system.
+
+## Results
+
+`checkDocument` and `checkWorkspace` return the same structure as
+`madrguard check --format json` (`schema_version`, `tool`, `summary`,
+`diagnostics`, `skipped`, `failures`, `documents_checked`). `rules()`
+returns the same structure as `madrguard rules --format json`; `version()`
+returns the madrguard version.
+
+Positions: `span` holds byte offsets into the UTF-8 encoding of the text;
+`start`/`end` hold 1-based lines and 1-based columns counted in Unicode
+scalar values. JavaScript strings index UTF-16 code units, so convert before
+using them as string offsets.
+
+## Fixes
+
+```js
+const fixes = report.diagnostics.flatMap((d) => (d.fix ? [d.fix] : []));
+const { text: fixed, applied, skipped } = applyFixes(text, fixes);
+```
+
+Overlapping fixes are skipped; check the fixed text again to get them.
+
+## Tests
+
+```shell
+cargo test -p madrguard-wasm                 # binding logic on the host
+wasm-pack test --node crates/madrguard-wasm  # exported functions in Node.js
+```
+
+On Windows, `wasm-pack test` fails when the current path contains `\u`
+(such as `C:\Users\…`) because of a wasm-bindgen test runner bug; run it
+from another path (for example a `subst` drive) or on Linux.

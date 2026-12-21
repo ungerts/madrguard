@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- WebAssembly bindings (`crates/madrguard-wasm`) for browsers and Node.js:
+  `checkDocument`, `requirements`/`checkWorkspace` for virtual projects,
+  `applyFixes`, `rules` and `version`, with TypeScript declarations.
+  Configuration is TOML text or an equivalent object; reports have the shape
+  of `check --format json`. CI tests them in Node.js and builds `web` and
+  `nodejs` packages as workflow artifacts; nothing is published to npm.
 - Container image `ghcr.io/ungerts/madrguard` for `linux/amd64` and
   `linux/arm64`, published with each release.
 - YADR (YAML ADRs, adr/yadr 0.1.0) support, opt-in with

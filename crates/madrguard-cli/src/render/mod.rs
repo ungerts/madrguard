@@ -70,34 +70,4 @@ pub fn renderer(format: CheckFormat) -> Box<dyn Renderer> {
     }
 }
 
-/// Counts of diagnostics by severity.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
-pub struct Counts {
-    /// Errors.
-    pub errors: usize,
-    /// Warnings.
-    pub warnings: usize,
-    /// Infos.
-    pub infos: usize,
-    /// Diagnostics with a safe fix.
-    pub fixable: usize,
-}
-
-impl Counts {
-    /// Counts the diagnostics of a report.
-    #[must_use]
-    pub fn of(report: &Report) -> Self {
-        let mut counts = Self::default();
-        for d in &report.diagnostics {
-            match d.severity {
-                Severity::Error => counts.errors += 1,
-                Severity::Warning => counts.warnings += 1,
-                Severity::Info => counts.infos += 1,
-            }
-            if d.fix.is_some() {
-                counts.fixable += 1;
-            }
-        }
-        counts
-    }
-}
+pub use madrguard_core::output::Counts;

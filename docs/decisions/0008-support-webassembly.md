@@ -39,6 +39,6 @@ CI runs `cargo check -p madrguard-core --target wasm32-unknown-unknown`.
 
 ## More Information
 
-The future binding will accept documents and an optional virtual file list,
-call `Linter::requirements` and `Linter::check_workspace`, and return the
-serialized `Report`.
+The bindings were added in `crates/madrguard-wasm`; see
+[ADR 0013](0013-provide-webassembly-bindings.md). Its Node.js tests provide
+the runtime confirmation this decision asked for.
