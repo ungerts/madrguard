@@ -1,0 +1,193 @@
+# madrguard
+
+A fast, extensible linter for Architectural Decision Records (ADRs).
+
+madrguard validates [Markdown Architectural Decision Records (MADR)](https://adr.github.io/madr/):
+document structure, YAML front matter, local and external links, Markdown
+style, and the organization of ADR directories. It is a single native binary
+for Windows, Linux and macOS, and its analysis engine is a pure Rust library
+that compiles to WebAssembly.
+
+madrguard is inspired by [madrlint](https://github.com/adr/madrlint) and
+covers its documented rules, with its own implementation, rule IDs and CLI
+(see [migration from madrlint](docs/madrlint-migration.md)).
+
+## Installation
+
+From a clone of this repository:
+
+```shell
+cargo install --locked --path crates/madrguard-cli
+```
+
+This installs the `madrguard` binary. Rust 1.88 or newer is required.
+
+## Usage
+
+```shell
+# Check all ADRs in a directory (recursively)
+madrguard check docs/decisions
+
+# Check a single file
+madrguard check docs/decisions/0001-use-rust.md
+
+# Machine-readable output
+madrguard check docs/decisions --format json --output report.json
+madrguard check docs/decisions --format github-actions
+madrguard check docs/decisions --format errorformat
+
+# Select or ignore rules by ID, ID prefix or name
+madrguard check docs/decisions --select MG1,MG2 --ignore section-order
+
+# Fail only on errors, not on warnings
+madrguard check docs/decisions --fail-on error
+
+# Apply safe automatic fixes (list markers, trailing whitespace)
+madrguard check docs/decisions --fix
+
+# Validate external links over the network (opt-in)
+madrguard check docs/decisions --check-links
+
+# Check content from stdin under a logical file name
+cat draft.md | madrguard check - --stdin-filename docs/decisions/0012-draft.md
+
+# Discover rules
+madrguard rules
+madrguard explain MG108
+```
+
+Example output:
+
+```text
+docs/decisions/0004-use-rest.md:16:1: warning[MG108] the chosen option `REST` has no justification
+   |
+16 | Chosen option: "REST".
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   = note: Justifications are recognized by rationale keywords such as `because`; this is a heuristic, not a judgement of the reason.
+   = help: add the reason to the statement: `Chosen option: "<option>", because <justification>`
+   = rule: missing-justification (MG108)
+
+Found 1 problem (0 errors, 1 warning, 0 info) in 4 documents checked.
+```
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | No findings at or above the failure threshold (`--fail-on`, default `warning`) |
+| `1` | Findings at or above the failure threshold |
+| `2` | Invalid invocation, invalid configuration, or an input that could not be analyzed (unreadable file, unsupported format) |
+
+Malformed ADR content (broken YAML, missing sections) is reported as
+findings, not as an operational error.
+
+### What is checked
+
+| Range | Category | Examples |
+|---|---|---|
+| MG1xx | Structure | missing title/context/options/outcome, empty sections, chosen option and justification, heading levels, nesting, order |
+| MG2xx | Metadata | YAML syntax, duplicate keys, trailing whitespace, line length, empty values, value types |
+| MG3xx | Links | missing relative and root-relative targets, anchors (also across documents), non-portable paths, external links (opt-in) |
+| MG4xx | Style | list marker convention, trailing whitespace |
+| MG5xx | Organization | file names, duplicate numbers, numbering start and gaps, unexpected files |
+| MG6xx | Semantics | chosen option not among the considered options |
+
+The full list with examples is in the [rule reference](docs/rules/README.md),
+generated from the rule registry (`madrguard rules --format markdown`).
+
+## Configuration
+
+madrguard reads `madrguard.toml` from the checked path or its nearest parent
+directory. All settings are optional:
+
+```toml
+[lint]
+profile = "madr-4"          # the only profile currently supported
+select = ["MG"]             # IDs, prefixes (MG3) or names (missing-title)
+ignore = []
+fail_on = "warning"         # error | warning | info
+
+[severity]
+MG113 = "info"              # override per rule (ID or name)
+
+[files]                     # which files a directory check lints
+include = ["docs/decisions/**/*.md"]
+exclude = ["**/template.md"]
+
+[links]
+network = false             # same as --check-links
+timeout_seconds = 10
+max_concurrent = 8
+max_redirects = 5
+max_retries = 1
+allow_private_hosts = false
+exclude = ["https://internal.example.com/"]
+
+[organization]
+number_width = 4
+start_numbers = [0, 1]
+require_contiguous_numbers = true
+ignore = ["README.md", "readme.md", "index.md", "template.md", "adr-template.md", ".*"]
+
+[style]
+list_marker = "*"           # "*", "-", "+" or "consistent"
+
+[metadata]
+max_line_length = 80
+```
+
+Precedence: built-in defaults, then `madrguard.toml`, then command-line
+options. Unknown keys, unknown rules and invalid values are errors. Details:
+[docs/configuration.md](docs/configuration.md).
+
+The project root (used for `/`-links and paths in output) is the directory of
+the configuration file, otherwise the nearest Git repository root, otherwise
+the current directory; override it with `--root`.
+
+## Continuous integration
+
+GitHub Actions, with annotations on pull requests:
+
+```yaml
+name: ADRs
+on: [push, pull_request]
+jobs:
+  madrguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install madrguard
+        run: cargo install --locked --git <repository-url> madrguard-cli
+      - name: Lint ADRs
+        run: madrguard check docs/decisions --format github-actions
+```
+
+GitLab CI or other systems can consume `--format json` or
+`--format errorformat`. Network link checking is opt-in so that CI runs are
+deterministic; enable it in a separate, scheduled job if desired.
+
+## Design
+
+* [Architecture](docs/architecture.md)
+* [Architectural decisions](docs/decisions/) (linted with madrguard itself)
+* [Contributing and adding rules](CONTRIBUTING.md)
+
+The engine (`madrguard-core`) performs no I/O. It accepts in-memory documents,
+tells the caller which facts it needs (file existence, directory listings,
+URLs), and returns a structured report. The CLI (`madrguard-cli`) supplies
+those facts from disk and, if enabled, from the network.
+
+## Status and limitations
+
+* Supported: MADR 4 in Markdown (`.md`, `.markdown`).
+* Not yet supported: YADR (YAML ADRs) is reported as unsupported, never
+  guessed; WebAssembly bindings, editor/LSP integration, SARIF output.
+* The justification check (MG108) is a keyword heuristic.
+* Network link checking does not use HTTP proxies yet.
+* See [CHANGELOG.md](CHANGELOG.md) and the
+  [madrlint migration guide](docs/madrlint-migration.md) for details.
+
+## License
+
+Licensed under the [MIT license](LICENSE).

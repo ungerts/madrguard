@@ -1,0 +1,77 @@
+use super::{adr_directories, is_markdown};
+use crate::diagnostics::Severity;
+use crate::rules::{
+    Category, Check, Finding, Formats, Needs, Rule, RuleMeta, RuleOption, Sink, WorkspaceContext,
+};
+
+pub(crate) const RULE: Rule = Rule {
+    meta: RuleMeta {
+        id: "MG505",
+        name: "unexpected-file",
+        category: Category::Organization,
+        default_severity: Severity::Warning,
+        formats: Formats::Any,
+        summary: "ADR directories must contain only ADRs",
+        description: "Reports files in an ADR directory that are not Markdown files and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. Only directories whose complete listing is known are checked. This replaces madrlint's `.madrlintignore` file with a configuration setting.",
+        rationale: "The directory listing serves as an overview of all decisions.",
+        valid_example: "decisions/\n├── 0001-use-postgresql.md\n└── images/\n    └── overview.png",
+        invalid_example: "decisions/\n├── 0001-use-postgresql.md\n└── overview.png",
+        madrlint: &["MADR42"],
+        fixable: false,
+        requires_network: false,
+        options: &[RuleOption {
+            key: "organization.ignore",
+            description: "Glob patterns of files allowed in ADR directories.",
+        }],
+    },
+    check: Check::Workspace(check),
+    needs: Needs::Workspace(super::need_listings),
+};
+
+fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
+    for dir in adr_directories(ctx).into_iter().filter(|d| d.complete) {
+        for file in dir.files.iter().filter(|f| !is_markdown(f)) {
+            sink.report(
+                Finding::new(
+                    file.clone(),
+                    None,
+                    format!(
+                        "unexpected file `{}` in ADR directory `{}`",
+                        file.file_name().unwrap_or_default(),
+                        dir.path
+                    ),
+                )
+                .help("move it into a subdirectory, or add it to `organization.ignore`"),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::test_support::{listed, paths, run};
+    use crate::config::Config;
+
+    #[test]
+    fn valid() {
+        let ws = listed(&["0001-a.md", "images/overview.png", ".gitkeep", "README.md"]);
+        assert!(run("MG505", &ws, Config::default()).is_empty());
+    }
+
+    #[test]
+    fn foreign_files() {
+        let ws = listed(&["0001-a.md", "overview.png", "notes.txt", "0002-b.yaml"]);
+        assert_eq!(
+            paths(&run("MG505", &ws, Config::default())),
+            vec!["adr/0002-b.yaml", "adr/notes.txt", "adr/overview.png"]
+        );
+    }
+
+    #[test]
+    fn ignore_patterns() {
+        let ws = listed(&["0001-a.md", "overview.png", "notes.txt"]);
+        let mut config = Config::default();
+        config.organization.ignore = vec!["*.png".into()];
+        assert_eq!(paths(&run("MG505", &ws, config)), vec!["adr/notes.txt"]);
+    }
+}

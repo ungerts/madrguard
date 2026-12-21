@@ -1,0 +1,59 @@
+---
+source: crates/madrguard-cli/tests/snapshots.rs
+expression: "String::from_utf8_lossy(&output.stdout)"
+---
+adr/0001-use-x.md:2:9: warning[MG206] `status` must be text, found a sequence
+  |
+2 | status: [accepted]
+  |         ^
+   = rule: metadata-value-type (MG206)
+
+adr/0001-use-x.md:9:1: warning[MG401] list item uses `-` as marker; expected `*`
+  |
+9 | - X
+  | ^
+   = help: replace `-` with `*`
+   = fix available (run with --fix)
+   = rule: list-marker (MG401)
+
+adr/0001-use-x.md:16:1: warning[MG107] the chosen option is not stated first in the decision outcome
+   |
+16 | Chosen option: "Z". The value was 5.
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this content precedes the statement (adr/0001-use-x.md:14:1)
+   = help: move `Chosen option: ...` to the beginning of the section
+   = rule: chosen-option-not-first (MG107)
+
+adr/0001-use-x.md:16:1: warning[MG108] the chosen option `Z` has no justification
+   |
+16 | Chosen option: "Z". The value was 5.
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: Justifications are recognized by rationale keywords such as `because`; this is a heuristic, not a judgement of the reason.
+   = help: add the reason to the statement: `Chosen option: "<option>", because <justification>`
+   = rule: missing-justification (MG108)
+
+adr/0001-use-x.md:16:1: warning[MG601] chosen option `Z` is not among the considered options
+   |
+16 | Chosen option: "Z". The value was 5.
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: considered options (adr/0001-use-x.md:7:1)
+   = help: use the title of one of the considered options: `X`, `Y`
+   = rule: unknown-chosen-option (MG601)
+
+adr/0001-use-x.md:18:1: warning[MG113] `Context` must come before `Decision Outcome`
+   |
+18 | ## Context
+   | ^^^^^^^^^^
+   = note: this section belongs after it (adr/0001-use-x.md:12:1)
+   = help: reorder the sections to follow the MADR template
+   = rule: section-order (MG113)
+
+adr/0001-use-x.md:20:5: error[MG302] anchor `#considered-option` does not exist in this document
+   |
+20 | See [the options](#considered-option).
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: did you mean `#considered-options`?
+   = rule: invalid-anchor (MG302)
+
+Found 7 problems (1 error, 6 warnings, 0 info) in 1 document checked.
+1 fixable with --fix.

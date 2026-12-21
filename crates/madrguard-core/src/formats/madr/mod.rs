@@ -1,0 +1,149 @@
+//! Markdown Architectural Decision Records (MADR).
+//!
+//! Parsing happens once per document: front matter is split off and parsed
+//! as YAML, the body is parsed with `pulldown-cmark` into [`MarkdownSyntax`],
+//! and the syntax is normalized into an [`Adr`](crate::model::Adr).
+
+pub mod frontmatter;
+mod normalization;
+mod parser;
+pub mod sections;
+pub mod slug;
+pub mod syntax;
+
+pub use sections::MadrSection;
+pub use syntax::{
+    Block, BlockKind, ChosenStatement, Heading, Link, LinkKind, ListItem, ListMarker,
+    MarkdownSyntax, Section,
+};
+
+use frontmatter::FrontMatterScan;
+
+use super::{FormatSyntax, InputFormat, ParsedDocument};
+use crate::source::{SourceDocument, Span};
+
+/// Parses a MADR document.
+#[must_use]
+pub fn parse(document: &SourceDocument) -> ParsedDocument {
+    let text = document.text();
+    let mut syntax = MarkdownSyntax::default();
+    let body_start = match frontmatter::scan(text) {
+        FrontMatterScan::Absent => usize::from(text.starts_with('\u{feff}')) * 3,
+        FrontMatterScan::Present {
+            front_matter,
+            body_start,
+        } => {
+            syntax.front_matter = Some(front_matter);
+            body_start
+        }
+        FrontMatterScan::Unterminated { opening } => {
+            syntax.unterminated_front_matter = Some(opening);
+            usize::from(text.starts_with('\u{feff}')) * 3
+        }
+    };
+    syntax.body = Span::new(body_start, text.len());
+    parser::parse_body(text, syntax.body, &mut syntax);
+    let adr = normalization::normalize(document, &mut syntax);
+    ParsedDocument {
+        format: InputFormat::Madr,
+        adr,
+        syntax: FormatSyntax::Markdown(syntax),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::ConsequenceKind;
+    use crate::source::RelPath;
+
+    const SAMPLE: &str = "---\nstatus: accepted\ndate: 2024-05-01\ndecision-makers: [Alice, Bob]\n---\n\n# Use PostgreSQL\n\n## Context and Problem Statement\n\nOrders must survive restarts.\n\n## Considered Options\n\n* \"PostgreSQL\"\n* MongoDB\n\n## Decision Outcome\n\nChosen option: \"PostgreSQL\", because the team knows it.\n\n### Consequences\n\n* Good, because no training\n* Bad, because licensing review\n\n## More Information\n\nSee [ADR 2](0002-other.md) and <https://example.org>.\n";
+
+    fn parse_sample(text: &str) -> ParsedDocument {
+        parse(&SourceDocument::new(
+            RelPath::new("docs/adr/0003-use-postgresql.md").expect("path"),
+            text,
+        ))
+    }
+
+    #[test]
+    fn normalizes_full_document() {
+        let parsed = parse_sample(SAMPLE);
+        let adr = &parsed.adr;
+        assert_eq!(adr.id.as_ref().map(|i| i.number), Some(3));
+        assert_eq!(
+            adr.title.as_ref().map(|t| t.value.as_str()),
+            Some("Use PostgreSQL")
+        );
+        assert_eq!(
+            adr.metadata.status.as_ref().map(|s| s.value.as_str()),
+            Some("accepted")
+        );
+        assert_eq!(adr.metadata.decision_makers.len(), 2);
+        assert_eq!(
+            adr.context.as_ref().map(|c| c.value.as_str()),
+            Some("Orders must survive restarts.")
+        );
+        let options: Vec<_> = adr
+            .considered_options
+            .as_ref()
+            .map(|o| o.options.iter().map(|o| o.title.value.clone()).collect())
+            .unwrap_or_default();
+        assert_eq!(options, vec!["PostgreSQL", "MongoDB"]);
+        let outcome = adr.outcome.as_ref().expect("outcome");
+        let chosen = outcome.chosen.as_ref().expect("chosen");
+        assert_eq!(chosen.title.value, "PostgreSQL");
+        assert_eq!(
+            chosen.justification.as_ref().map(|j| j.value.as_str()),
+            Some("because the team knows it.")
+        );
+        let kinds: Vec<_> = outcome.consequences.iter().map(|c| c.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![ConsequenceKind::Positive, ConsequenceKind::Negative]
+        );
+        assert_eq!(adr.references.len(), 2);
+        let md = parsed.markdown().expect("markdown");
+        assert!(md.chosen_statement.is_some_and(|s| s.leading));
+    }
+
+    #[test]
+    fn statement_not_first_is_recorded() {
+        let text =
+            "# T\n\n## Decision Outcome\n\nWe discussed.\n\nChosen option: \"X\", because y.\n";
+        let parsed = parse_sample(text);
+        let md = parsed.markdown().expect("markdown");
+        assert!(md.chosen_statement.is_some_and(|s| !s.leading));
+    }
+
+    #[test]
+    fn justification_from_following_list() {
+        let text = "# T\n\n## Decision Outcome\n\nChosen option: \"X\":\n\n* fast\n* cheap\n";
+        let parsed = parse_sample(text);
+        let chosen = parsed.adr.outcome.and_then(|o| o.chosen).expect("chosen");
+        assert!(chosen.justification.is_some());
+    }
+
+    #[test]
+    fn issue_40_items_without_keyword_are_not_a_justification() {
+        let text = "# T\n\n## Decision Outcome\n\n* Chosen option: \"X\"\n* Works with JavaScript\n* Easy to use from bash\n";
+        let parsed = parse_sample(text);
+        let chosen = parsed.adr.outcome.and_then(|o| o.chosen).expect("chosen");
+        assert!(chosen.justification.is_none());
+    }
+
+    #[test]
+    fn unterminated_front_matter_is_recorded_and_body_still_parsed() {
+        let parsed = parse_sample("---\nstatus: x\n# Title\n");
+        let md = parsed.markdown().expect("markdown");
+        assert!(md.unterminated_front_matter.is_some());
+        assert!(md.front_matter.is_none());
+    }
+
+    #[test]
+    fn empty_document() {
+        let parsed = parse_sample("");
+        assert!(parsed.adr.title.is_none());
+        assert!(parsed.adr.outcome.is_none());
+    }
+}

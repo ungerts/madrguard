@@ -1,0 +1,39 @@
+# Instructions for coding agents
+
+madrguard is a Rust (edition 2024) Cargo workspace: a linter for Architectural
+Decision Records.
+
+## Layout
+
+* `crates/madrguard-core`: analysis engine. **No I/O**: no `std::fs`,
+  `std::net`, printing, process exit, async runtimes, or terminal/HTTP
+  crates. Must compile for `wasm32-unknown-unknown`.
+* `crates/madrguard-cli`: the `madrguard` binary; all I/O, rendering, network.
+* `docs/decisions`: MADRs about this project; `docs/rules/README.md` is
+  generated.
+
+## Rules of thumb
+
+* Adding a rule: follow `CONTRIBUTING.md`; the engine must not change.
+* Rule IDs and names are stable; never reuse or renumber them.
+* Rules are pure and deterministic; report unknown facts as skipped checks,
+  not as violations.
+* Format-independent rules read `ctx.adr()`; Markdown-specific rules read
+  `ctx.markdown()` and use `MADR_ONLY`.
+* Do not expose parser types (`pulldown-cmark`, `saphyr-parser`) in public
+  APIs.
+* Tests must not access public websites.
+* Diagnostics, docs and comments are in English.
+
+## Before finishing
+
+```shell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md
+cargo run -p madrguard-cli -- check docs/decisions
+cargo check -p madrguard-core --target wasm32-unknown-unknown
+```
+
+Do not commit, push or publish without explicit permission.

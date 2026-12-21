@@ -1,0 +1,540 @@
+//! End-to-end tests of the `madrguard` binary.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::Path;
+
+use assert_cmd::Command;
+use predicates::prelude::*;
+use tempfile::TempDir;
+
+const VALID: &str = "---\nstatus: accepted\ndate: 2024-05-01\n---\n\n# Use PostgreSQL for Persistence\n\n## Context and Problem Statement\n\nOrders must survive a restart.\n\n## Considered Options\n\n* PostgreSQL\n* MongoDB\n\n## Decision Outcome\n\nChosen option: \"PostgreSQL\", because the team knows it well.\n";
+
+/// A project with a `.git` marker so it becomes the root, and an ADR directory.
+fn project(files: &[(&str, &str)]) -> TempDir {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::create_dir(dir.path().join(".git")).expect("git marker");
+    for (path, content) in files {
+        let path = dir.path().join(path);
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(path, content).expect("write");
+    }
+    dir
+}
+
+fn madrguard(dir: &Path) -> Command {
+    let mut cmd = Command::cargo_bin("madrguard").expect("binary");
+    cmd.current_dir(dir);
+    cmd
+}
+
+#[test]
+fn valid_directory_passes() {
+    let dir = project(&[("docs/decisions/0001-use-postgresql.md", VALID)]);
+    madrguard(dir.path())
+        .args(["check", "docs/decisions"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(
+            "All checks passed (1 document checked).",
+        ));
+}
+
+#[test]
+fn violations_exit_with_one_and_show_locations() {
+    let dir = project(&[("docs/decisions/0001-x.md", "# A\n\n# B\n")]);
+    madrguard(dir.path())
+        .args(["check", "docs/decisions"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains(
+            "docs/decisions/0001-x.md:3:1: error[MG109]",
+        ))
+        .stdout(predicate::str::contains("3 | # B"));
+}
+
+#[test]
+fn fail_on_threshold() {
+    // Only warnings (list marker).
+    let text = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[("adr/0001-x.md", &text)]);
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(1);
+    madrguard(dir.path())
+        .args(["check", "adr", "--fail-on", "error"])
+        .assert()
+        .code(0);
+    fs::write(
+        dir.path().join("madrguard.toml"),
+        "[lint]\nfail_on = \"error\"\n",
+    )
+    .expect("config");
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(0);
+    madrguard(dir.path())
+        .args(["check", "adr", "--fail-on", "warning"])
+        .assert()
+        .code(1);
+}
+
+#[test]
+fn invalid_configuration_exits_with_two() {
+    let dir = project(&[
+        ("adr/0001-x.md", VALID),
+        ("madrguard.toml", "[lint]\nselect = [\"MG999\"]\n"),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("unknown rule selector `MG999`"));
+    fs::write(
+        dir.path().join("madrguard.toml"),
+        "[links]\ntimeout_seconds = \"ten\"\n",
+    )
+    .expect("write");
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("madrguard.toml"));
+}
+
+#[test]
+fn invalid_invocations_exit_with_two() {
+    let dir = project(&[("adr/0001-x.md", VALID)]);
+    madrguard(dir.path())
+        .args(["check", "missing-dir"])
+        .assert()
+        .code(2);
+    madrguard(dir.path())
+        .args(["check", "adr", "--select", "nope"])
+        .assert()
+        .code(2);
+    madrguard(dir.path())
+        .args(["check", "adr", "--format", "xml"])
+        .assert()
+        .code(2);
+    madrguard(dir.path())
+        .args(["check", "adr", "--config", "none.toml"])
+        .assert()
+        .code(2);
+    madrguard(dir.path()).args(["check"]).assert().code(2);
+    madrguard(dir.path())
+        .args(["explain", "MG999"])
+        .assert()
+        .code(2);
+    madrguard(dir.path()).args(["frobnicate"]).assert().code(2);
+}
+
+#[test]
+fn unsupported_input_format_is_reported_not_ignored() {
+    let dir = project(&[("adr/0001-x.yaml", "title: x\n")]);
+    madrguard(dir.path())
+        .args(["check", "adr/0001-x.yaml"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("YAML input is not supported yet"));
+    // In a directory scan, YAML files are not selected as ADRs.
+    let dir = project(&[("adr/0001-x.md", VALID), ("adr/config.yaml", "a: 1\n")]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--ignore", "MG505"])
+        .assert()
+        .code(0);
+}
+
+#[test]
+fn json_output_is_structured_and_deterministic() {
+    let dir = project(&[
+        ("adr/0001-x.md", "# A\n\n# B\n"),
+        ("adr/0002-y.md", "- x\n"),
+    ]);
+    let run = || {
+        madrguard(dir.path())
+            .args(["check", "adr", "--format", "json"])
+            .assert()
+            .code(1)
+            .get_output()
+            .stdout
+            .clone()
+    };
+    let first = run();
+    assert_eq!(first, run());
+    let text = String::from_utf8(first).expect("utf8");
+    assert!(!text.contains('\u{1b}'), "no escape sequences");
+    let json: serde_json::Value = serde_json::from_str(&text).expect("valid json");
+    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["tool"]["name"], "madrguard");
+    let diagnostics = json["diagnostics"].as_array().expect("array");
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d["rule_id"] == "MG109" && d["location"]["path"] == "adr/0001-x.md")
+    );
+    assert_eq!(
+        json["summary"]["errors"].as_u64().unwrap_or_default() as usize
+            + json["summary"]["warnings"].as_u64().unwrap_or_default() as usize,
+        diagnostics.len()
+    );
+}
+
+#[test]
+fn github_actions_and_errorformat_output() {
+    let dir = project(&[("adr/0001-x.md", "# A\n\n# B\n")]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--format", "github-actions", "--select", "MG109"])
+        .assert()
+        .code(1)
+        .stdout("::error file=adr/0001-x.md,line=3,col=1,endLine=3,endColumn=4,title=MG109 multiple-titles::`B` is a second level 1 heading%0Ahelp: use level 2 or lower for everything but the title\n");
+    madrguard(dir.path())
+        .args([
+            "check",
+            "adr",
+            "--format",
+            "errorformat",
+            "--select",
+            "MG109",
+        ])
+        .assert()
+        .code(1)
+        .stdout("adr/0001-x.md:3:1: error: [MG109] `B` is a second level 1 heading\n");
+}
+
+#[test]
+fn stdin_with_logical_filename_resolves_links() {
+    let dir = project(&[("adr/0002-other.md", "# Other\n\n## Details\n")]);
+    let text = VALID.replace(
+        "the team knows it well.",
+        "the team knows it well, see [other](0002-other.md#details) and [bad](0002-other.md#nope).",
+    );
+    madrguard(dir.path())
+        .args([
+            "check",
+            "-",
+            "--stdin-filename",
+            "adr/0001-x.md",
+            "--format",
+            "errorformat",
+        ])
+        .write_stdin(text)
+        .assert()
+        .code(1)
+        .stdout(
+            predicate::str::contains("adr/0001-x.md").and(predicate::str::contains(
+                "[MG302] anchor `#nope` does not exist in `adr/0002-other.md`",
+            )),
+        )
+        .stdout(predicate::str::contains("#details").not());
+    madrguard(dir.path())
+        .args(["check", "-", "adr"])
+        .assert()
+        .code(2);
+    madrguard(dir.path())
+        .args(["check", "-", "--fix"])
+        .write_stdin("x")
+        .assert()
+        .code(2);
+}
+
+#[test]
+fn output_file_requires_force_to_overwrite() {
+    let dir = project(&[("adr/0001-x.md", VALID), ("report.json", "old")]);
+    madrguard(dir.path())
+        .args([
+            "check",
+            "adr",
+            "--format",
+            "json",
+            "--output",
+            "report.json",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--force"));
+    madrguard(dir.path())
+        .args([
+            "check",
+            "adr",
+            "--format",
+            "json",
+            "--output",
+            "report.json",
+            "--force",
+        ])
+        .assert()
+        .code(0)
+        .stdout("");
+    let report = fs::read_to_string(dir.path().join("report.json")).expect("report");
+    assert!(report.contains("\"schema_version\": 1"));
+}
+
+#[test]
+fn fix_is_safe_and_idempotent() {
+    let text = "---\nstatus: accepted   \n---\n\n# Use X \n\n## Context and Problem Statement\n\nWhy.\n\n## Considered Options\n\n- X\n+ Y\n\n## Decision Outcome\n\nChosen option: \"X\", because y.\n";
+    let dir = project(&[("adr/0001-use-x.md", text)]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--fix"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("Fixed 4 problems."));
+    let fixed = fs::read_to_string(dir.path().join("adr/0001-use-x.md")).expect("read");
+    let expected = "---\nstatus: accepted\n---\n\n# Use X\n\n## Context and Problem Statement\n\nWhy.\n\n## Considered Options\n\n* X\n* Y\n\n## Decision Outcome\n\nChosen option: \"X\", because y.\n";
+    assert_eq!(fixed, expected);
+    // Second run changes nothing.
+    madrguard(dir.path())
+        .args(["check", "adr", "--fix"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("Fixed").not());
+    assert_eq!(
+        fixed,
+        fs::read_to_string(dir.path().join("adr/0001-use-x.md")).expect("read")
+    );
+}
+
+#[test]
+fn organization_rules_use_the_full_directory_inventory() {
+    let dir = project(&[
+        ("adr/0001-a.md", VALID),
+        ("adr/0003-b.md", VALID),
+        ("adr/notes.txt", "x"),
+        ("adr/README.md", "# ADRs\n"),
+        ("adr/images/x.png", "png"),
+        ("madrguard.toml", "[files]\nexclude = [\"**/README.md\"]\n"),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--format", "errorformat", "--select", "MG5"])
+        .assert()
+        .code(1)
+        .stdout("adr/0003-b.md:1:1: warning: [MG504] ADR number 0002 is missing before `adr/0003-b.md`\nadr/notes.txt:1:1: warning: [MG505] unexpected file `notes.txt` in ADR directory `adr`\n");
+    // A single file does not trigger directory-level rules.
+    madrguard(dir.path())
+        .args(["check", "adr/0003-b.md", "--select", "MG5"])
+        .assert()
+        .code(0);
+}
+
+#[test]
+fn links_and_paths_with_spaces_and_case() {
+    let text = format!(
+        "{VALID}\nSee ![a](img/a%20b.png), ![b](<img/a b.png>), [c](img/A%20B.png) and [d](/README.md).\n"
+    );
+    let dir = project(&[
+        ("adr/0001-x.md", &text),
+        ("adr/img/a b.png", "png"),
+        ("README.md", "# R\n"),
+    ]);
+    madrguard(dir.path())
+        .args([
+            "check",
+            "adr/0001-x.md",
+            "--format",
+            "errorformat",
+            "--select",
+            "MG3",
+        ])
+        .assert()
+        .code(1)
+        .stdout(
+            predicate::str::contains("[MG301] link target `img/A%20B.png` does not exist")
+                .and(predicate::str::contains("MG303").not()),
+        );
+}
+
+#[test]
+fn config_discovery_and_root() {
+    let dir = project(&[
+        ("docs/madrguard.toml", "[lint]\nignore = [\"MG109\"]\n"),
+        ("docs/adr/0001-x.md", &format!("{VALID}\n# Extra\n")),
+    ]);
+    // Configuration is found upwards from the checked path; its directory becomes the root.
+    madrguard(dir.path())
+        .args(["check", "docs/adr"])
+        .assert()
+        .code(0);
+    madrguard(&dir.path().join("docs/adr"))
+        .args(["check", "."])
+        .assert()
+        .code(0);
+    // An explicit --config takes precedence; --root outside the path is an error.
+    fs::write(dir.path().join("strict.toml"), "").expect("write");
+    madrguard(dir.path())
+        .args(["check", "docs/adr", "--config", "strict.toml"])
+        .assert()
+        .code(1);
+    madrguard(dir.path())
+        .args(["check", "docs/adr", "--root", "docs/adr/.."])
+        .assert()
+        .code(0);
+    let other = tempfile::tempdir().expect("tempdir");
+    madrguard(dir.path())
+        .args(["check", "docs/adr", "--root"])
+        .arg(other.path())
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("outside the project root"));
+}
+
+#[test]
+fn rules_and_explain_commands() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    madrguard(dir.path())
+        .arg("rules")
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("MG101  missing-title"))
+        .stdout(predicate::str::contains("[fixable]"));
+    let json = madrguard(dir.path())
+        .args(["rules", "--format", "json"])
+        .assert()
+        .code(0)
+        .get_output()
+        .stdout
+        .clone();
+    let rules: serde_json::Value = serde_json::from_slice(&json).expect("json");
+    assert!(rules.as_array().is_some_and(|r| r.len() >= 30));
+    madrguard(dir.path())
+        .args(["explain", "missing-justification"])
+        .assert()
+        .code(0)
+        .stdout(
+            predicate::str::contains("MG108 missing-justification")
+                .and(predicate::str::contains("madrlint:         MADR04")),
+        );
+    madrguard(dir.path())
+        .arg("--version")
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains(env!("CARGO_PKG_VERSION")));
+    madrguard(dir.path())
+        .arg("--help")
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("check"));
+    madrguard(dir.path())
+        .args(["check", "--help"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("Exit codes"));
+}
+
+#[test]
+fn rule_reference_documentation_is_up_to_date() {
+    let generated = madrguard(Path::new(env!("CARGO_MANIFEST_DIR")))
+        .args(["rules", "--format", "markdown"])
+        .assert()
+        .code(0)
+        .get_output()
+        .stdout
+        .clone();
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/rules/README.md");
+    let committed = fs::read_to_string(&docs)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    assert!(
+        committed == String::from_utf8_lossy(&generated),
+        "docs/rules/README.md is outdated; regenerate it with `cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md`"
+    );
+}
+
+/// A minimal HTTP server on 127.0.0.1 answering 200 for `/ok` and 404 otherwise.
+fn serve(requests: usize) -> (String, std::thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("addr"));
+    let handle = std::thread::spawn(move || {
+        for stream in listener.incoming().take(requests) {
+            let Ok(mut stream) = stream else { continue };
+            let mut line = String::new();
+            let _ = BufReader::new(&stream).read_line(&mut line);
+            let status = if line.contains(" /ok ") {
+                "200 OK"
+            } else {
+                "404 Not Found"
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+        }
+    });
+    (base, handle)
+}
+
+#[test]
+fn external_links_are_opt_in_and_private_hosts_blocked_by_default() {
+    let (base, handle) = serve(3);
+    let text = format!("{VALID}\nSee [ok]({base}/ok#section) and [gone]({base}/gone).\n");
+    let dir = project(&[("adr/0001-x.md", &text)]);
+    // Network checks are off by default.
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(0);
+    // Opted in, but loopback addresses are refused: skipped, not failed.
+    madrguard(dir.path())
+        .args(["check", "adr", "--check-links", "--verbose"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("private or loopback address"));
+    // Explicitly allowed: HEAD /ok -> 200, HEAD /gone -> 404 -> GET /gone -> 404.
+    fs::write(
+        dir.path().join("madrguard.toml"),
+        "[links]\nallow_private_hosts = true\nmax_retries = 0\n",
+    )
+    .expect("config");
+    madrguard(dir.path())
+        .args(["check", "adr", "--check-links", "--format", "errorformat"])
+        .assert()
+        .code(1)
+        .stdout(
+            predicate::str::contains("adr/0001-x.md:21:").and(predicate::str::contains(format!(
+                "[MG305] external link `{base}/gone` is broken: invalid (HTTP 404)"
+            ))),
+        )
+        .stdout(predicate::str::contains("/ok").not());
+    handle.join().expect("server");
+}
+
+#[test]
+fn quiet_mode_prints_only_findings() {
+    let dir = project(&[("adr/0001-x.md", VALID)]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--quiet"])
+        .assert()
+        .code(0)
+        .stdout("")
+        .stderr("");
+}
+
+#[test]
+fn invalid_utf8_is_an_operational_failure() {
+    let dir = project(&[]);
+    fs::create_dir_all(dir.path().join("adr")).expect("mkdir");
+    fs::write(dir.path().join("adr/0001-x.md"), [0xff, 0xfe, 0x00]).expect("write");
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::contains("not valid UTF-8"));
+}
+
+#[test]
+fn crlf_and_unicode_documents() {
+    let text = VALID.replace('\n', "\r\n").replace(
+        "PostgreSQL for Persistence",
+        "Persistenz mit PostgreSQL – Überblick",
+    );
+    let dir = project(&[(
+        "adr/0001-x.md",
+        &format!("{text}\r\n[link](#use-persistenz-mit-postgresql--überblick)\r\n"),
+    )]);
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(0);
+}

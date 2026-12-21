@@ -1,0 +1,38 @@
+[package]
+name = "madrguard-cli"
+description = "Command-line interface of madrguard, a linter for Architectural Decision Records"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["development-tools", "command-line-utilities"]
+publish = false
+
+[[bin]]
+name = "madrguard"
+path = "src/main.rs"
+
+[lib]
+name = "madrguard_cli"
+path = "src/lib.rs"
+
+[dependencies]
+madrguard-core.workspace = true
+clap.workspace = true
+ignore.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+predicates.workspace = true
+tempfile.workspace = true
+insta.workspace = true
+
+[lints]
+workspace = true

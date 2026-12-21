@@ -1,0 +1,76 @@
+# Contributing
+
+## Development
+
+```shell
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+cargo check -p madrguard-core --target wasm32-unknown-unknown   # needs: rustup target add wasm32-unknown-unknown
+cargo run -p madrguard-cli -- check docs/decisions               # lint our own ADRs
+```
+
+Tests never access public websites. Network behavior is tested with fake
+checkers and a local HTTP server.
+
+## Adding a rule
+
+1. **Pick an ID** in the category range (MG1xx structure, MG2xx metadata,
+   MG3xx links, MG4xx style, MG5xx organization, MG6xx semantics) and a
+   kebab-case name. Never reuse a published ID or name.
+2. **Create the rule file** in `crates/madrguard-core/src/rules/<category>/`,
+   for example `my_rule.rs`, with a `pub(crate) const RULE: Rule` and a pure
+   check function:
+
+   ```rust
+   pub(crate) const RULE: Rule = Rule {
+       meta: RuleMeta {
+           id: "MG114",
+           name: "my-rule",
+           category: Category::Structure,
+           default_severity: Severity::Warning,
+           formats: Formats::Any,          // or MADR_ONLY for Markdown syntax rules
+           summary: "...",
+           description: "...",
+           rationale: "...",
+           valid_example: "...",
+           invalid_example: "...",
+           madrlint: &[],
+           fixable: false,
+           requires_network: false,
+           options: &[],
+       },
+       check: Check::Document(check),
+       needs: Needs::Nothing,
+   };
+
+   fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
+       // Read ctx.adr() (semantics) or ctx.markdown() (syntax); never do I/O.
+   }
+   ```
+
+   Format-independent rules should use `ctx.adr()` so that they work for
+   future formats. Rules that need file system or network facts declare them
+   in `needs` and report unknown facts with `sink.skip(...)`.
+3. **Declare the module** in the category's `mod.rs` and **add one line** to
+   `REGISTRY` in `rules/mod.rs` (keep it sorted by ID).
+4. **Write tests** in the rule file using `rules::testing` helpers: a valid
+   example, an invalid example with expected positions, and boundary cases
+   (code blocks, CRLF, Unicode, empty input).
+5. **Regenerate the rule reference**:
+   `cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md`
+   (a test fails if it is outdated) and add a CHANGELOG entry.
+
+The engine does not need to change.
+
+## Fixes
+
+Only offer a fix when the replacement is unambiguous and cannot change the
+meaning of the decision. Never invent content (decisions, rationales,
+metadata, options) and never rename files. Fixes must be idempotent: add a
+test that applies the fix and re-runs the rule.
+
+## Architectural decisions
+
+Consequential decisions are recorded as MADRs in `docs/decisions/` and must
+pass `madrguard check docs/decisions`.

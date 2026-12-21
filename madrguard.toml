@@ -1,0 +1,9 @@
+# madrguard configuration for this repository (used to lint docs/decisions).
+# See docs/configuration.md for all settings.
+
+[lint]
+profile = "madr-4"
+select = ["MG"]
+
+[files]
+include = ["docs/decisions/**/*.md"]
