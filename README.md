@@ -14,7 +14,12 @@ covers its documented rules, with its own implementation, rule IDs and CLI
 
 ## Installation
 
-From a clone of this repository:
+Prebuilt binaries for Linux (x86_64), Windows (x86_64) and macOS (Apple
+silicon and Intel) are attached to each
+[GitHub release](https://github.com/ungerts/madrguard/releases), together with
+a `SHA256SUMS` file. Unpack the archive and put `madrguard` on your `PATH`.
+
+Or build it from a clone of this repository:
 
 ```shell
 cargo install --locked --path crates/madrguard-cli

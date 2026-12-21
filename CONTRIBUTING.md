@@ -74,3 +74,23 @@ test that applies the fix and re-runs the rule.
 
 Consequential decisions are recorded as MADRs in `docs/decisions/` and must
 pass `madrguard check docs/decisions`.
+
+## Releasing
+
+Releases are built by `.github/workflows/release.yml` when a tag `v<version>`
+is pushed. They are published on GitHub only, not on crates.io.
+
+1. Set `version` in the workspace `Cargo.toml` and update `Cargo.lock`
+   (`cargo check`).
+2. Rename `## Unreleased` in `CHANGELOG.md` to `## [<version>] - <date>`, add an
+   empty `## Unreleased` above it and a link at the end of the file.
+3. Commit, push to `main` and wait for CI to pass.
+4. Tag and push: `git tag -a v<version> -m "madrguard <version>"` and
+   `git push origin v<version>`.
+
+The workflow checks that the tag matches the workspace version and that the
+changelog has a section for it, then runs the tests. It builds the binary for
+Linux (x86_64), Windows (x86_64) and macOS (aarch64, x86_64), and creates the
+release with the archives, a `SHA256SUMS` file and the changelog section as
+notes. Versions `0.x` and versions with a suffix (`1.0.0-rc.1`) are marked as
+pre-releases.
