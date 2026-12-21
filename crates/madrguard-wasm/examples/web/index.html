@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>madrguard playground</title>
+<meta name="claude:search" content="An in-browser playground for madrguard, a linter for Architectural Decision Records, running as WebAssembly. Edit a Markdown (MADR) or YAML (YADR) ADR on the left and see errors, warnings and skipped checks on the right, jump to each finding and apply safe fixes. A searchable list of all lint rules sits below, like an online linter or code playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3ede8);--soft:light-dark(#5b5552,#b3aaa4);--line:light-dark(#e2dedb,#33292400);--panel:light-dark(#f6f4f2,#1c1512);--red:#ff4a1c;--redink:light-dark(#c42d06,#ff7a55);--mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,.big{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}
+h2{font-size:clamp(28px,3.4vw,40px)}
+header p{margin:6px 0 0;color:var(--soft);max-width:70ch}
+header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+#status{font-size:14px;color:var(--soft)}
+#status.ok::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:8px}
+.tool{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;padding-top:0}
+@media(max-width:900px){.tool{grid-template-columns:minmax(0,1fr)}}
+label{font-size:14px;font-weight:600;display:block;margin-bottom:4px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}
+.bar>div{flex:1 1 220px}
+input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
+input,select{width:100%;min-height:44px;padding:8px 10px;border:1.5px solid var(--ink);border-radius:0;background:var(--bg)}
+textarea{width:100%;display:block;border:1.5px solid var(--ink);border-radius:0;background:var(--bg);padding:12px 14px;font:14.5px/1.6 var(--mono);resize:vertical;tab-size:2;white-space:pre;overflow:auto}
+#text{height:min(62vh,620px);min-height:320px}
+#config{height:150px}
+textarea::selection{background:color-mix(in srgb,var(--red) 40%,transparent)}
+button{min-height:44px;padding:8px 16px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer;border-radius:0}
+button.ghost{background:transparent;color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.hint{font-size:14px;color:var(--soft);margin:6px 0 0}
+#cfgerr{color:var(--redink);font-size:14px;margin:6px 0 0;white-space:pre-wrap}
+.counts{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:0;margin-bottom:16px;border:1.5px solid var(--ink)}
+.counts div{padding:12px 14px;border-left:1.5px solid var(--ink)}
+.counts div:first-child{border-left:0;background:var(--red);color:#1a0600}
+.counts .big{font-size:clamp(40px,5vw,64px);display:block}
+.counts span:last-child{font-size:14px}
+.counts .zero{background:var(--ink)!important;color:var(--bg)!important}
+ol{list-style:none;margin:0;padding:0}
+#diags li{border-top:1.5px solid var(--ink);padding:12px 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start}
+#diags li:last-child{border-bottom:1.5px solid var(--ink)}
+.sev{font-size:13px;font-weight:600;padding:2px 8px;border:1.5px solid var(--ink);white-space:nowrap}
+.sev.error{background:var(--red);border-color:var(--red);color:#1a0600}
+.sev.info{border-style:dashed}
+.msg{cursor:pointer;background:none;border:0;padding:0;color:inherit;font-weight:400;text-align:left;min-height:0}
+.msg b{font-weight:600}
+.meta{font-size:14px;color:var(--soft);margin-top:2px}
+.meta code{font-family:var(--mono);font-size:13px}
+.help{font-size:14px;margin:4px 0 0}
+li .fix{min-height:36px;padding:4px 12px;font-size:14px}
+.empty{border:1.5px solid var(--ink);padding:24px;font-size:18px}
+#skipped li{font-size:14px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.rules{background:var(--ink);color:var(--bg)}
+.rules .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 40px}
+@media(max-width:900px){.rules .wrap{grid-template-columns:minmax(0,1fr)}}
+.rules p{color:color-mix(in srgb,var(--bg) 70%,var(--ink))}
+.cat{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2em;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.cat i{display:block;height:14px;background:var(--red)}
+.rules input{border-color:var(--bg);color:var(--bg);background:transparent}
+#rulelist li{border-top:1px solid color-mix(in srgb,var(--bg) 30%,transparent);padding:10px 0}
+#rulelist li.hit{background:color-mix(in srgb,var(--red) 25%,transparent);padding-inline:8px}
+#rulelist code{font-family:var(--mono);font-size:13px;margin-right:8px}
+#rulelist .tag{font-size:13px;border:1px solid currentColor;padding:0 6px;margin-left:6px;white-space:nowrap}
+#rulelist p{margin:2px 0 0;font-size:14px}
+footer{font-size:14px;color:var(--soft)}
+footer a{color:inherit}
+@media(prefers-reduced-motion:no-preference){#diags li{transition:background .2s}}
+#diags li.flash{background:color-mix(in srgb,var(--red) 18%,transparent)}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <h1>madrguard playground</h1>
+      <p>The ADR linter running as WebAssembly in your browser. Your text stays on this page; nothing is uploaded.</p>
+    </div>
+    <div id="status" role="status">Loading the engine…</div>
+  </div>
+</header>
+
+<main class="band tool wrap">
+  <section aria-label="Editor">
+    <div class="bar">
+      <div>
+        <label for="sample">Example</label>
+        <select id="sample"></select>
+      </div>
+      <div>
+        <label for="path">File path in the project</label>
+        <input id="path" spellcheck="false" autocomplete="off">
+      </div>
+    </div>
+    <label for="text">ADR source</label>
+    <textarea id="text" spellcheck="false" autocomplete="off"></textarea>
+    <details id="cfgbox">
+      <summary>Configuration (madrguard.toml)</summary>
+      <textarea id="config" spellcheck="false" autocomplete="off" aria-label="Configuration"></textarea>
+      <p id="cfgerr" role="alert"></p>
+      <p class="hint">YAML files are only checked as YADR when <code>files.formats</code> includes <code>"yadr"</code>.</p>
+    </details>
+  </section>
+
+  <section aria-label="Results">
+    <div class="counts" id="counts"></div>
+    <div id="results"></div>
+    <details id="skipbox">
+      <summary id="skipsum">Skipped checks</summary>
+      <p class="hint">A single file has no project around it, so link targets and directory rules cannot be judged here. They are skipped, not reported.</p>
+      <ol id="skipped"></ol>
+    </details>
+    <div class="actions">
+      <button id="fixall" type="button">Apply all fixes</button>
+      <button id="copy" type="button" class="ghost">Copy JSON report</button>
+      <button id="reset" type="button" class="ghost">Reset example</button>
+    </div>
+  </section>
+</main>
+
+<section class="band rules" aria-label="Rules">
+  <div class="wrap">
+    <div>
+      <h2 id="rulecount">Rules</h2>
+      <p>Every finding links to one of these. IDs and names are stable across releases.</p>
+      <div id="cats"></div>
+    </div>
+    <div>
+      <label for="q">Search rules</label>
+      <input id="q" type="search" placeholder="ID, name or words, for example anchor" autocomplete="off">
+      <ol id="rulelist"></ol>
+    </div>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <p id="ver">madrguard</p>
+    <p>The YADR example is <code>examples/use-yaml-as-adr-syntax.yaml</code> from <a href="https://github.com/adr/yadr">adr/yadr</a> (MIT or CC0 1.0). The draft example is made up for this demo.</p>
+  </div>
+</footer>
+
+<script type="module">
+import init, { checkDocument, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
+{
+const SAMPLES = [
+ {
+  "id": "draft",
+  "label": "Draft with problems",
+  "path": "docs/decisions/0007-use-event-sourcing.md",
+  "text": "---\nstatus: proposed \ndate: 2026-13-01\n---\n\n# Use event sourcing for orders\n\n## Context and Problem Statement\n\nOrders change state many times. Auditors need the full history, but the order\ntable keeps only the latest row. \nThe retention rules are in [the audit policy](../policies/audit.md); see also\n[the drivers](#decision-driver).\n\n## Decision Drivers\n\n- Complete audit trail for every order\n- Replay events to build new read models\n\n## Considered Options\n\n* Event sourcing with an event store\n* Audit table filled by database triggers\n\n## Decision Outcome\n\nChosen option: \"Event sourcing\", because it keeps every change and lets us\nbuild new read models later.\n",
+  "config": "# Same format as madrguard.toml\n[lint]\nfail_on = \"warning\"\nignore = []\n"
+ },
+ {
+  "id": "madr",
+  "label": "Complete MADR (madrguard ADR 0001)",
+  "path": "docs/decisions/0001-use-rust.md",
+  "text": "---\nstatus: accepted\ndate: 2026-12-21\ndecision-makers: Tobias Unger\n---\n\n# Use Rust as Implementation Language\n\n## Context and Problem Statement\n\nmadrguard is a linter that runs in developer terminals, CI pipelines and, in\nthe future, browsers and editors. Which language should it be written in?\n\n## Decision Drivers\n\n* Single, dependency-free native binaries for Windows, Linux and macOS\n* A path to WebAssembly without a second implementation\n* Fast startup, so that the linter is cheap in pre-commit hooks and CI\n* Strong typing for a long-lived rule engine\n* Mature Markdown and YAML parsers with source positions\n\n## Considered Options\n\n* Rust\n* Java (as madrlint)\n* TypeScript on Node.js\n* Go\n\n## Decision Outcome\n\nChosen option: \"Rust\", because it is the only option that yields small native\nbinaries and a first-class WebAssembly target from the same code, while\noffering the parsers we need (`pulldown-cmark`, `saphyr-parser`).\n\n### Consequences\n\n* Good, because distribution is a single executable without a runtime.\n* Good, because the core library can be compiled to `wasm32-unknown-unknown`.\n* Good, because the type system enforces the separation of core and I/O.\n* Bad, because contributors need a Rust toolchain.\n* Bad, because compile times are longer than for interpreted languages.\n\n### Confirmation\n\nCI builds and tests on Windows, Linux and macOS and compiles the core for\n`wasm32-unknown-unknown`.\n\n## Pros and Cons of the Options\n\n### Rust\n\n* Good, because of native binaries and WebAssembly support.\n* Good, because `pulldown-cmark` reports source offsets.\n* Neutral, because the ecosystem for YAML with positions is still young.\n* Bad, because of the learning curve.\n\n### Java (as madrlint)\n\n* Good, because madrlint's structure could be reused.\n* Bad, because madrlint needs a JVM or a native-image build, and its link\n  checking relies on a native Rust library loaded through FFI (madrlint\n  issue 27).\n\n### TypeScript on Node.js\n\n* Good, because it runs in browsers natively.\n* Bad, because CLI users need a Node.js runtime.\n\n### Go\n\n* Good, because of simple native binaries.\n* Bad, because its WebAssembly output is large and Markdown parsers with\n  precise positions are less common.\n\n## More Information\n\nSee [ADR 0008](0008-support-webassembly.md) for the WebAssembly strategy.\n",
+  "config": "# Same format as madrguard.toml\n[lint]\nfail_on = \"warning\"\nignore = []\n"
+ },
+ {
+  "id": "yadr",
+  "label": "YADR document (adr/yadr example)",
+  "path": "docs/decisions/0003-use-yaml-as-adr-syntax.yaml",
+  "text": "---\nmetadata:\n  status: proposed\n  date: \"2026-01-23\"\n  decision-makers: koppor, socadk, ungerts\n\ntitle: \"ADR Syntax (Notation, Meta Model)\"\n\ncontext-and-problem-statement: |\n\n  ADRs primarily target human readers, but machines should also be able to process them.\n  This requirements becomes increasingly important with generative AI becoming mainstream; AI services appreciate structure and semantic anchors.\n  Markdown files can be parsed, there are tools such as pandoc to process them. This has been reported to be tedious.\n\n  * Which notation and format should be used to record Architectural Decisions (ADs)?\n  * Which meta-model is suited to structure and validate AD Records (ADRs)?\n\n# this is an optional element\ndecision-drivers:\n- Human readability and understandability, ease of writing\n- Machine readability, parsing effort and convenience\n- Vitality and size of tool ecosystem for notation, community support\n- Stability of notation\n- Ability to write rich text with item lists, **bold** and *italic* settings, tables, hyperlinks\n\nconsidered-options:\n- &madr Markdown with additional semantic anchors\n- &json JSON and JSON Schema\n- &yaml '[YAML](https://yaml.org/) with JSON Schema validation'\n\n# this is an optional element\npros-and-cons-of-the-options:\n  # the identifier needs to match the one defined in considered-options\n  madr:\n    # note to ADR reviewers: not a complete discussion!\n    pros:\n    - &madr-pro-1 good for humans\n    neutral:\n    - &madr-neutral-1 MADR has been in use for about 6-7 years\n    cons:\n    - &madr-cons-1 processing effort, lack of tool documentation (pandoc)\n    - &madr-cons-2 open source tooling project stalled\n  json:\n    # note to AD reviewers: not a complete discussion! no cons to show optionality\n    pros:\n    - &json-pro good for machines\n    cons:\n    - &json-con readability for humans debatable\n  yaml:\n    # note to AD reviewers: not a complete discussion! no cons\n    pros:\n    - &yaml-pro best of both worlds, many tools\n    cons:\n    - &yaml-neutral need a YAML processor to validate syntax\n\ndecision-outcome:\n  chosen-option:\n    link: YAML (*yaml)  # known limitation: YAML anchors/alias are not modeled in the JSON schema and therefore not validated\n    justification: promising PoC results, YAML goes well with Python, which goes well with AI\n\n  # this is an optional element\n  consequences:\n    positive:\n    # numbers of entries can vary\n    - both human and machine readable\n    - see pros of chosen option (*yaml-pro)  # known limitation: YAML anchors/alias are not modeled in the JSON schema and therefore not validated\n    neutral: []\n    negative:\n    - design and development required\n\n  # this is an optional element\n  confirmation: |\n\n    architect survey, demos, sample data creation, tool R&D\n\nmore-information: |\n\n  YAML best practices are listed [here](https://yamlscript.org/blog/2025-07-20/yaml-best-practices/) and the language specification is: <https://yaml.org/spec/1.2.2/>.\n",
+  "config": "# Same format as madrguard.toml\n[lint]\nfail_on = \"warning\"\nignore = []\n\n[files]\nformats = [\"madr\", \"yadr\"]\ninclude = [\"docs/decisions/**/*.md\", \"docs/decisions/**/*.yaml\"]\n"
+ }
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const KEY = "madrguard-playground";
+let ready = false, report = null, ruleMap = new Map(), timer = 0;
+let state = { sample: SAMPLES[0].id, path: SAMPLES[0].path, text: SAMPLES[0].text, config: SAMPLES[0].config, q: "" };
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
+
+// Byte offset in the UTF-8 encoding -> index in the JavaScript (UTF-16) string.
+function toIndex(text, byte) {
+  let b = 0, i = 0;
+  while (i < text.length && b < byte) {
+    const cp = text.codePointAt(i);
+    b += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    i += cp > 0xffff ? 2 : 1;
+  }
+  return i;
+}
+
+function fill() {
+  $("sample").innerHTML = SAMPLES.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join("");
+  $("sample").value = state.sample;
+  $("path").value = state.path;
+  $("text").value = state.text;
+  $("config").value = state.config;
+  $("q").value = state.q;
+}
+
+function where(loc) {
+  return loc.start ? `line ${loc.start.line}, column ${loc.start.column}` : "whole file";
+}
+
+function check() {
+  if (!ready) return;
+  let cfg = state.config.trim() ? state.config : undefined;
+  try {
+    report = checkDocument(state.path.trim(), state.text, cfg);
+    $("cfgerr").textContent = "";
+  } catch (e) {
+    report = null;
+    const msg = String(e.message || e);
+    if (msg.startsWith("invalid configuration")) { $("cfgerr").textContent = msg; $("cfgbox").open = true; }
+    $("counts").innerHTML = "";
+    $("results").innerHTML = `<div class="empty">${esc(msg)}</div>`;
+    $("skipped").innerHTML = ""; $("skipsum").textContent = "Skipped checks";
+    $("fixall").disabled = true;
+    return;
+  }
+  draw();
+}
+
+function draw() {
+  const s = report.summary;
+  const cells = [["errors", s.errors, "error"], ["warnings", s.warnings, "warning"], ["infos", s.infos, "info"], ["skipped", s.skipped, "skipped check"]];
+  $("counts").innerHTML = cells.map(([k, n, w], i) =>
+    `<div class="${i === 0 && n === 0 ? "zero" : ""}"><span class="big">${n}</span><span>${w}${n === 1 ? "" : "s"}</span></div>`).join("");
+  const ds = report.diagnostics;
+  $("results").innerHTML = ds.length
+    ? `<ol id="diags">${ds.map((d, i) => {
+        const r = ruleMap.get(d.rule_id);
+        return `<li data-i="${i}">
+          <span class="sev ${d.severity}">${d.severity}</span>
+          <div><button class="msg" type="button" data-go="${i}"><b>${esc(d.message)}</b></button>
+            <div class="meta"><code>${esc(d.rule_id)}</code> ${esc(d.rule_name)} · ${where(d.location)}</div>
+            ${d.help || r ? `<p class="help">${esc(d.help || r.summary)}</p>` : ""}</div>
+          ${d.fix ? `<button class="fix ghost" type="button" data-fix="${i}" title="${esc(d.fix.description)}">Fix</button>` : "<span></span>"}
+        </li>`;
+      }).join("")}</ol>`
+    : `<div class="empty">No findings. ${report.documents_checked ? "This ADR passes every rule that can run on a single file." : "The file was not analyzed; check the path and <code>files.formats</code>."}</div>`;
+  if (report.failures.length) {
+    $("results").innerHTML += report.failures.map((f) => `<div class="empty">${esc(f.message)}</div>`).join("");
+  }
+  $("skipsum").textContent = `Skipped checks (${report.skipped.length})`;
+  $("skipped").innerHTML = report.skipped.map((k) => `<li><code>${esc(k.rule_id)}</code> ${esc(k.reason)} · ${where(k.location)}</li>`).join("");
+  $("fixall").disabled = s.fixable === 0;
+  $("fixall").textContent = s.fixable ? `Apply all fixes (${s.fixable})` : "Apply all fixes";
+  hit();
+}
+
+function go(i) {
+  const d = report.diagnostics[i], ta = $("text");
+  if (!d.location.span) return;
+  const a = toIndex(state.text, d.location.span.start);
+  const b = Math.max(a + 1, toIndex(state.text, d.location.span.end));
+  ta.focus();
+  ta.setSelectionRange(a, Math.min(b, state.text.length));
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 23;
+  ta.scrollTop = Math.max(0, ((d.location.start?.line || 1) - 4) * lh);
+}
+
+function setText(text) {
+  state.text = text;
+  $("text").value = text;
+  save();
+  check();
+}
+
+function fix(list) {
+  const r = applyFixes(state.text, list);
+  if (r.applied) setText(r.text);
+}
+
+function useSample(id) {
+  const s = SAMPLES.find((x) => x.id === id) || SAMPLES[0];
+  Object.assign(state, { sample: s.id, path: s.path, text: s.text, config: s.config });
+  fill(); save(); check();
+}
+
+function drawRules(list) {
+  const cats = {};
+  for (const r of list) cats[r.category] = (cats[r.category] || 0) + 1;
+  const max = Math.max(...Object.values(cats));
+  $("rulecount").textContent = `${list.length} rules`;
+  $("cats").innerHTML = Object.entries(cats).map(([c, n]) =>
+    `<div class="cat"><span>${esc(c)}</span><i style="width:${(n / max) * 100}%"></i><span>${n}</span></div>`).join("");
+  filterRules();
+}
+
+function filterRules() {
+  const q = state.q.trim().toLowerCase();
+  const list = [...ruleMap.values()].filter((r) => !q || [r.id, r.name, r.summary, r.category].join(" ").toLowerCase().includes(q));
+  $("rulelist").innerHTML = list.map((r) => `<li data-rule="${esc(r.id)}"><code>${esc(r.id)}</code><b>${esc(r.name)}</b>
+    <span class="tag">${esc(r.default_severity)}</span>${r.fixable ? '<span class="tag">fixable</span>' : ""}${r.requires_network ? '<span class="tag">network</span>' : ""}
+    <p>${esc(r.summary)}</p></li>`).join("") || "<li>No rule matches.</li>";
+  hit();
+}
+
+function hit() {
+  const ids = new Set((report?.diagnostics || []).map((d) => d.rule_id));
+  for (const li of document.querySelectorAll("#rulelist li[data-rule]")) li.classList.toggle("hit", ids.has(li.dataset.rule));
+}
+
+$("sample").addEventListener("change", (e) => useSample(e.target.value));
+$("reset").addEventListener("click", () => useSample(state.sample));
+for (const id of ["path", "text", "config"]) {
+  $(id).addEventListener("input", (e) => {
+    state[id] = e.target.value; save();
+    clearTimeout(timer); timer = setTimeout(check, 120);
+  });
+}
+$("text").addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault();
+  document.execCommand("insertText", false, "  ");
+});
+$("q").addEventListener("input", (e) => { state.q = e.target.value; save(); filterRules(); });
+$("results").addEventListener("click", (e) => {
+  const g = e.target.closest("[data-go]"), f = e.target.closest("[data-fix]");
+  if (f) fix([report.diagnostics[+f.dataset.fix].fix]);
+  else if (g) go(+g.dataset.go);
+});
+$("fixall").addEventListener("click", () => fix(report.diagnostics.flatMap((d) => (d.fix ? [d.fix] : []))));
+$("copy").addEventListener("click", async () => {
+  if (!report) return;
+  try { await navigator.clipboard.writeText(JSON.stringify(report, null, 2)); $("copy").textContent = "Copied"; }
+  catch { $("copy").textContent = "Copy failed"; }
+  setTimeout(() => ($("copy").textContent = "Copy JSON report"), 1600);
+});
+addEventListener("claude:export", (e) => e.detail.setRows("#rulelist", [...ruleMap.values()].map((r) => ({
+  ID: r.id, Name: r.name, Category: r.category, Severity: r.default_severity, Summary: r.summary, Fixable: r.fixable ? "yes" : "no",
+}))));
+
+// Download the engine with visible progress, then instantiate it.
+async function fetchWasm(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  const total = +res.headers.get("content-length") || 0;
+  if (!res.body) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $("status").textContent = `Loading the engine… ${Math.round(got / 1024)} KB${total ? ` of ${Math.round(total / 1024)} KB` : ""}`;
+  }
+  const buf = new Uint8Array(got);
+  let o = 0;
+  for (const p of parts) { buf.set(p, o); o += p.length; }
+  return buf;
+}
+
+async function start(data) {
+  const saved = (data && data.text !== undefined ? data : null) || load();
+  if (saved && typeof saved.text === "string") state = { ...state, ...saved };
+  fill();
+  try {
+    const bytes = await fetchWasm(new URL("./pkg/madrguard_wasm_bg.wasm", import.meta.url));
+    await init({ module_or_path: bytes });
+  } catch (e) {
+    $("status").textContent = `The engine could not be loaded: ${e.message || e}`;
+    return;
+  }
+  ready = true;
+  const v = version();
+  $("status").textContent = `madrguard ${v} · WebAssembly`;
+  $("status").className = "ok";
+  $("ver").textContent = `madrguard ${v}, compiled to WebAssembly from the same engine as the command-line tool.`;
+  const list = rules();
+  ruleMap = new Map(list.map((r) => [r.id, r]));
+  drawRules(list);
+  check();
+}
+
+window.claude?.hot?.snapshot(() => state);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>

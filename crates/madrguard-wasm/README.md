@@ -95,6 +95,17 @@ const { text: fixed, applied, skipped } = applyFixes(text, fixes);
 
 Overlapping fixes are skipped; check the fixed text again to get them.
 
+## Demo page
+
+[`examples/web/index.html`](examples/web/index.html) is an in-browser
+playground: edit an ADR, see findings as you type, jump to them and apply
+fixes. Build the package next to it and serve the folder over HTTP:
+
+```shell
+wasm-pack build crates/madrguard-wasm --release --target web --out-dir examples/web/pkg
+python -m http.server --directory crates/madrguard-wasm/examples/web 8000
+```
+
 ## Tests
 
 ```shell
