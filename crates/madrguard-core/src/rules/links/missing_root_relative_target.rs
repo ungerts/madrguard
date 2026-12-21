@@ -1,7 +1,7 @@
 use super::{check_paths, need_paths};
 use crate::diagnostics::Severity;
 use crate::resources::Requirements;
-use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
+use crate::rules::{ALL_FORMATS, Category, Check, DocumentContext, Needs, Rule, RuleMeta, Sink};
 
 pub(crate) const RULE: Rule = Rule {
     meta: RuleMeta {
@@ -9,9 +9,9 @@ pub(crate) const RULE: Rule = Rule {
         name: "missing-root-relative-target",
         category: Category::Links,
         default_severity: Severity::Error,
-        formats: MADR_ONLY,
+        formats: ALL_FORMATS,
         summary: "Project-root-relative links must point to existing files",
-        description: "Reports links and images starting with `/` whose target does not exist. Such paths are resolved against the project root (as on GitHub), on every platform. Unlike madrlint, which treats `/x` as an absolute path on Linux and macOS but as root-relative on Windows, the result does not depend on the operating system.",
+        description: "Reports links and images starting with `/` whose target does not exist. Such paths are resolved against the project root (as on GitHub), on every platform. Unlike madrlint, which treats `/x` as an absolute path on Linux and macOS but as root-relative on Windows, the result does not depend on the operating system. In YADR documents, Markdown links in string values are checked; a link whose position in the YAML source cannot be determined is reported at its value.",
         rationale: "Broken links leave readers without the referenced information, and results must not depend on the machine that runs the check.",
         valid_example: "See the [contribution guide](/CONTRIBUTING.md).",
         invalid_example: "The benchmark is in [results.csv](/home/alice/results.csv).",
@@ -62,5 +62,26 @@ mod tests {
                 .as_deref()
                 .is_some_and(|h| h.contains("absolute file system paths"))
         );
+    }
+
+    #[test]
+    fn yadr_string_values() {
+        use crate::config::Config;
+        let mut config: Config = crate::rules::testing::yadr_config();
+        config.lint.select = vec!["MG303".into()];
+        let mut ws = crate::workspace::Workspace::new();
+        ws.add_target(crate::source::SourceDocument::new(
+            crate::rules::testing::path("docs/adr/0001-x.yaml"),
+            "more-information: '[a](/docs/missing.md) [b](/README.md)'\n",
+        ));
+        ws.add_file(crate::rules::testing::path("README.md"));
+        ws.mark_listed(crate::rules::testing::path("docs"));
+        let d = crate::rules::testing::run_workspace(
+            "MG303",
+            &ws,
+            config,
+            &crate::resources::ResourceResults::disabled(),
+        );
+        assert_eq!(crate::rules::testing::positions(&d), vec![(1, 20)]);
     }
 }

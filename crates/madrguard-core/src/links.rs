@@ -5,7 +5,65 @@
 //! `~` are non-portable absolute file system references, and backslashes
 //! are never path separators.
 
-use crate::source::RelPath;
+use serde::Serialize;
+
+use crate::model::{AdrId, Reference, ReferenceTarget};
+use crate::source::{RelPath, Span};
+
+/// Link syntax kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LinkKind {
+    /// `[text](dest)` and reference/auto links.
+    Link,
+    /// `![alt](dest)`.
+    Image,
+}
+
+/// A link or image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    /// Link or image.
+    pub kind: LinkKind,
+    /// Destination as written, with Markdown escapes resolved.
+    pub destination: String,
+    /// Plain text of the link label or alt text.
+    pub text: String,
+    /// Location of the whole link.
+    pub span: Span,
+    /// Whether the destination comes from a reference definition.
+    pub reference_style: bool,
+}
+
+/// The references of an ADR at `from`, built from its links: external URLs,
+/// other ADRs (numbered files in an ADR format) and other local files.
+pub(crate) fn references(links: &[Link], from: &RelPath) -> Vec<Reference> {
+    links
+        .iter()
+        .filter_map(|link| {
+            let target = match classify(&link.destination, from) {
+                LinkTarget::External(url) => ReferenceTarget::External { url },
+                LinkTarget::Local { path, .. } => {
+                    let is_adr = path
+                        .extension()
+                        .and_then(crate::formats::InputFormat::from_extension)
+                        .is_some()
+                        && path.file_name().and_then(AdrId::from_file_name).is_some();
+                    if is_adr {
+                        ReferenceTarget::Adr { path }
+                    } else {
+                        ReferenceTarget::Local { path }
+                    }
+                }
+                _ => return None,
+            };
+            Some(Reference {
+                target,
+                span: link.span,
+            })
+        })
+        .collect()
+}
 
 /// What a link destination refers to.
 #[derive(Debug, Clone, PartialEq, Eq)]

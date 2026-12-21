@@ -161,30 +161,7 @@ pub struct ListItem {
     pub text: String,
 }
 
-/// Link syntax kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum LinkKind {
-    /// `[text](dest)` and reference/auto links.
-    Link,
-    /// `![alt](dest)`.
-    Image,
-}
-
-/// A link or image.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Link {
-    /// Link or image.
-    pub kind: LinkKind,
-    /// Destination as written, with Markdown escapes resolved.
-    pub destination: String,
-    /// Plain text of the link label or alt text.
-    pub text: String,
-    /// Location of the whole link.
-    pub span: Span,
-    /// Whether the destination comes from a reference definition.
-    pub reference_style: bool,
-}
+pub use crate::links::{Link, LinkKind};
 
 impl MarkdownSyntax {
     /// The first section whose heading names `kind`.

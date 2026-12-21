@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MG116 `yadr-value-type`, MG117 `yadr-missing-element` and MG602
   `unknown-option-id`. Option IDs come from YAML anchors; `chosen-option.link`
   is resolved through its alias.
+- Link checks for YADR: string values are read as Markdown, and their links
+  and images are checked by MG301–MG305, with positions in the YAML source.
 
 ### Changed
 
@@ -28,7 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to enable YADR; "no Markdown files found" is now "no ADR files found".
 - Core API: `InputFormat::Yadr`, `FormatSyntax::Yaml`, `ParsedDocument::complete`
   and `Linter::format` were added; `UnsupportedFormat::Yaml` was replaced by
-  `UnsupportedFormat::YadrNotEnabled`; `FormatSyntax::Markdown` is boxed.
+  `UnsupportedFormat::YadrNotEnabled`; `FormatSyntax::Markdown` is boxed;
+  `Link` and `LinkKind` moved to `links` (still re-exported from
+  `formats::madr`).
 
 ## [0.1.0] - 2026-12-21
 

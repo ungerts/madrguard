@@ -3,7 +3,7 @@ use crate::diagnostics::Severity;
 use crate::links::LinkTarget;
 use crate::resources::{Requirements, ResourceOutcome};
 use crate::rules::{
-    Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, RuleOption, Sink,
+    ALL_FORMATS, Category, Check, DocumentContext, Needs, Rule, RuleMeta, RuleOption, Sink,
 };
 
 pub(crate) const RULE: Rule = Rule {
@@ -12,9 +12,9 @@ pub(crate) const RULE: Rule = Rule {
         name: "broken-external-link",
         category: Category::Links,
         default_severity: Severity::Error,
-        formats: MADR_ONLY,
+        formats: ALL_FORMATS,
         summary: "External links must be reachable (opt-in network check)",
-        description: "Reports `http`/`https` links that a network check confirmed as broken, for example HTTP 404 or 410. Network access is opt-in (`--check-links` or `links.network = true`) and is performed by the caller, not by the rule. Unreachable hosts, timeouts, rate limiting and access denial do not prove a link broken; they are reported as skipped checks. URLs are deduplicated (fragments removed) before checking.",
+        description: "Reports `http`/`https` links that a network check confirmed as broken, for example HTTP 404 or 410. Network access is opt-in (`--check-links` or `links.network = true`) and is performed by the caller, not by the rule. Unreachable hosts, timeouts, rate limiting and access denial do not prove a link broken; they are reported as skipped checks. URLs are deduplicated (fragments removed) before checking. In YADR documents, Markdown links in string values are checked; a link whose position in the YAML source cannot be determined is reported at its value.",
         rationale: "Broken links make it impossible to follow up on the sources of a decision.",
         valid_example: "See the [PostgreSQL documentation](https://www.postgresql.org/docs/).",
         invalid_example: "See the [PostgreSQL documentation](https://www.postgresql.org/no-such-page).",
@@ -160,5 +160,33 @@ mod tests {
         assert_eq!(reasons.len(), 2, "{reasons:?}");
         assert!(reasons.iter().any(|r| r.contains("timed out")));
         assert!(reasons.iter().any(|r| r.contains("not checked")));
+    }
+
+    #[test]
+    fn yadr_string_values() {
+        let mut ws = Workspace::new();
+        ws.add_target(SourceDocument::new(
+            path("0001-x.yaml"),
+            "more-information: |\n  See <https://gone.example/> and [ok](https://ok.example/).\n",
+        ));
+        let mut c = crate::rules::testing::yadr_config();
+        c.links.network = true;
+        let urls: Vec<_> = Linter::new(c.clone())
+            .expect("config")
+            .requirements(&ws)
+            .urls
+            .into_iter()
+            .collect();
+        assert_eq!(urls, vec!["https://gone.example/", "https://ok.example/"]);
+        let mut results = ResourceResults::enabled();
+        results.insert("https://ok.example/", ResourceOutcome::Valid);
+        results.insert(
+            "https://gone.example/",
+            ResourceOutcome::Invalid {
+                reason: "HTTP 404".into(),
+            },
+        );
+        let d = run_workspace("MG305", &ws, c, &results);
+        assert_eq!(crate::rules::testing::positions(&d), vec![(2, 7)]);
     }
 }

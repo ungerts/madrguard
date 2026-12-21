@@ -6,23 +6,19 @@ pub(crate) mod missing_local_target;
 pub(crate) mod missing_root_relative_target;
 pub(crate) mod nonportable_path;
 
-use crate::formats::madr::{Link, LinkKind};
-use crate::links::{LinkTarget, classify};
+use crate::links::{Link, LinkKind, LinkTarget, classify};
 use crate::resources::Requirements;
 use crate::rules::{DocumentContext, Sink};
 use crate::source::RelPath;
 use crate::workspace::{EntryKind, Existence};
 
-/// All links of a Markdown document with their classified targets.
+/// All links of the document (Markdown links, or links in YADR string
+/// values) with their classified targets.
 pub(super) fn classified<'a>(ctx: &DocumentContext<'a>) -> Vec<(&'a Link, LinkTarget)> {
-    ctx.markdown()
-        .map(|md| {
-            md.links
-                .iter()
-                .map(|link| (link, classify(&link.destination, ctx.path())))
-                .collect()
-        })
-        .unwrap_or_default()
+    ctx.links()
+        .iter()
+        .map(|link| (link, classify(&link.destination, ctx.path())))
+        .collect()
 }
 
 /// "link" or "image".

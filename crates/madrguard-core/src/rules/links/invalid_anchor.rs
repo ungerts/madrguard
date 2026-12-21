@@ -3,7 +3,7 @@ use crate::diagnostics::Severity;
 use crate::formats::madr::MarkdownSyntax;
 use crate::links::LinkTarget;
 use crate::resources::Requirements;
-use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
+use crate::rules::{ALL_FORMATS, Category, Check, DocumentContext, Needs, Rule, RuleMeta, Sink};
 use crate::source::RelPath;
 use crate::workspace::Existence;
 
@@ -13,9 +13,9 @@ pub(crate) const RULE: Rule = Rule {
         name: "invalid-anchor",
         category: Category::Links,
         default_severity: Severity::Error,
-        formats: MADR_ONLY,
+        formats: ALL_FORMATS,
         summary: "Anchor links must refer to existing headings",
-        description: "Reports `#fragment` links that match no heading anchor or HTML `id`/`name` attribute, in the ADR itself or in the linked Markdown file. Anchors are derived from headings as on GitHub: lowercase, punctuation removed, spaces become hyphens, letters outside ASCII are kept, and repeated headings get `-1`, `-2`, ... suffixes. Anchors in non-Markdown targets are not checked. A missing target file is reported by MG301/MG303 instead.",
+        description: "Reports `#fragment` links that match no heading anchor or HTML `id`/`name` attribute, in the ADR itself or in the linked Markdown file. Anchors are derived from headings as on GitHub: lowercase, punctuation removed, spaces become hyphens, letters outside ASCII are kept, and repeated headings get `-1`, `-2`, ... suffixes. Anchors in non-Markdown targets are not checked. A missing target file is reported by MG301/MG303 instead. In YADR documents, Markdown links in string values are checked against Markdown targets; same-document fragments are skipped, because YADR documents define no anchors. A link whose position in the YAML source cannot be determined is reported at its value.",
         rationale: "A broken anchor silently drops readers at the top of the page instead of the referenced section.",
         valid_example: "The options are listed in [Considered Options](#considered-options).",
         invalid_example: "The options are listed in [Considered Options](#considered-option).",
@@ -50,10 +50,20 @@ fn needs(ctx: &DocumentContext<'_>, requirements: &mut Requirements) {
 }
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
-    let Some(own) = ctx.markdown() else { return };
+    let own = ctx.markdown();
     for (link, target) in classified(ctx) {
         let (anchor, syntax, file) = match &target {
-            LinkTarget::Fragment(anchor) => (anchor, Some(own), None),
+            LinkTarget::Fragment(anchor) if own.is_none() => {
+                sink.skip(
+                    ctx.path().clone(),
+                    Some(link.span),
+                    format!(
+                        "anchor `#{anchor}` cannot be checked: YADR documents define no anchors"
+                    ),
+                );
+                continue;
+            }
+            LinkTarget::Fragment(anchor) => (anchor, own, None),
             LinkTarget::Local {
                 path,
                 anchor: Some(anchor),
@@ -199,6 +209,32 @@ mod tests {
         assert_eq!(
             req.documents.into_iter().collect::<Vec<_>>(),
             vec![path("b/y.md")]
+        );
+    }
+
+    #[test]
+    fn yadr_links_to_markdown_anchors() {
+        let mut ws = Workspace::new();
+        ws.add_target(SourceDocument::new(
+            path("docs/adr/0001-x.yaml"),
+            "more-information: '[a](0002-y.md#decision-outcome) [b](0002-y.md#nope) [c](#local)'\n",
+        ));
+        ws.add_supporting_document(SourceDocument::new(
+            path("docs/adr/0002-y.md"),
+            "# Y\n\n## Decision Outcome\n",
+        ));
+        let mut config = crate::rules::testing::yadr_config();
+        config.lint.select = vec!["MG302".into()];
+        let report = crate::engine::Linter::new(config)
+            .expect("config")
+            .check_workspace(&ws, &ResourceResults::disabled());
+        assert_eq!(report.diagnostics.len(), 1);
+        assert!(report.diagnostics[0].message.contains("`#nope`"));
+        assert_eq!(report.skipped.len(), 1);
+        assert!(
+            report.skipped[0]
+                .reason
+                .contains("YADR documents define no anchors")
         );
     }
 }

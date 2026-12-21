@@ -184,7 +184,8 @@ duplicate keys (MG114), unknown keys (MG115), value types (MG116),
 schema-required elements (MG117) and pros and cons for unknown options
 (MG602). Option IDs are the anchors of `considered-options`, and
 `chosen-option.link` is resolved through its alias (`link: *postgresql`).
-Links inside YADR strings are not checked yet.
+String values are read as Markdown, so their links and images are checked by
+the link rules (MG301–MG305) like links in MADR documents.
 
 ## Continuous integration
 
@@ -224,8 +225,7 @@ those facts from disk and, if enabled, from the network.
 
 * Supported: MADR 4 in Markdown (`.md`, `.markdown`); YADR 0.1.0 (`.yaml`,
   `.yml`) when enabled in `files.formats`.
-* Not yet supported: link checks inside YADR documents; WebAssembly
-  bindings, editor/LSP integration, SARIF output.
+* Not yet supported: WebAssembly bindings, editor/LSP integration, SARIF output.
 * The justification check (MG108) is a keyword heuristic.
 * Network link checking does not use HTTP proxies yet.
 * See [CHANGELOG.md](CHANGELOG.md) and the

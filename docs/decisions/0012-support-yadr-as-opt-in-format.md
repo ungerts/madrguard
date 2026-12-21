@@ -61,8 +61,9 @@ drives the YADR-specific rules.
   for WebAssembly.
 * Neutral, because the schema table must be updated by hand when YADR
   publishes a new schema version.
-* Bad, because links inside YADR strings are not checked yet (MG3xx rules
-  are Markdown-only).
+* Neutral, because string values are read as Markdown so that the link rules
+  (MG301–MG305) apply; a link that cannot be located in the YAML source
+  (for example across a folded line) is reported at its whole value.
 
 ## More Information
 

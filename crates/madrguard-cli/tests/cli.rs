@@ -241,6 +241,25 @@ fn upstream_yadr_templates_and_examples() {
 }
 
 #[test]
+fn yadr_links_are_checked() {
+    let text = format!(
+        "{VALID_YADR}more-information: |\n  See [ADR 2](0002-use-rest.md) and [ADR 3](0003-missing.yaml).\n"
+    );
+    let dir = project(&[
+        ("madrguard.toml", YADR_CONFIG),
+        ("adr/0001-use-postgresql.yaml", &text),
+        ("adr/0002-use-rest.md", VALID),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--format", "errorformat"])
+        .assert()
+        .code(1)
+        .stdout(
+            "adr/0001-use-postgresql.yaml:16:37: error: [MG301] link target `0003-missing.yaml` does not exist (resolved as `adr/0003-missing.yaml`)\n",
+        );
+}
+
+#[test]
 fn yadr_config_without_yaml_include_is_rejected() {
     let dir = project(&[
         (

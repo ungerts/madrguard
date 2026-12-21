@@ -4,10 +4,10 @@ use super::sections::MadrSection;
 use super::syntax::{BlockKind, ChosenStatement, MarkdownSyntax, Section};
 use crate::formats::InputFormat;
 use crate::formats::metadata::metadata_from_yaml;
-use crate::links::{LinkTarget, classify};
+use crate::links::references;
 use crate::model::{
     Adr, AdrId, ChosenOption, Consequence, ConsequenceKind, ConsideredOption, ConsideredOptions,
-    DecisionOutcome, Reference, ReferenceTarget,
+    DecisionOutcome,
 };
 use crate::source::{SourceDocument, Span, Spanned};
 
@@ -96,31 +96,7 @@ pub(crate) fn normalize(document: &SourceDocument, syntax: &mut MarkdownSyntax) 
         .section(MadrSection::MoreInformation)
         .map(|s| section_text(syntax, s));
 
-    let references = syntax
-        .links
-        .iter()
-        .filter_map(|link| {
-            let target = match classify(&link.destination, document.path()) {
-                LinkTarget::External(url) => ReferenceTarget::External { url },
-                LinkTarget::Local { path, .. } => {
-                    let is_adr = path
-                        .extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("md"))
-                        && path.file_name().and_then(AdrId::from_file_name).is_some();
-                    if is_adr {
-                        ReferenceTarget::Adr { path }
-                    } else {
-                        ReferenceTarget::Local { path }
-                    }
-                }
-                _ => return None,
-            };
-            Some(Reference {
-                target,
-                span: link.span,
-            })
-        })
-        .collect();
+    let references = references(&syntax.links, document.path());
 
     Adr {
         format: InputFormat::Madr,

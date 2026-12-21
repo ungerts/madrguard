@@ -1,7 +1,7 @@
 use super::{classified, noun};
 use crate::diagnostics::Severity;
 use crate::links::LinkTarget;
-use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
+use crate::rules::{ALL_FORMATS, Category, Check, DocumentContext, Needs, Rule, RuleMeta, Sink};
 
 pub(crate) const RULE: Rule = Rule {
     meta: RuleMeta {
@@ -9,9 +9,9 @@ pub(crate) const RULE: Rule = Rule {
         name: "nonportable-path",
         category: Category::Links,
         default_severity: Severity::Error,
-        formats: MADR_ONLY,
+        formats: ALL_FORMATS,
         summary: "Links must not use machine-specific file system paths",
-        description: "Reports links and images that use drive letters (`C:\\...`), UNC paths (`\\\\server\\share`), `file:` URLs, home-directory paths (`~/...`) or backslashes as path separators. These work on one machine or operating system only. Paths starting with `/` are project-root-relative and checked by MG303.",
+        description: "Reports links and images that use drive letters (`C:\\...`), UNC paths (`\\\\server\\share`), `file:` URLs, home-directory paths (`~/...`) or backslashes as path separators. These work on one machine or operating system only. Paths starting with `/` are project-root-relative and checked by MG303. In YADR documents, Markdown links in string values are checked; a link whose position in the YAML source cannot be determined is reported at its value.",
         rationale: "Absolute and platform-specific paths break for every other reader of the ADR.",
         valid_example: "The benchmark is in [results.csv](results.csv).",
         invalid_example: "The benchmark is in [results.csv](C:\\Users\\alice\\results.csv).",
@@ -65,5 +65,12 @@ mod tests {
             positions(&run("MG304", text)),
             vec![(1, 1), (2, 1), (3, 1), (4, 1), (5, 1)]
         );
+    }
+
+    #[test]
+    fn yadr_string_values() {
+        use crate::rules::testing::{positions, run_yadr};
+        let d = run_yadr("MG304", "more-information: \"[a](file:///etc/x)\"\n");
+        assert_eq!(positions(&d), vec![(1, 20)]);
     }
 }

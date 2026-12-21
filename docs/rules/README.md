@@ -893,11 +893,11 @@ Relative links and images must point to existing files.
 * Category: links
 * Default severity: error
 * Scope: Document
-* Formats: madr
+* Formats: madr, yadr
 * Fixable: no
 * madrlint equivalent: `MADR12a`
 
-Reports links and images whose relative path (resolved against the ADR's directory, after percent-decoding) does not exist in the project, and paths that leave the project root via `..`. Matching is case-sensitive on every platform, so a link that only works on a case-insensitive file system is reported. Targets whose existence is unknown are reported as skipped, not as violations.
+Reports links and images whose relative path (resolved against the ADR's directory, after percent-decoding) does not exist in the project, and paths that leave the project root via `..`. Matching is case-sensitive on every platform, so a link that only works on a case-insensitive file system is reported. Targets whose existence is unknown are reported as skipped, not as violations. In YADR documents, Markdown links in string values are checked; a link whose position in the YAML source cannot be determined is reported at its value.
 
 **Why:** Broken links leave readers without the referenced information.
 
@@ -922,11 +922,11 @@ Anchor links must refer to existing headings.
 * Category: links
 * Default severity: error
 * Scope: Document
-* Formats: madr
+* Formats: madr, yadr
 * Fixable: no
 * madrlint equivalent: `MADR12b`
 
-Reports `#fragment` links that match no heading anchor or HTML `id`/`name` attribute, in the ADR itself or in the linked Markdown file. Anchors are derived from headings as on GitHub: lowercase, punctuation removed, spaces become hyphens, letters outside ASCII are kept, and repeated headings get `-1`, `-2`, ... suffixes. Anchors in non-Markdown targets are not checked. A missing target file is reported by MG301/MG303 instead.
+Reports `#fragment` links that match no heading anchor or HTML `id`/`name` attribute, in the ADR itself or in the linked Markdown file. Anchors are derived from headings as on GitHub: lowercase, punctuation removed, spaces become hyphens, letters outside ASCII are kept, and repeated headings get `-1`, `-2`, ... suffixes. Anchors in non-Markdown targets are not checked. A missing target file is reported by MG301/MG303 instead. In YADR documents, Markdown links in string values are checked against Markdown targets; same-document fragments are skipped, because YADR documents define no anchors. A link whose position in the YAML source cannot be determined is reported at its value.
 
 **Why:** A broken anchor silently drops readers at the top of the page instead of the referenced section.
 
@@ -951,11 +951,11 @@ Project-root-relative links must point to existing files.
 * Category: links
 * Default severity: error
 * Scope: Document
-* Formats: madr
+* Formats: madr, yadr
 * Fixable: no
 * madrlint equivalent: `MADR12c`
 
-Reports links and images starting with `/` whose target does not exist. Such paths are resolved against the project root (as on GitHub), on every platform. Unlike madrlint, which treats `/x` as an absolute path on Linux and macOS but as root-relative on Windows, the result does not depend on the operating system.
+Reports links and images starting with `/` whose target does not exist. Such paths are resolved against the project root (as on GitHub), on every platform. Unlike madrlint, which treats `/x` as an absolute path on Linux and macOS but as root-relative on Windows, the result does not depend on the operating system. In YADR documents, Markdown links in string values are checked; a link whose position in the YAML source cannot be determined is reported at its value.
 
 **Why:** Broken links leave readers without the referenced information, and results must not depend on the machine that runs the check.
 
@@ -980,11 +980,11 @@ Links must not use machine-specific file system paths.
 * Category: links
 * Default severity: error
 * Scope: Document
-* Formats: madr
+* Formats: madr, yadr
 * Fixable: no
 * madrlint equivalent: `MADR12d`
 
-Reports links and images that use drive letters (`C:\...`), UNC paths (`\\server\share`), `file:` URLs, home-directory paths (`~/...`) or backslashes as path separators. These work on one machine or operating system only. Paths starting with `/` are project-root-relative and checked by MG303.
+Reports links and images that use drive letters (`C:\...`), UNC paths (`\\server\share`), `file:` URLs, home-directory paths (`~/...`) or backslashes as path separators. These work on one machine or operating system only. Paths starting with `/` are project-root-relative and checked by MG303. In YADR documents, Markdown links in string values are checked; a link whose position in the YAML source cannot be determined is reported at its value.
 
 **Why:** Absolute and platform-specific paths break for every other reader of the ADR.
 
@@ -1009,14 +1009,14 @@ External links must be reachable (opt-in network check).
 * Category: links
 * Default severity: error
 * Scope: Document
-* Formats: madr
+* Formats: madr, yadr
 * Fixable: no
 * Needs network: yes (opt-in with `--check-links`)
 * madrlint equivalent: `MADR11`
 * Setting `links.network`: Enable network validation (default false).
 * Setting `links.exclude`: URL prefixes that are never checked.
 
-Reports `http`/`https` links that a network check confirmed as broken, for example HTTP 404 or 410. Network access is opt-in (`--check-links` or `links.network = true`) and is performed by the caller, not by the rule. Unreachable hosts, timeouts, rate limiting and access denial do not prove a link broken; they are reported as skipped checks. URLs are deduplicated (fragments removed) before checking.
+Reports `http`/`https` links that a network check confirmed as broken, for example HTTP 404 or 410. Network access is opt-in (`--check-links` or `links.network = true`) and is performed by the caller, not by the rule. Unreachable hosts, timeouts, rate limiting and access denial do not prove a link broken; they are reported as skipped checks. URLs are deduplicated (fragments removed) before checking. In YADR documents, Markdown links in string values are checked; a link whose position in the YAML source cannot be determined is reported at its value.
 
 **Why:** Broken links make it impossible to follow up on the sources of a decision.
 

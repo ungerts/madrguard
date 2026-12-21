@@ -36,10 +36,10 @@ no async runtime, no terminal or HTTP dependencies, and compiles for
 | `source` | `SourceDocument`, byte `Span`s, `Spanned<T>`, `LineIndex` (LF/CRLF, character columns), `RelPath` (platform-independent project paths) |
 | `formats` | Format detection (by extension; whether a format is analyzed is decided by `files.formats`), `ParsedDocument` = format syntax + normalized `Adr` + completeness flag |
 | `formats::madr` | Front matter split, Markdown syntax extraction in one `pulldown-cmark` pass (headings, sections, blocks, list items, links, anchors), GitHub slugs, normalization |
-| `formats::yadr` | YADR parser on the YAML node tree (option IDs from anchors, chosen option through aliases), the YADR schema table and a schema walker for YADR rules |
+| `formats::yadr` | YADR parser on the YAML node tree (option IDs from anchors, chosen option through aliases), Markdown links in string values (located in the YAML source), the YADR schema table and a schema walker for YADR rules |
 | `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets, shared by MADR front matter and YADR |
 | `model` | Format-independent `Adr`: id, title, metadata, context, drivers, options, outcome (chosen option, justification, consequences, confirmation), references |
-| `links` | Link destination classification and resolution (`/` = project root, non-portable paths, percent-decoding) |
+| `links` | Format-neutral `Link` type, link destination classification and resolution (`/` = project root, non-portable paths, percent-decoding) |
 | `workspace` | Lint targets, supporting documents, file system knowledge (exists / missing / unknown), complete directory listings, lazily cached parse results |
 | `resources` | `Requirements` and `ResourceResults` with distinct outcomes (valid, invalid, unreachable, rate limited, permission denied, timeout, not checked) |
 | `rules` | Rule metadata, check functions, contexts, the static `REGISTRY` |

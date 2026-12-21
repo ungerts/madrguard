@@ -22,6 +22,14 @@ use frontmatter::FrontMatterScan;
 use super::{FormatSyntax, InputFormat, ParsedDocument};
 use crate::source::{SourceDocument, Span};
 
+/// The links and images of a Markdown text, with spans relative to `text`.
+/// Used for Markdown inside other formats, such as YADR string values.
+pub(crate) fn links_in(text: &str) -> Vec<Link> {
+    let mut syntax = MarkdownSyntax::default();
+    parser::parse_body(text, Span::new(0, text.len()), &mut syntax);
+    syntax.links
+}
+
 /// Parses a MADR document.
 #[must_use]
 pub fn parse(document: &SourceDocument) -> ParsedDocument {

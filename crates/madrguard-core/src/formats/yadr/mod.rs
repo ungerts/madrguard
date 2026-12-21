@@ -4,13 +4,16 @@
 //! sections. Parsing builds the span-preserving YAML tree once and maps the
 //! known keys into an [`Adr`]; the tree is kept in [`YadrSyntax`] for
 //! YADR-specific rules. Option IDs are YAML anchors on the considered
-//! options, and `chosen-option.link` refers to an option by alias.
+//! options, and `chosen-option.link` refers to an option by alias. String
+//! values are Markdown; their links are kept in [`YadrSyntax::links`].
 
+mod links;
 pub(crate) mod schema;
 
 use super::metadata::metadata_from_yaml;
 use super::yaml::{self, YamlDocument, YamlNode};
 use super::{FormatSyntax, InputFormat, ParsedDocument};
+use crate::links::{Link, references};
 use crate::model::{
     Adr, AdrId, ChosenOption, Consequence, ConsequenceKind, ConsideredOption, ConsideredOptions,
     DecisionOutcome, Metadata,
@@ -22,6 +25,9 @@ use crate::source::{SourceDocument, Spanned};
 pub struct YadrSyntax {
     /// The YAML document (absolute spans).
     pub yaml: YamlDocument,
+    /// Links and images in string values, located in the source where
+    /// possible (otherwise at the whole value).
+    pub links: Vec<Link>,
 }
 
 impl YadrSyntax {
@@ -41,12 +47,19 @@ impl YadrSyntax {
 pub fn parse(document: &SourceDocument) -> ParsedDocument {
     let text = document.text();
     let base = if text.starts_with('\u{feff}') { 3 } else { 0 };
-    let syntax = YadrSyntax {
+    let mut syntax = YadrSyntax {
         yaml: yaml::parse(&text[base..], base),
+        links: Vec::new(),
     };
     let id = document.path().file_name().and_then(AdrId::from_file_name);
     let (adr, complete) = match syntax.root() {
-        Some(root) if syntax.yaml.error.is_none() => (normalize(id, root), true),
+        Some(root) if syntax.yaml.error.is_none() => {
+            let found = links::extract(text, root);
+            let mut adr = normalize(id, root);
+            adr.references = references(&found, document.path());
+            syntax.links = found;
+            (adr, true)
+        }
         _ => (empty(id), false),
     };
     ParsedDocument {
@@ -94,8 +107,6 @@ fn normalize(id: Option<AdrId>, root: &YamlNode) -> Adr {
         considered_options: options,
         outcome: outcome(root, &anchors),
         more_information: text(root.get("more-information")),
-        // Links inside YAML strings are not extracted yet; link rules are
-        // Markdown-only.
         references: Vec::new(),
     }
 }
@@ -211,6 +222,7 @@ fn referenced_option<'a>(link: &str, anchors: &[(&str, &'a str)]) -> Option<&'a 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ReferenceTarget;
     use crate::source::RelPath;
 
     pub(crate) const SAMPLE: &str = "---\nmetadata:\n  status: accepted\n  date: \"2026-01-23\"\n  decision-makers: Alice, Bob\ntitle: Use PostgreSQL\ncontext-and-problem-statement: |\n  Orders must survive restarts.\ndecision-drivers:\n  - durability\nconsidered-options:\n  - &pg PostgreSQL\n  - &mongo 'MongoDB'\npros-and-cons-of-the-options:\n  pg:\n    pros: [&known known by the team]\n    cons: []\ndecision-outcome:\n  chosen-option:\n    link: *pg\n    justification: the team knows it\n  consequences:\n    positive: [*known]\n    neutral: []\n    negative:\n      - licensing review\n  confirmation: code review\nmore-information: see ADR 2\n";
@@ -277,6 +289,7 @@ mod tests {
             Some("code review")
         );
         assert!(adr.more_information.is_some());
+        assert!(adr.references.is_empty());
         assert!(parsed.yadr().is_some() && parsed.markdown().is_none());
     }
 
@@ -315,6 +328,27 @@ mod tests {
         assert_eq!(
             referenced_option("md", &[("md", "Markdown")]),
             Some("Markdown")
+        );
+    }
+
+    #[test]
+    fn references_from_links_in_values() {
+        let text = "title: T\nmore-information: |\n  See [ADR 2](0002-other.yaml), [notes](notes.md) and <https://example.org>.\n";
+        let parsed = parse_text(text);
+        let targets: Vec<_> = parsed.adr.references.iter().map(|r| &r.target).collect();
+        assert!(matches!(
+            targets.as_slice(),
+            [
+                ReferenceTarget::Adr { .. },
+                ReferenceTarget::Local { .. },
+                ReferenceTarget::External { .. }
+            ]
+        ));
+        let links = &parsed.yadr().expect("yadr").links;
+        assert_eq!(links.len(), 3);
+        assert_eq!(
+            &text[links[0].span.start..links[0].span.end],
+            "[ADR 2](0002-other.yaml)"
         );
     }
 

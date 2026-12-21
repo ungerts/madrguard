@@ -127,6 +127,11 @@ impl Serialize for Formats {
 /// Shorthand for rules that only apply to Markdown ADRs.
 pub(crate) const MADR_ONLY: Formats = Formats::Only(&[InputFormat::Madr]);
 
+/// Shorthand for syntax rules that apply to every format, such as link
+/// rules. Unlike [`Formats::Any`], they read format syntax rather than the
+/// normalized model.
+pub(crate) const ALL_FORMATS: Formats = Formats::Only(InputFormat::ALL);
+
 /// Shorthand for rules that only apply to YADR documents.
 pub(crate) const YADR_ONLY: Formats = Formats::Only(&[InputFormat::Yadr]);
 
@@ -278,6 +283,17 @@ impl<'a> DocumentContext<'a> {
     #[must_use]
     pub fn yadr(&self) -> Option<&'a YadrSyntax> {
         self.parsed.yadr()
+    }
+
+    /// Links and images of the document: Markdown links in MADR, links in
+    /// string values in YADR.
+    #[must_use]
+    pub fn links(&self) -> &'a [crate::links::Link] {
+        match (self.markdown(), self.yadr()) {
+            (Some(md), _) => &md.links,
+            (None, Some(yadr)) => &yadr.links,
+            (None, None) => &[],
+        }
     }
 
     /// A span at the start of the document body (after front matter; for

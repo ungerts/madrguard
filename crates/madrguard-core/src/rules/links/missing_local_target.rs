@@ -2,7 +2,7 @@ use super::{check_paths, classified, need_paths, noun};
 use crate::diagnostics::Severity;
 use crate::links::LinkTarget;
 use crate::resources::Requirements;
-use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
+use crate::rules::{ALL_FORMATS, Category, Check, DocumentContext, Needs, Rule, RuleMeta, Sink};
 
 pub(crate) const RULE: Rule = Rule {
     meta: RuleMeta {
@@ -10,9 +10,9 @@ pub(crate) const RULE: Rule = Rule {
         name: "missing-local-target",
         category: Category::Links,
         default_severity: Severity::Error,
-        formats: MADR_ONLY,
+        formats: ALL_FORMATS,
         summary: "Relative links and images must point to existing files",
-        description: "Reports links and images whose relative path (resolved against the ADR's directory, after percent-decoding) does not exist in the project, and paths that leave the project root via `..`. Matching is case-sensitive on every platform, so a link that only works on a case-insensitive file system is reported. Targets whose existence is unknown are reported as skipped, not as violations.",
+        description: "Reports links and images whose relative path (resolved against the ADR's directory, after percent-decoding) does not exist in the project, and paths that leave the project root via `..`. Matching is case-sensitive on every platform, so a link that only works on a case-insensitive file system is reported. Targets whose existence is unknown are reported as skipped, not as violations. In YADR documents, Markdown links in string values are checked; a link whose position in the YAML source cannot be determined is reported at its value.",
         rationale: "Broken links leave readers without the referenced information.",
         valid_example: "![Overview](images/overview.png)",
         invalid_example: "![Overview](images/overveiw.png)",
@@ -122,5 +122,21 @@ mod tests {
     fn links_in_code_are_ignored() {
         let w = ws("`[a](nope.md)`\n\n```\n[b](nope.md)\n```\n", &[]);
         assert!(check(&w).is_empty());
+    }
+
+    #[test]
+    fn yadr_string_values() {
+        use crate::rules::testing::yadr_config;
+        let mut w = Workspace::new();
+        let text = "title: T\nmore-information: |\n  See [ADR 2](0002-y.md) and\n  [ADR 3](0003-z.yaml).\ncontext-and-problem-statement: '![o](images/overveiw.png)'\n";
+        w.add_target(SourceDocument::new(path("docs/adr/0001-x.yaml"), text));
+        w.add_file(path("docs/adr/0002-y.md"));
+        w.add_file(path("docs/adr/images/overview.png"));
+        w.mark_listed(path("docs/adr"));
+        w.mark_listed(path("docs/adr/images"));
+        let d = run_workspace("MG301", &w, yadr_config(), &ResourceResults::disabled());
+        assert_eq!(positions(&d), vec![(4, 3), (5, 33)]);
+        assert!(d[0].message.contains("`0003-z.yaml`"));
+        assert_eq!(d[1].help.as_deref(), Some("did you mean `overview.png`?"));
     }
 }
