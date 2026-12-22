@@ -1,6 +1,6 @@
-use super::unknown_chosen_option::{matches, normalize};
 use crate::diagnostics::Severity;
 use crate::formats::yaml::YamlNode;
+use crate::model::{normalize_title, titles_match};
 use crate::rules::{Category, Check, DocumentContext, Needs, Rule, RuleMeta, Sink, YADR_ONLY};
 
 pub(crate) const RULE: Rule = Rule {
@@ -38,12 +38,14 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let titles: Vec<String> = items
         .iter()
         .filter_map(YamlNode::as_resolved_scalar)
-        .map(normalize)
+        .map(normalize_title)
         .collect();
     for (key, _) in entries {
         let Some(id) = key.as_scalar() else { continue };
-        let title = normalize(id);
-        if ids.contains(&id) || (!title.is_empty() && titles.iter().any(|t| matches(t, &title))) {
+        let title = normalize_title(id);
+        if ids.contains(&id)
+            || (!title.is_empty() && titles.iter().any(|t| titles_match(t, &title)))
+        {
             continue;
         }
         let help = if ids.is_empty() {

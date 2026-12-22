@@ -13,6 +13,7 @@ pub mod api;
 
 use std::collections::BTreeMap;
 
+use madrguard_core::output::AdrOutput;
 use madrguard_core::{Fix, ResourceOutcome};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -118,6 +119,70 @@ export interface FixResult { text: string; applied: number; skipped: number; }
  */
 export type SarifLog = Record<string, unknown> & { version: "2.1.0"; runs: Record<string, unknown>[] };
 
+/** A value and where it was found. */
+export interface Spanned { value: string; span: Span; }
+
+export type Valence = "positive" | "neutral" | "negative" | "unspecified";
+
+export interface Argument { kind: Valence; text: Spanned; }
+
+export interface AdrOption {
+  title: Spanned;
+  description: Spanned | null;
+  /** Pros, cons and neutral arguments. */
+  arguments: Argument[];
+}
+
+export type Reference = {
+  target:
+    | { kind: "adr"; path: string }
+    | { kind: "local"; path: string }
+    | { kind: "external"; url: string };
+  span: Span;
+};
+
+/**
+ * The content of an ADR, independent of its format. Absent elements are
+ * `null` or empty. Texts of Markdown ADRs are plain text; texts of YAML ADRs
+ * are Markdown as written.
+ */
+export interface Adr {
+  format: "madr" | "yadr";
+  id: { number: number; digits: string } | null;
+  title: Spanned | null;
+  metadata: {
+    status: Spanned | null;
+    date: Spanned | null;
+    decision_makers: Spanned[];
+    consulted: Spanned[];
+    informed: Spanned[];
+    decision_type: Spanned | null;
+    tags: Spanned[];
+  };
+  context: Spanned | null;
+  decision_drivers: Spanned[];
+  considered_options: { span: Span; options: AdrOption[] } | null;
+  /** Options with pros and cons that are not among the considered options. */
+  unlisted_options: AdrOption[];
+  outcome: {
+    span: Span;
+    text: string;
+    chosen: { title: Spanned; statement: Spanned; justification: Spanned | null } | null;
+    consequences: Argument[];
+    confirmation: Spanned | null;
+  } | null;
+  more_information: Spanned | null;
+  references: Reference[];
+}
+
+export interface ParsedAdr {
+  /** False if the document could not be read, for example for invalid YAML. */
+  complete: boolean;
+  /** Index of the chosen option in `adr.considered_options.options`. */
+  chosen_option: number | null;
+  adr: Adr;
+}
+
 /** The same structure as `madrguard rules --format json`. */
 export type RuleInfo = Record<string, unknown> & { id: string; name: string };
 "#;
@@ -191,6 +256,24 @@ pub fn check_document_sarif(
     let config: Option<ConfigInput> = optional(config, "configuration")?;
     let result = api::check_document(path, text, config).map_err(api_error)?;
     to_js(&result.sarif())
+}
+
+/// Parses one document and returns its content (title, status, options with
+/// pros and cons, outcome, ...) for display. No rules run.
+///
+/// # Errors
+///
+/// Throws for an invalid path or configuration, and for a file type that is
+/// unsupported or not enabled in `files.formats`.
+#[wasm_bindgen(js_name = parseDocument, unchecked_return_type = "ParsedAdr")]
+pub fn parse_document(
+    path: &str,
+    text: &str,
+    #[wasm_bindgen(unchecked_optional_param_type = "Config")] config: Option<JsValue>,
+) -> Result<JsValue, JsError> {
+    let config: Option<ConfigInput> = optional(config, "configuration")?;
+    let parsed = api::parse_document(path, text, config).map_err(api_error)?;
+    to_js(&AdrOutput::new(&parsed))
 }
 
 /// What the engine needs to know about the project (unknown paths, document

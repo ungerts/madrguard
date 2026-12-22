@@ -6,8 +6,8 @@ use crate::formats::InputFormat;
 use crate::formats::metadata::metadata_from_yaml;
 use crate::links::references;
 use crate::model::{
-    Adr, AdrId, ChosenOption, Consequence, ConsequenceKind, ConsideredOption, ConsideredOptions,
-    DecisionOutcome,
+    Adr, AdrId, Argument, ChosenOption, Consequence, ConsequenceKind, ConsideredOption,
+    ConsideredOptions, DecisionOutcome, attach_discussion,
 };
 use crate::source::{SourceDocument, Span, Spanned};
 
@@ -58,7 +58,7 @@ pub(crate) fn normalize(document: &SourceDocument, syntax: &mut MarkdownSyntax) 
         .section(MadrSection::DecisionDrivers)
         .map(|s| list_items(syntax, s))
         .unwrap_or_default();
-    let considered_options =
+    let mut considered_options =
         syntax
             .section(MadrSection::ConsideredOptions)
             .map(|s| ConsideredOptions {
@@ -67,9 +67,16 @@ pub(crate) fn normalize(document: &SourceDocument, syntax: &mut MarkdownSyntax) 
                     .into_iter()
                     .map(|item| ConsideredOption {
                         title: Spanned::new(strip_quotes(&item.value).to_owned(), item.span),
+                        description: None,
+                        arguments: Vec::new(),
                     })
                     .collect(),
             });
+    let discussed = syntax
+        .section(MadrSection::ProsAndCons)
+        .map(|s| discussed_options(syntax, s))
+        .unwrap_or_default();
+    let unlisted_options = attach_discussion(considered_options.as_mut(), discussed);
 
     let (outcome, statement) = match syntax.section(MadrSection::DecisionOutcome) {
         Some(section) => {
@@ -106,6 +113,7 @@ pub(crate) fn normalize(document: &SourceDocument, syntax: &mut MarkdownSyntax) 
         context,
         decision_drivers,
         considered_options,
+        unlisted_options,
         outcome,
         more_information,
         references,
@@ -168,18 +176,55 @@ fn list_items(syntax: &MarkdownSyntax, section: &Section) -> Vec<Spanned<String>
 fn consequences(syntax: &MarkdownSyntax, section: &Section) -> Vec<Consequence> {
     list_items(syntax, section)
         .into_iter()
-        .map(|item| {
-            let lower = item.value.to_ascii_lowercase();
-            let kind = if lower.starts_with("good") {
-                ConsequenceKind::Positive
-            } else if lower.starts_with("bad") {
-                ConsequenceKind::Negative
-            } else if lower.starts_with("neutral") {
-                ConsequenceKind::Neutral
-            } else {
-                ConsequenceKind::Unspecified
-            };
-            Consequence { kind, text: item }
+        .map(|item| Consequence {
+            kind: valence(&item.value),
+            text: item,
+        })
+        .collect()
+}
+
+/// Valence from the leading word of the template: "Good, because ...".
+fn valence(text: &str) -> ConsequenceKind {
+    let lower = text.to_ascii_lowercase();
+    if lower.starts_with("good") {
+        ConsequenceKind::Positive
+    } else if lower.starts_with("bad") {
+        ConsequenceKind::Negative
+    } else if lower.starts_with("neutral") {
+        ConsequenceKind::Neutral
+    } else {
+        ConsequenceKind::Unspecified
+    }
+}
+
+/// The subsections of Pros and Cons of the Options: one option each, with an
+/// optional description and a list of arguments.
+fn discussed_options(syntax: &MarkdownSyntax, section: &Section) -> Vec<ConsideredOption> {
+    section
+        .children
+        .iter()
+        .map(|&child| {
+            let section = &syntax.sections[child];
+            let heading = syntax.heading_of(section);
+            let paragraphs: Vec<_> = syntax
+                .blocks_of(section)
+                .filter(|b| b.kind == BlockKind::Paragraph && !b.text.is_empty())
+                .collect();
+            let description = paragraphs.first().zip(paragraphs.last()).map(|(a, b)| {
+                let text: Vec<&str> = paragraphs.iter().map(|b| b.text.as_str()).collect();
+                Spanned::new(text.join("\n\n"), Span::new(a.span.start, b.span.end))
+            });
+            ConsideredOption {
+                title: Spanned::new(strip_quotes(&heading.text).to_owned(), heading.span),
+                description,
+                arguments: list_items(syntax, section)
+                    .into_iter()
+                    .map(|item| Argument {
+                        kind: valence(&item.value),
+                        text: item,
+                    })
+                    .collect(),
+            }
         })
         .collect()
 }

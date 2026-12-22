@@ -117,6 +117,31 @@ mod tests {
     }
 
     #[test]
+    fn pros_and_cons_belong_to_their_options() {
+        let text = "# T\n\n## Considered Options\n\n* PostgreSQL 17\n* MongoDB\n\n## Pros and Cons of the Options\n\n### PostgreSQL\n\nA relational database.\n\n* Good, because known\n* Neutral, because old\n* Bad, because migrations\n* Runs anywhere\n\n### SQLite\n\n* Bad, because single writer\n";
+        let adr = parse_sample(text).adr;
+        let options = adr.considered_options.expect("options").options;
+        assert_eq!(
+            options[0].description.as_ref().map(|d| d.value.as_str()),
+            Some("A relational database.")
+        );
+        let kinds: Vec<_> = options[0].arguments.iter().map(|a| a.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                ConsequenceKind::Positive,
+                ConsequenceKind::Neutral,
+                ConsequenceKind::Negative,
+                ConsequenceKind::Unspecified
+            ]
+        );
+        assert!(options[1].arguments.is_empty());
+        assert_eq!(adr.unlisted_options.len(), 1);
+        assert_eq!(adr.unlisted_options[0].title.value, "SQLite");
+        assert_eq!(adr.unlisted_options[0].arguments.len(), 1);
+    }
+
+    #[test]
     fn statement_not_first_is_recorded() {
         let text =
             "# T\n\n## Decision Outcome\n\nWe discussed.\n\nChosen option: \"X\", because y.\n";

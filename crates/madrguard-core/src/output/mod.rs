@@ -5,13 +5,16 @@
 //! This module only defines data; serializing it to text is up to the caller.
 //!
 //! [`sarif`] maps the same report to SARIF 2.1.0, an additional standardized
-//! format; the [`Report`] stays the only internal model.
+//! format; the [`Report`] stays the only internal model of findings.
+//! [`AdrOutput`] exposes the content of a parsed ADR for display.
 
 pub mod sarif;
 
 use serde::Serialize;
 
 use crate::diagnostics::{Report, Severity};
+use crate::formats::ParsedDocument;
+use crate::model::Adr;
 use crate::rules::{REGISTRY, RuleMeta, Scope};
 
 /// Version of the report schema. Incremented on breaking changes.
@@ -119,6 +122,37 @@ impl<'a> ReportOutput<'a> {
                 fail_on,
             },
             report,
+        }
+    }
+}
+
+/// The content of one parsed ADR, for front ends that display it.
+#[derive(Debug, Clone, Serialize)]
+pub struct AdrOutput<'a> {
+    /// See [`ParsedDocument::complete`].
+    pub complete: bool,
+    /// Index of the chosen option among the considered options, if the
+    /// outcome names one of them.
+    pub chosen_option: Option<usize>,
+    /// The normalized ADR.
+    pub adr: &'a Adr,
+}
+
+impl<'a> AdrOutput<'a> {
+    /// Wraps the content of a parsed document.
+    #[must_use]
+    pub fn new(parsed: &'a ParsedDocument) -> Self {
+        let adr = &parsed.adr;
+        let chosen_option = adr
+            .outcome
+            .as_ref()
+            .and_then(|o| o.chosen.as_ref())
+            .zip(adr.considered_options.as_ref())
+            .and_then(|(chosen, options)| options.position(&chosen.title.value));
+        Self {
+            complete: parsed.complete,
+            chosen_option,
+            adr,
         }
     }
 }

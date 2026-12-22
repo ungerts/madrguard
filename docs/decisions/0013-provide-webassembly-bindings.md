@@ -67,6 +67,10 @@ packages, and runs the Node.js example against `docs/decisions`.
 
 ## More Information
 
+`parseDocument(path, text, config?)` was added later in the same style: it
+returns the normalized ADR model, so that applications can display an ADR
+without a parser of their own.
+
 The crate is `crates/madrguard-wasm`; its README documents the JavaScript
 API. On Windows, wasm-bindgen 0.2.130's test runner writes the current
 directory unescaped into generated JavaScript, so `wasm-pack test` fails

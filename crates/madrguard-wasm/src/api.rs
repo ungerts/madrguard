@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use madrguard_core::formats::{self, ParsedDocument};
 use madrguard_core::output::ReportOutput;
 use madrguard_core::output::sarif::SarifLog;
 use madrguard_core::{
@@ -216,6 +217,26 @@ pub fn check_document(
     })
 }
 
+/// Parses a single document into the format-independent model, without
+/// running any rule.
+///
+/// # Errors
+///
+/// Returns an error for an invalid path or configuration, and for a file type
+/// that is unsupported or not enabled in `files.formats`.
+pub fn parse_document(
+    path: &str,
+    text: &str,
+    config: Option<ConfigInput>,
+) -> Result<ParsedDocument, Error> {
+    let path = RelPath::new(path).map_err(|e| Error::new(format!("invalid path: {e}")))?;
+    let linter = linter(config)?;
+    let source = SourceDocument::new(path, text);
+    let format = formats::detect_enabled(&source, &linter.config().files.formats)
+        .map_err(|e| Error::new(e.to_string()))?;
+    Ok(formats::parse(&source, format))
+}
+
 /// What the engine needs to know about the project before checking.
 ///
 /// # Errors
@@ -267,6 +288,7 @@ pub fn apply_fixes(text: &str, fixes: &[Fix]) -> FixOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use madrguard_core::output::AdrOutput;
 
     const INCOMPLETE: &str =
         "# Use PostgreSQL\n\n## Context and Problem Statement\n\nWhich database?\n";
@@ -427,6 +449,29 @@ mod tests {
         assert_eq!(value["tool"]["name"], "madrguard");
         assert_eq!(value["summary"]["fixes_applied"], 0);
         assert_eq!(value["diagnostics"].as_array().map(Vec::len), Some(2));
+    }
+
+    #[test]
+    fn parses_a_document_into_the_model() {
+        let text = "# Use X\n\n## Considered Options\n\n* Y\n* X as a service\n\n## Decision Outcome\n\nChosen option: \"X\", because fast.\n\n## Pros and Cons of the Options\n\n### X as a service\n\n* Good, because fast\n";
+        let parsed = parse_document("docs/decisions/0001-use-x.md", text, None).expect("ok");
+        let value = serde_json::to_value(AdrOutput::new(&parsed)).expect("serializable");
+        assert_eq!(value["complete"], true);
+        assert_eq!(value["chosen_option"], 1);
+        assert_eq!(value["adr"]["id"]["digits"], "0001");
+        let options = &value["adr"]["considered_options"]["options"];
+        assert_eq!(options[1]["arguments"][0]["kind"], "positive");
+        assert_eq!(options[0]["arguments"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn parsing_respects_enabled_formats() {
+        let error = parse_document("a/0001-x.yaml", "title: X\n", None).expect_err("not enabled");
+        assert!(error.message().contains("files.formats"));
+        let config =
+            ConfigInput::Toml("[files]\nformats = [\"yadr\"]\ninclude = [\"a/*.yaml\"]\n".into());
+        let parsed = parse_document("a/0001-x.yaml", "title: [X\n", Some(config)).expect("ok");
+        assert!(!parsed.complete);
     }
 
     #[test]

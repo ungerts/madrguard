@@ -92,6 +92,25 @@ Positions: `span` holds byte offsets into the UTF-8 encoding of the text;
 scalar values. JavaScript strings index UTF-16 code units, so convert before
 using them as string offsets.
 
+## Reading an ADR
+
+`parseDocument(path, text, config)` returns the content of one ADR without
+running rules, in the same shape for Markdown (MADR) and YAML (YADR):
+
+```js
+const { complete, chosen_option, adr } = parseDocument(path, text, config);
+adr.title?.value;                           // "Use PostgreSQL"
+adr.considered_options?.options[0].arguments; // [{ kind: "positive", text }, ...]
+```
+
+`chosen_option` is the index of the chosen option in
+`adr.considered_options.options`, or `null`. Pros and cons are attached to
+their option; options discussed without being listed are in
+`adr.unlisted_options`. Each text comes with the `span` it was read from.
+Texts of Markdown ADRs are plain text, those of YAML ADRs are Markdown as
+written: escape them before inserting them into a page. The function throws
+for file types that are unsupported or not enabled in `files.formats`.
+
 ## Fixes
 
 ```js
@@ -104,8 +123,13 @@ Overlapping fixes are skipped; check the fixed text again to get them.
 ## Demo page
 
 [`examples/web/index.html`](examples/web/index.html) is an in-browser
-playground: edit an ADR, see findings as you type, jump to them, apply
-fixes, and download the findings as a SARIF log. Build the package next to it and serve the folder over HTTP:
+playground: edit an ADR and see it beside the source as a visual summary
+(status, decision, drivers, options compared by pros and cons). Findings are
+marked where they occur and listed in a second tab, where you can apply fixes
+and download them as a SARIF log. Click an element of the summary to select
+its source. Open your own ADR (optionally with a `madrguard.toml`) with the
+button or by dropping it on the page, and download the edited text; files are
+read in the browser and not uploaded. Build the package next to it and serve the folder over HTTP:
 
 ```shell
 wasm-pack build crates/madrguard-wasm --release --target web --out-dir examples/web/pkg

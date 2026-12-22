@@ -5,7 +5,7 @@
 
 use madrguard_wasm::{
     apply_fixes, check_document, check_document_sarif, check_workspace, check_workspace_sarif,
-    requirements, rules, version,
+    parse_document, requirements, rules, version,
 };
 use serde_json::{Value, json};
 use wasm_bindgen::JsValue;
@@ -51,6 +51,16 @@ fn checks_a_document() {
     assert_eq!(rule_ids(&report), ["MG103", "MG104"]);
     assert_eq!(report["summary"]["fail_on"], "warning");
     assert_eq!(report["documents_checked"], 1);
+}
+
+#[wasm_bindgen_test]
+fn parses_a_document() {
+    let parsed = rust(parse_document("docs/decisions/0001-x.md", INCOMPLETE, None).expect("ok"));
+    assert_eq!(parsed["adr"]["title"]["value"], "Use PostgreSQL");
+    assert_eq!(parsed["adr"]["context"]["value"], "Which database?");
+    assert!(parsed["adr"]["outcome"].is_null());
+    assert!(parsed["chosen_option"].is_null());
+    assert!(parse_document("a.txt", "", None).is_err());
 }
 
 #[wasm_bindgen_test]

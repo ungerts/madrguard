@@ -4,108 +4,204 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>madrguard playground</title>
-<meta name="claude:search" content="An in-browser playground for madrguard, a linter for Architectural Decision Records, running as WebAssembly. Edit a Markdown (MADR) or YAML (YADR) ADR on the left and see errors, warnings and skipped checks on the right, jump to each finding and apply safe fixes. A searchable list of all lint rules sits below, like an online linter or code playground.">
+<meta name="claude:search" content="An in-browser playground for madrguard, a linter for Architectural Decision Records, running as WebAssembly. Open, drop or edit a Markdown (MADR) or YAML (YADR) ADR on the left and see it on the right as a visual decision card: status, decision, drivers and options compared by pros and cons. Findings are marked in place and listed in a second tab with safe fixes. A searchable list of all lint rules sits below, like an online linter or code playground.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3ede8);--soft:light-dark(#5b5552,#b3aaa4);--line:light-dark(#e2dedb,#33292400);--panel:light-dark(#f6f4f2,#1c1512);--red:#ff4a1c;--redink:light-dark(#c42d06,#ff7a55);--mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,Menlo,monospace}
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f4,#0e1311);--panel:light-dark(#fff,#161c19);--ink:light-dark(#17211c,#e7eeea);--soft:light-dark(#586660,#a0aea7);--line:light-dark(#d9e1dc,#2c3732);--chip:light-dark(#edf1ef,#222b27);--accent:light-dark(#12653f,#7fd6a8);--onaccent:light-dark(#fff,#08130d);--good:var(--accent);--goodbg:light-dark(#e8f6ee,#12291e);--warn:light-dark(#7a5200,#f0c36b);--warnbg:light-dark(#fdf3dc,#2e2410);--bad:light-dark(#b3261e,#ff9b90);--badbg:light-dark(#fdeceb,#371815);--mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,Menlo,monospace}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1240px;margin:0 auto}
-h1,h2,.big{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
-h1{font-size:clamp(32px,4.4vw,48px)}
-h2{font-size:clamp(28px,3.4vw,40px)}
-header p{margin:6px 0 0;color:var(--soft);max-width:70ch}
-header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
-#status{font-size:14px;color:var(--soft)}
-#status.ok::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:8px}
-.tool{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;padding-top:0}
-@media(max-width:900px){.tool{grid-template-columns:minmax(0,1fr)}}
-label{font-size:14px;font-weight:600;display:block;margin-bottom:4px}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}
-.bar>div{flex:1 1 220px}
-input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
-input,select{width:100%;min-height:44px;padding:8px 10px;border:1.5px solid var(--ink);border-radius:0;background:var(--bg)}
-textarea{width:100%;display:block;border:1.5px solid var(--ink);border-radius:0;background:var(--bg);padding:12px 14px;font:14.5px/1.6 var(--mono);resize:vertical;tab-size:2;white-space:pre;overflow:auto}
-#text{height:min(62vh,620px);min-height:320px}
-#config{height:150px}
-textarea::selection{background:color-mix(in srgb,var(--red) 40%,transparent)}
-button{min-height:44px;padding:8px 16px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer;border-radius:0}
-button.ghost{background:transparent;color:var(--ink)}
-button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:3px solid var(--red);outline-offset:2px}
-details{margin-top:14px}
-summary{cursor:pointer;font-weight:600;min-height:32px}
-.hint{font-size:14px;color:var(--soft);margin:6px 0 0}
-#cfgerr{color:var(--redink);font-size:14px;margin:6px 0 0;white-space:pre-wrap}
-.counts{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:0;margin-bottom:16px;border:1.5px solid var(--ink)}
-.counts div{padding:12px 14px;border-left:1.5px solid var(--ink)}
-.counts div:first-child{border-left:0;background:var(--red);color:#1a0600}
-.counts .big{font-size:clamp(40px,5vw,64px);display:block}
-.counts span:last-child{font-size:14px}
-.counts .zero{background:var(--ink)!important;color:var(--bg)!important}
+.wrap{max-width:1560px;margin:0 auto;padding-inline:max(20px,env(safe-area-inset-left,0px)) max(20px,env(safe-area-inset-right,0px))}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,.btn{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:6px 12px}
+.btn{font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:8px}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn.quiet{background:none;border-color:transparent;color:var(--soft)}
+.btn.quiet:hover:not(:disabled){background:var(--chip);color:var(--ink);border-color:transparent}
+.btn.small{min-height:34px;padding:4px 10px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+summary{cursor:pointer;font-weight:600}
+code{font-family:var(--mono);font-size:.88em}
 ol{list-style:none;margin:0;padding:0}
-#diags li{border-top:1.5px solid var(--ink);padding:12px 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start}
-#diags li:last-child{border-bottom:1.5px solid var(--ink)}
-.sev{font-size:13px;font-weight:600;padding:2px 8px;border:1.5px solid var(--ink);white-space:nowrap}
-.sev.error{background:var(--red);border-color:var(--red);color:#1a0600}
-.sev.info{border-style:dashed}
-.msg{cursor:pointer;background:none;border:0;padding:0;color:inherit;font-weight:400;text-align:left;min-height:0}
-.msg b{font-weight:600}
+.hint{font-size:14px;color:var(--soft);margin:6px 0 0}
+
+/* Top bar */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding-block:14px}
+h1{font-size:21px;line-height:1.2;margin:0 10px 0 0;letter-spacing:-.01em}
+h1 span{font-weight:400;color:var(--soft)}
+.pick{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--soft)}
+.pick select{color:var(--ink);max-width:300px}
+.top .hint{margin:0}
+#status{margin-left:auto;font-size:14px;color:var(--soft)}
+#status.ok::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px}
+
+/* Workspace: two panes that scroll on their own */
+.tool{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:16px;height:calc(100dvh - 86px);min-height:540px}
+.pane{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.head{display:flex;align-items:center;gap:4px;min-height:54px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.head input{flex:1;min-height:38px;border-color:transparent;background:none;font:14px var(--mono);padding-inline:10px;text-overflow:ellipsis}
+.head input:hover{border-color:var(--line)}
+.scroll{flex:1;overflow:auto;overscroll-behavior:contain;padding:22px 26px 28px}
+@media(max-width:900px){.tool{grid-template-columns:minmax(0,1fr);height:auto}.pane.edit{height:62vh;min-height:380px}.scroll{padding:18px 16px 22px}#status{margin-left:0}.top .hint{display:none}}
+
+/* Editor: the textarea lies over a copy of the text that draws line numbers
+   and underlines findings. Both must wrap identically. */
+.code{position:relative;flex:1;overflow:hidden}
+#text,#back{font:14px/1.65 var(--mono);padding:14px 14px 14px 56px;margin:0;border:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:2;letter-spacing:0}
+#text{position:absolute;inset:0;width:100%;height:100%;resize:none;background:none;border-radius:0;overflow-y:scroll;overflow-x:hidden;outline-offset:-3px}
+#text:focus-visible{outline:0}
+.code:focus-within{box-shadow:inset 3px 0 var(--accent)}
+#back{position:absolute;top:0;left:0;color:transparent;pointer-events:none;counter-reset:ln}
+#back>div{position:relative;counter-increment:ln;min-height:1.65em}
+#back>div::before{content:counter(ln);position:absolute;left:-52px;width:36px;text-align:right;color:var(--soft);opacity:.65;font-size:12px}
+#back>div.has::before{opacity:1;font-weight:700;color:var(--warn)}
+#back>div.has.error::before{color:var(--bad)}
+#back span{border-radius:3px;text-decoration:underline wavy;text-decoration-thickness:1.5px;text-underline-offset:4px;text-decoration-skip-ink:none}
+#back .error{background:var(--badbg);text-decoration-color:var(--bad)}
+#back .warning,#back .info{background:var(--warnbg);text-decoration-color:var(--warn)}
+#back>div.error,#back>div.warning,#back>div.info{background:none}
+#text::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+#cfgbox{border-top:1px solid var(--line);padding:12px 16px;font-size:15px;max-height:55%;overflow:auto}
+#config{display:block;width:100%;height:150px;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font:14px/1.6 var(--mono);resize:vertical}
+#cfgerr{color:var(--bad);font-size:14px;margin:6px 0 0;white-space:pre-wrap}
+
+/* Tabs */
+.tabs{gap:6px}
+.tabs button{border:0;background:none;border-radius:10px;padding:7px 14px;font-weight:600;font-size:15px;color:var(--soft);cursor:pointer}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{background:var(--chip);color:var(--ink)}
+.tabs .n{display:inline-block;min-width:22px;padding:0 6px;margin-left:7px;border-radius:11px;background:var(--goodbg);color:var(--good);font-size:13px;line-height:20px;text-align:center}
+.tabs .n.warn{background:var(--warnbg);color:var(--warn)}.tabs .n.bad{background:var(--badbg);color:var(--bad)}
+
+/* Findings */
+.sum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:14px}
+.counts{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--soft)}
+.counts b{color:var(--ink);font-size:20px;margin-right:5px}
+.counts .error b{color:var(--bad)}.counts .warning b{color:var(--warn)}
+#diags{display:grid;gap:10px}
+#diags li{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:4px 12px;align-items:start;transition:background .2s,border-color .2s}
+#diags li:hover{border-color:var(--soft)}
+#diags li.flash{background:var(--goodbg);border-color:var(--accent)}
+.sev{font-size:13px;font-weight:600;line-height:24px;padding:0 8px;border-radius:8px;text-align:center;background:var(--chip)}
+.sev.error{background:var(--badbg);color:var(--bad)}.sev.warning{background:var(--warnbg);color:var(--warn)}
+.msg{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+.msg:hover b{text-decoration:underline;text-underline-offset:3px}
 .meta{font-size:14px;color:var(--soft);margin-top:2px}
-.meta code{font-family:var(--mono);font-size:13px}
 .help{font-size:14px;margin:4px 0 0}
-li .fix{min-height:36px;padding:4px 12px;font-size:14px}
-.empty{border:1.5px solid var(--ink);padding:24px;font-size:18px}
-#skipped li{font-size:14px;padding:6px 0;border-top:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}
-.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.rules{background:var(--ink);color:var(--bg)}
-.rules .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 40px}
-@media(max-width:900px){.rules .wrap{grid-template-columns:minmax(0,1fr)}}
-.rules p{color:color-mix(in srgb,var(--bg) 70%,var(--ink))}
-.cat{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2em;gap:10px;align-items:center;font-size:14px;margin:6px 0}
-.cat i{display:block;height:14px;background:var(--red)}
-.rules input{border-color:var(--bg);color:var(--bg);background:transparent}
-#rulelist li{border-top:1px solid color-mix(in srgb,var(--bg) 30%,transparent);padding:10px 0}
-#rulelist li.hit{background:color-mix(in srgb,var(--red) 25%,transparent);padding-inline:8px}
-#rulelist code{font-family:var(--mono);font-size:13px;margin-right:8px}
-#rulelist .tag{font-size:13px;border:1px solid currentColor;padding:0 6px;margin-left:6px;white-space:nowrap}
-#rulelist p{margin:2px 0 0;font-size:14px}
-footer{font-size:14px;color:var(--soft)}
-footer a{color:inherit}
-@media(prefers-reduced-motion:no-preference){#diags li{transition:background .2s}}
-#diags li.flash{background:color-mix(in srgb,var(--red) 18%,transparent)}
+@media(max-width:520px){#diags li{grid-template-columns:minmax(0,1fr) auto}#diags li>div{grid-column:1/-1;grid-row:2}#diags .sev{justify-self:start}}
+.empty{border-radius:12px;padding:20px;background:var(--chip)}
+.empty.pass{background:var(--goodbg);color:var(--good)}
+#skipbox{margin-top:20px}
+#skipped li{font-size:14px;padding:8px 0;border-top:1px solid var(--line)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+
+/* Visual view of the ADR */
+.adr{overflow-wrap:anywhere}
+.adr button{background:none;border:0;padding:0;text-align:left;font-weight:inherit;cursor:pointer}
+.adr h2{font-size:clamp(24px,2.3vw,32px);font-weight:600;line-height:1.2;letter-spacing:-.015em;margin:14px 0 18px;text-wrap:balance}
+.adr h3{font-size:17px;line-height:1.35;margin:28px 0 8px}
+.adr h4{font-size:16px;line-height:1.35;margin:0 0 8px}
+.adr p,.adr ul,.adr ol,.adr pre,.adr blockquote{margin:0 0 10px}
+.adr :is(p,ul,ol,pre,blockquote):last-child{margin-bottom:0}
+.adr .md{max-width:72ch}
+.adr .md :is(ul,ol){padding-left:22px}.adr .md ul{list-style:disc}.adr .md ol{list-style:decimal}
+.adr code{background:var(--chip);padding:1px 4px;border-radius:4px}
+.adr pre{background:var(--chip);font:.88em/1.55 var(--mono);padding:10px 12px;border-radius:8px;overflow-x:auto}.adr pre code{padding:0;background:none;font-size:1em}
+.adr blockquote{padding-left:12px;border-left:3px solid var(--line)}
+.adr a{color:inherit}.adr .local{text-decoration:underline dotted;text-underline-offset:3px}
+.facts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;color:var(--soft);font-size:15px}
+.pill{padding:4px 12px;border-radius:9px;background:var(--chip);color:var(--ink);font-weight:600}
+.pill.good{background:var(--goodbg);color:var(--good)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.bad{background:var(--badbg);color:var(--bad)}
+.decision{background:var(--chip);border-radius:14px;padding:18px 22px}
+.decision.good{background:var(--goodbg);color:var(--good)}.decision.warn{background:var(--warnbg);color:var(--warn)}.decision.bad{background:var(--badbg);color:var(--bad)}
+.decision h3{margin:0 0 4px;font-size:18px}.decision p{max-width:70ch}.decision code{background:none;padding:0}
+.adr .chips{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;list-style:none}
+.chips li{background:var(--chip);border-radius:9px;padding:5px 12px;font-size:15px}
+.adr .drivers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px;padding:0;margin:0;list-style:none}
+.drivers li{background:var(--chip);border-radius:10px;padding:9px 14px;font-size:15px;line-height:1.45}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.cards.four{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px 18px;transition:border-color .2s}
+.card:hover{border-color:var(--soft)}
+.card.chosen{border-color:var(--good);box-shadow:inset 0 0 0 1px var(--good)}
+.card.chosen.warn{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}.card.chosen.bad{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.card.stray{border-style:dashed}
+.card .note{font-size:13px;color:var(--soft);margin:-4px 0 8px}
+.adr .args{list-style:none;padding:0;font-size:15px;line-height:1.5}
+.args li{display:grid;grid-template-columns:1.1em minmax(0,1fr);gap:4px;margin:5px 0}
+.args .s{font-weight:600;color:var(--soft)}.args .positive .s{color:var(--good)}.args .negative .s{color:var(--bad)}
+.absent{border:1px dashed var(--soft);border-radius:12px;padding:12px 16px;color:var(--soft)}
+.adr details{border-top:1px solid var(--line);margin-top:24px;padding-top:14px}
+.adr details[open]>summary{margin-bottom:10px}
+.adr details h4{margin:14px 0 6px}
+.adr details+details{margin-top:14px}
+.tally{font-weight:400;color:var(--soft);margin-left:6px}
+[data-a]{cursor:pointer}
+.facts [data-a],.adr h2[data-a],.chips li,.drivers li,.args li,.card,.decision,.sec{outline:2px solid transparent;outline-offset:3px}
+.facts [data-a],.adr h2[data-a],.args li,.sec{border-radius:6px}
+.adr .at{outline-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+.adr .mark{display:inline-block;margin-left:8px;padding:0 8px;border-radius:11px;background:var(--badbg);color:var(--bad);box-shadow:inset 0 0 0 1px currentColor;font-size:13px;font-weight:600;line-height:21px;vertical-align:middle;white-space:nowrap}
+.adr .mark.warning{background:var(--warnbg);color:var(--warn)}.adr .mark.info{background:var(--chip);color:var(--soft)}
+
+/* Rules and footer */
+.rules{padding-block:52px 30px}
+.rules h2{font-size:24px;line-height:1.2;margin:0}
+.rules .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0}
+.rules .bar input{flex:0 1 320px}
+#cats{display:flex;flex-wrap:wrap;gap:6px}
+#cats button{border:1px solid var(--line);background:var(--panel);border-radius:9px;min-height:36px;padding:4px 12px;font-size:14px;cursor:pointer}
+#cats button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+#rulelist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px}
+#rulelist li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+#rulelist li.hit{border-color:var(--warn);background:var(--warnbg)}
+#rulelist code{color:var(--soft);margin-right:8px}
+#rulelist p{margin:4px 0 0;font-size:14px}
+#rulelist .tags{color:var(--soft);font-size:13px}
+footer{font-size:14px;color:var(--soft);padding-block:10px 36px}
+footer p{margin:4px 0}footer a{color:inherit}
+
+/* Opening files */
+#drop{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);pointer-events:none}
+#drop div{border:2px dashed var(--accent);border-radius:20px;background:var(--panel);padding:44px 56px;text-align:center;font-size:20px;font-weight:600;margin:20px}
+#drop p{font-size:15px;font-weight:400;color:var(--soft);margin:6px 0 0}
+#note{position:fixed;z-index:4;left:50%;bottom:22px;translate:-50% 0;width:max-content;max-width:min(620px,calc(100vw - 32px));display:flex;align-items:center;gap:6px 10px;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 18px;font-size:15px;box-shadow:0 8px 30px rgb(0 0 0/.22)}
+#note.bad{background:var(--bad);color:var(--panel)}
+#note button{border:0;background:none;border-radius:8px;min-height:36px;padding:4px 10px;font-weight:600;cursor:pointer}
+#note button:hover{background:color-mix(in srgb,currentColor 18%,transparent)}
+#note :focus-visible{outline-color:currentColor}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header class="band">
-  <div class="wrap">
-    <div>
-      <h1>madrguard playground</h1>
-      <p>The ADR linter running as WebAssembly in your browser. Your text stays on this page; nothing is uploaded.</p>
-    </div>
-    <div id="status" role="status">Loading the engine…</div>
-  </div>
+<header class="wrap top">
+  <h1>madrguard <span>playground</span></h1>
+  <label class="pick">Example <select id="sample"></select></label>
+  <button id="open" type="button" class="btn primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v4h16v-4"/></svg>Open file</button>
+  <input id="file" type="file" accept=".md,.markdown,.yaml,.yml,.toml" multiple hidden>
+  <p class="hint">or drop an ADR anywhere. It stays in your browser.</p>
+  <div id="status" role="status">Loading the engine…</div>
 </header>
 
-<main class="band tool wrap">
-  <section aria-label="Editor">
-    <div class="bar">
-      <div>
-        <label for="sample">Example</label>
-        <select id="sample"></select>
-      </div>
-      <div>
-        <label for="path">File path in the project</label>
-        <input id="path" spellcheck="false" autocomplete="off">
-      </div>
+<main class="wrap tool">
+  <section class="pane edit" aria-label="Editor">
+    <div class="head">
+      <input id="path" spellcheck="false" autocomplete="off" aria-label="File path in the project" title="File path in the project">
+      <button id="reset" type="button" class="btn quiet small">Reset</button>
+      <button id="save" type="button" class="btn quiet small" title="Download the text as a file">Download</button>
     </div>
-    <label for="text">ADR source</label>
-    <textarea id="text" spellcheck="false" autocomplete="off"></textarea>
+    <div class="code">
+      <div id="back" aria-hidden="true"></div>
+      <textarea id="text" spellcheck="false" autocomplete="off" aria-label="ADR source"></textarea>
+    </div>
     <details id="cfgbox">
       <summary>Configuration (madrguard.toml)</summary>
       <textarea id="config" spellcheck="false" autocomplete="off" aria-label="Configuration"></textarea>
@@ -114,54 +210,58 @@ footer a{color:inherit}
     </details>
   </section>
 
-  <section aria-label="Results">
-    <div class="counts" id="counts"></div>
-    <div id="results"></div>
-    <details id="skipbox">
-      <summary id="skipsum">Skipped checks</summary>
-      <p class="hint">A single file has no project around it, so link targets and directory rules cannot be judged here. They are skipped, not reported.</p>
-      <ol id="skipped"></ol>
-    </details>
-    <div class="actions">
-      <button id="fixall" type="button">Apply all fixes</button>
-      <button id="copy" type="button" class="ghost">Copy JSON report</button>
-      <button id="sarif" type="button" class="ghost" disabled title="The same findings as a SARIF 2.1.0 log, for code scanning tools and IDEs">Download SARIF</button>
-      <button id="reset" type="button" class="ghost">Reset example</button>
+  <section class="pane" aria-label="Results">
+    <div class="head tabs" role="tablist" aria-label="Views">
+      <button id="tab-view" type="button" role="tab" aria-controls="view">Decision</button>
+      <button id="tab-findings" type="button" role="tab" aria-controls="findings">Findings<span class="n" id="nfind">0</span></button>
+    </div>
+    <div id="view" role="tabpanel" aria-labelledby="tab-view" class="adr scroll"></div>
+    <div id="findings" role="tabpanel" aria-labelledby="tab-findings" class="scroll">
+      <div class="sum">
+        <div class="counts" id="counts"></div>
+        <button id="fixall" type="button" class="btn primary small">Apply all fixes</button>
+      </div>
+      <div id="results"></div>
+      <details id="skipbox">
+        <summary id="skipsum">Skipped checks</summary>
+        <p class="hint">A single file has no project around it, so link targets and directory rules cannot be judged here. They are skipped, not reported.</p>
+        <ol id="skipped"></ol>
+      </details>
+      <div class="actions">
+        <button id="copy" type="button" class="btn small">Copy JSON report</button>
+        <button id="sarif" type="button" class="btn small" disabled title="The same findings as a SARIF 2.1.0 log, for code scanning tools and IDEs">Download SARIF</button>
+      </div>
     </div>
   </section>
 </main>
 
-<section class="band rules" aria-label="Rules">
-  <div class="wrap">
-    <div>
-      <h2 id="rulecount">Rules</h2>
-      <p>Every finding links to one of these. IDs and names are stable across releases.</p>
-      <div id="cats"></div>
-    </div>
-    <div>
-      <label for="q">Search rules</label>
-      <input id="q" type="search" placeholder="ID, name or words, for example anchor" autocomplete="off">
-      <ol id="rulelist"></ol>
-    </div>
+<section class="wrap rules" aria-label="Rules">
+  <h2 id="rulecount">Rules</h2>
+  <p class="hint">Rules with findings in the current ADR are highlighted. IDs and names are stable across releases.</p>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Search rules, for example anchor" aria-label="Search rules" autocomplete="off">
+    <div id="cats" role="group" aria-label="Category"></div>
   </div>
+  <ol id="rulelist"></ol>
 </section>
 
-<footer class="band">
-  <div class="wrap">
-    <p id="ver">madrguard</p>
-    <p>The YADR example is <code>examples/use-yaml-as-adr-syntax.yaml</code> from <a href="https://github.com/adr/yadr">adr/yadr</a> (MIT or CC0 1.0). The draft example is made up for this demo.</p>
-  </div>
+<footer class="wrap">
+  <p id="ver">madrguard</p>
+  <p>The YADR example is <code>examples/use-yaml-as-adr-syntax.yaml</code> from <a href="https://github.com/adr/yadr">adr/yadr</a> (MIT or CC0 1.0). The draft example is made up for this demo.</p>
 </footer>
 
+<div id="drop" hidden><div>Drop to open<p>Markdown or YAML ADR, or a madrguard.toml</p></div></div>
+<div id="note" hidden><span id="notetext" role="status"></span><button id="undo" type="button">Undo</button><button id="noteclose" type="button" aria-label="Dismiss">✕</button></div>
+
 <script type="module">
-import init, { checkDocument, checkDocumentSarif, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
+import init, { checkDocument, checkDocumentSarif, parseDocument, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
 {
 const SAMPLES = [
  {
   "id": "draft",
   "label": "Draft with problems",
   "path": "docs/decisions/0007-use-event-sourcing.md",
-  "text": "---\nstatus: proposed \ndate: 2026-13-01\n---\n\n# Use event sourcing for orders\n\n## Context and Problem Statement\n\nOrders change state many times. Auditors need the full history, but the order\ntable keeps only the latest row. \nThe retention rules are in [the audit policy](../policies/audit.md); see also\n[the drivers](#decision-driver).\n\n## Decision Drivers\n\n- Complete audit trail for every order\n- Replay events to build new read models\n\n## Considered Options\n\n* Event sourcing with an event store\n* Audit table filled by database triggers\n\n## Decision Outcome\n\nChosen option: \"Event sourcing\", because it keeps every change and lets us\nbuild new read models later.\n",
+  "text": "---\nstatus: proposed \ndate: 2026-13-01\n---\n\n# Use event sourcing for orders\n\n## Context and Problem Statement\n\nOrders change state many times. Auditors need the full history, but the order\ntable keeps only the latest row. \nThe retention rules are in [the audit policy](../policies/audit.md); see also\n[the drivers](#decision-driver).\n\n## Decision Drivers\n\n- Complete audit trail for every order\n- Replay events to build new read models\n\n## Considered Options\n\n* Event sourcing with an event store\n* Audit table filled by database triggers\n\n## Decision Outcome\n\nChosen option: \"Event sourcing\", because it keeps every change and lets us\nbuild new read models later.\n\n## Pros and Cons of the Options\n\n### Event sourcing with an event store\n\n* Good, because every change is kept as a fact\n* Good, because new read models can be built from old events\n* Bad, because event schemas need versioning\n* Bad, because the team has not operated an event store\n\n### Audit table filled by database triggers\n\n* Good, because the order service stays as it is\n* Neutral, because the audit table grows quickly\n* Bad, because triggers record what changed, but not why\n",
   "config": "# Same format as madrguard.toml\n[lint]\nfail_on = \"warning\"\nignore = []\n"
  },
  {
@@ -183,7 +283,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const KEY = "madrguard-playground";
 let ready = false, report = null, ruleMap = new Map(), timer = 0;
-let state = { sample: SAMPLES[0].id, path: SAMPLES[0].path, text: SAMPLES[0].text, config: SAMPLES[0].config, q: "" };
+let state = { sample: SAMPLES[0].id, path: SAMPLES[0].path, text: SAMPLES[0].text, config: SAMPLES[0].config, q: "", cat: "", view: "view", original: "" };
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
@@ -200,12 +300,67 @@ function toIndex(text, byte) {
 }
 
 function fill() {
-  $("sample").innerHTML = SAMPLES.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join("");
+  const own = state.sample === "file" ? `<option value="file">${esc(fileName())} (your file)</option>` : "";
+  $("sample").innerHTML = own + SAMPLES.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join("");
   $("sample").value = state.sample;
   $("path").value = state.path;
   $("text").value = state.text;
   $("config").value = state.config;
   $("q").value = state.q;
+  show(state.view);
+  paint();
+}
+
+const fileName = () => state.path.trim().split("/").pop() || "adr.md";
+
+function download(name, type, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// Draw line numbers and underline findings behind the editor. A finding that
+// covers several lines is underlined on its first line only.
+function paint(ds = []) {
+  const RANK = { error: 3, warning: 2, info: 1 }, text = state.text;
+  const ranges = ds.filter((d) => d.location.span).map((d) => {
+    const a = toIndex(text, d.location.span.start), nl = text.indexOf("\n", a);
+    return { a, b: Math.min(toIndex(text, d.location.span.end), nl < 0 ? text.length : nl), sev: d.severity };
+  });
+  const worst = (list) => list.reduce((w, x) => (!w || RANK[x.sev] > RANK[w] ? x.sev : w), "");
+  let from = 0;
+  $("back").innerHTML = text.split("\n").map((line) => {
+    const to = from + line.length, here = ranges.filter((x) => x.a >= from && x.a <= to);
+    let html = esc(line);
+    if (here.length) {
+      const cuts = [...new Set([from, to, ...here.flatMap((x) => [x.a, x.b])])].sort((x, y) => x - y);
+      html = cuts.slice(1).map((end, i) => {
+        const sev = worst(here.filter((x) => x.a <= cuts[i] && x.b >= end)), part = esc(text.slice(cuts[i], end));
+        return sev ? `<span class="${sev}">${part}</span>` : part;
+      }).join("");
+    }
+    from = to + 1;
+    return `<div${here.length ? ` class="has ${worst(here)}"` : ""}>${html || "<br>"}</div>`;
+  }).join("");
+  align();
+}
+
+// Start a newly loaded document at its beginning.
+function toTop() {
+  $("text").setSelectionRange(0, 0);
+  follow();
+  $("text").scrollTop = $("view").scrollTop = $("findings").scrollTop = 0;
+  align();
+}
+
+// Keep the drawn copy as wide as the text area's content and scrolled alike.
+function align() {
+  $("back").style.width = `${$("text").clientWidth}px`;
+  $("back").style.transform = `translateY(${-$("text").scrollTop}px)`;
 }
 
 function where(loc) {
@@ -217,17 +372,20 @@ const configArg = () => (state.config.trim() ? state.config : undefined);
 function check() {
   if (!ready) return;
   const cfg = configArg();
+  drawView(cfg);
+  paint();
   try {
     report = checkDocument(state.path.trim(), state.text, cfg);
     $("cfgerr").textContent = "";
   } catch (e) {
     report = null;
+    $("nfind").textContent = "!"; $("nfind").className = "n bad";
     const msg = String(e.message || e);
     if (msg.startsWith("invalid configuration")) { $("cfgerr").textContent = msg; $("cfgbox").open = true; }
     $("counts").innerHTML = "";
     $("results").innerHTML = `<div class="empty">${esc(msg)}</div>`;
     $("skipped").innerHTML = ""; $("skipsum").textContent = "Skipped checks";
-    $("fixall").disabled = true;
+    $("fixall").hidden = true;
     $("sarif").disabled = true;
     return;
   }
@@ -236,10 +394,13 @@ function check() {
 
 function draw() {
   const s = report.summary;
-  const cells = [["errors", s.errors, "error"], ["warnings", s.warnings, "warning"], ["infos", s.infos, "info"], ["skipped", s.skipped, "skipped check"]];
-  $("counts").innerHTML = cells.map(([k, n, w], i) =>
-    `<div class="${i === 0 && n === 0 ? "zero" : ""}"><span class="big">${n}</span><span>${w}${n === 1 ? "" : "s"}</span></div>`).join("");
+  $("counts").innerHTML = [["error", s.errors], ["warning", s.warnings], ["info", s.infos]].map(([w, n]) =>
+    `<span class="${n ? w : ""}"><b>${n}</b>${w}${n === 1 ? "" : "s"}</span>`).join("");
   const ds = report.diagnostics;
+  $("nfind").textContent = ds.length;
+  $("nfind").className = `n${s.errors ? " bad" : ds.length ? " warn" : ""}`;
+  markView(ds);
+  paint(ds);
   $("results").innerHTML = ds.length
     ? `<ol id="diags">${ds.map((d, i) => {
         const r = ruleMap.get(d.rule_id);
@@ -248,30 +409,243 @@ function draw() {
           <div><button class="msg" type="button" data-go="${i}"><b>${esc(d.message)}</b></button>
             <div class="meta"><code>${esc(d.rule_id)}</code> ${esc(d.rule_name)} · ${where(d.location)}</div>
             ${d.help || r ? `<p class="help">${esc(d.help || r.summary)}</p>` : ""}</div>
-          ${d.fix ? `<button class="fix ghost" type="button" data-fix="${i}" title="${esc(d.fix.description)}">Fix</button>` : "<span></span>"}
+          ${d.fix ? `<button class="fix btn small" type="button" data-fix="${i}" title="${esc(d.fix.description)}">Fix</button>` : "<span></span>"}
         </li>`;
       }).join("")}</ol>`
-    : `<div class="empty">No findings. ${report.documents_checked ? "This ADR passes every rule that can run on a single file." : "The file was not analyzed; check the path and <code>files.formats</code>."}</div>`;
+    : `<div class="empty${report.documents_checked ? " pass" : ""}">No findings. ${report.documents_checked ? "This ADR passes every rule that can run on a single file." : "The file was not analyzed; check the path and <code>files.formats</code>."}</div>`;
   if (report.failures.length) {
     $("results").innerHTML += report.failures.map((f) => `<div class="empty">${esc(f.message)}</div>`).join("");
   }
   $("skipsum").textContent = `Skipped checks (${report.skipped.length})`;
   $("skipped").innerHTML = report.skipped.map((k) => `<li><code>${esc(k.rule_id)}</code> ${esc(k.reason)} · ${where(k.location)}</li>`).join("");
   $("sarif").disabled = false;
-  $("fixall").disabled = s.fixable === 0;
-  $("fixall").textContent = s.fixable ? `Apply all fixes (${s.fixable})` : "Apply all fixes";
+  $("fixall").hidden = s.fixable === 0;
+  $("fixall").textContent = `Apply all fixes (${s.fixable})`;
   hit();
 }
 
 function go(i) {
-  const d = report.diagnostics[i], ta = $("text");
+  const d = report.diagnostics[i];
   if (!d.location.span) return;
-  const a = toIndex(state.text, d.location.span.start);
-  const b = Math.max(a + 1, toIndex(state.text, d.location.span.end));
+  select(toIndex(state.text, d.location.span.start), toIndex(state.text, d.location.span.end));
+}
+
+// Select a range of the source and scroll it into view.
+function select(a, b) {
+  const ta = $("text");
   ta.focus();
-  ta.setSelectionRange(a, Math.min(b, state.text.length));
-  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 23;
-  ta.scrollTop = Math.max(0, ((d.location.start?.line || 1) - 4) * lh);
+  ta.setSelectionRange(a, Math.min(Math.max(a + 1, b), state.text.length));
+  const line = $("back").children[state.text.slice(0, a).split("\n").length - 1];
+  ta.scrollTop = Math.max(0, (line?.offsetTop || 0) - ta.clientHeight / 4);
+  align();
+}
+
+// --- Visual view -----------------------------------------------------------
+// Content comes from the engine's parser (parseDocument); this page only lays
+// it out. Every element carries the source range it was read from.
+
+// Inline Markdown. The input is escaped first, so no HTML passes through.
+function inline(md) {
+  const kept = [];
+  const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+  const link = (label, url) => {
+    const target = url.replace(/^&lt;|&gt;$/g, "");
+    return /^(https?:|mailto:)/i.test(target)
+      ? `${keep(`<a href="${target}" target="_blank" rel="noopener noreferrer">`)}${label}${keep("</a>")}`
+      : `${keep(`<span class="local" title="${target}">`)}${label}${keep("</span>")}`;
+  };
+  let out = esc(md.replace(/\u0000/g, "").replace(/<!--[\s\S]*?-->/g, ""))
+    .replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, t, code) => keep(`<code>${code.trim()}</code>`))
+    .replace(/\\([\\`*_{}[\]()#+.!-])/g, (_, c) => keep(c))
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\(\s*(\S+?)(?:\s+&quot;[^)]*)?\s*\)/g, (_, label, url) => link(label, url))
+    .replace(/&lt;((?:https?:|mailto:)[^\s]+?)&gt;/gi, (_, url) => link(keep(url), url))
+    .replace(/\*\*(\S(?:[\s\S]*?\S)?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "<em>$1</em>")
+    .replace(/(^|[^\w])_([^\s_](?:[^_]*[^\s_])?)_(?!\w)/g, "$1<em>$2</em>");
+  while (/\u0000\d+\u0000/.test(out)) out = out.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[+i]);
+  return out;
+}
+
+const MARKER = /^\s*(?:[*+-]|\d+[.)])\s+/;
+
+// Block Markdown: paragraphs, lists, headings, quotes and code. Tables are
+// shown as written.
+function blocks(md) {
+  const lines = md.replace(/\r/g, "").replace(/<!--[\s\S]*?-->/g, "").split("\n");
+  let html = "", i = 0;
+  const take = (test) => { const got = []; while (i < lines.length && test(lines[i], got.length)) got.push(lines[i++]); return got; };
+  while (i < lines.length) {
+    const line = lines[i], fence = line.match(/^\s*(```+|~~~+)/);
+    if (!line.trim()) { i++; continue; }
+    if (fence) {
+      i++;
+      const code = take((l) => !l.trim().startsWith(fence[1]));
+      i++;
+      html += `<pre><code>${esc(code.join("\n"))}</code></pre>`;
+    } else if (/^\s*\|/.test(line)) {
+      html += `<pre>${esc(take((l) => /^\s*\|/.test(l)).join("\n"))}</pre>`;
+    } else if (/^#{1,6}\s/.test(line)) {
+      html += `<p><strong>${inline(line.replace(/^#+\s+|\s+#+\s*$/g, ""))}</strong></p>`;
+      i++;
+    } else if (/^\s*>/.test(line)) {
+      html += `<blockquote>${blocks(take((l) => /^\s*>/.test(l)).map((l) => l.replace(/^\s*> ?/, "")).join("\n"))}</blockquote>`;
+    } else if (MARKER.test(line)) {
+      const tag = /^\s*\d/.test(line) ? "ol" : "ul", items = [];
+      for (const l of take((l, n) => !n || MARKER.test(l) || (l.trim() && !/^#{1,6}\s/.test(l)) || (!l.trim() && /^\s{2,}\S|^\s*[*+-]\s/.test(lines[i + 1] || "")))) {
+        if (MARKER.test(l)) items.push(l.replace(MARKER, "")); else items[items.length - 1] += `\n${l.trim()}`;
+      }
+      html += `<${tag}>${items.map((t) => `<li>${inline(t)}</li>`).join("")}</${tag}>`;
+    } else {
+      html += `<p>${inline(take((l, n) => l.trim() && (!n || !(MARKER.test(l) || /^\s*(>|```|~~~)|^#{1,6}\s/.test(l)))).join("\n"))}</p>`;
+    }
+  }
+  return html;
+}
+
+// Status word -> tone and symbol. Unknown statuses stay neutral.
+function tone(status) {
+  const s = (status || "").trim().toLowerCase();
+  if (/^(accepted|approved|decided|angenommen|akzeptiert)/.test(s)) return ["good", "✓"];
+  if (/^(proposed|draft|in progress|vorgeschlagen|entwurf)/.test(s)) return ["warn", "…"];
+  if (/^(rejected|abgelehnt)/.test(s)) return ["bad", "✕"];
+  if (/^(superseded|deprecated|ersetzt|veraltet)/.test(s)) return ["", "↷"];
+  return ["", ""];
+}
+
+const SIGNS = { positive: ["+", "Pro"], negative: ["−", "Con"], neutral: ["○", "Neutral"], unspecified: ["•", ""] };
+const open = { result: false, more: false };
+
+function drawView(cfg) {
+  const v = $("view");
+  let parsed;
+  try { parsed = parseDocument(state.path.trim(), state.text, cfg); }
+  catch (e) { v.innerHTML = `<div class="absent">${esc(e.message || e)}</div>`; return; }
+  if (!parsed.complete) {
+    v.innerHTML = `<div class="absent">The document cannot be read yet. The Findings tab shows where the syntax breaks.</div>`;
+    return;
+  }
+  const { adr, chosen_option: picked } = parsed, m = adr.metadata, madr = adr.format === "madr";
+  const range = (span) => [toIndex(state.text, span.start), toIndex(state.text, span.end)];
+  const at = (span) => { const [a, b] = range(span); return ` data-a="${a}" data-b="${b}"`; };
+  const source = (span) => state.text.slice(...range(span));
+  // The model holds plain text for Markdown ADRs. List items and sections are
+  // read from the source so that links and code keep their formatting.
+  const item = (t) => inline(madr ? source(t.span).replace(MARKER, "").split(/\n\s*(?:[*+-]|\d+[.)])\s/)[0].trim() : t.value);
+  const section = (t) => blocks(madr ? source(t.span).replace(/^#{1,6}\s.*(\n|$)|^.*\n\s*[-=]+\s*(\n|$)/, "") : t.value);
+  const title = (t) => (madr ? esc(t.value) : inline(t.value).replace(/<\/?a\b[^>]*>/g, "")); // sits in a button
+  const jump = (html) => `<button type="button" title="Show in source">${html}</button>`;
+  const args = (list) => list.length ? `<ul class="args">${list.map((a) => {
+    const [sign, word] = SIGNS[a.kind];
+    const text = item(a.text).replace(/^(good|bad|neutral)\s*,?\s*because\s+(of\s+)?/i, ""); // the sign says it
+    return `<li class="${a.kind}"${at(a.text.span)}><span class="s"${word ? ` role="img" aria-label="${word}"` : ""}>${sign}</span><span>${text}</span></li>`;
+  }).join("")}</ul>` : "";
+  const absent = (what) => `<div class="absent">${what}</div>`;
+  const [mood, symbol] = tone(m.status?.value);
+
+  const facts = [];
+  if (adr.id) facts.push(`<span>ADR-${esc(adr.id.digits)}</span>`);
+  if (m.status) facts.push(`<span class="pill ${mood}"${at(m.status.span)}>${symbol ? `<span aria-hidden="true">${symbol}</span> ` : ""}${inline(m.status.value)}</span>`);
+  if (m.date) facts.push(`<span${at(m.date.span)}>${esc(m.date.value)}</span>`);
+  if (m.decision_makers.length) facts.push(`<span${at(m.decision_makers[0].span)}>${m.decision_makers.map((p) => esc(p.value)).join(", ")}</span>`);
+  let html = `<div class="facts">${facts.join("")}</div>`;
+  html += adr.title?.value ? `<h2${at(adr.title.span)}>${jump(title(adr.title))}</h2>` : `<h2>Untitled decision</h2>`;
+
+  const o = adr.outcome, c = o?.chosen;
+  if (o) {
+    const paras = (text) => text.split(/\n{2,}/).filter((t) => t.trim()).map((t) => `<p>${madr ? esc(t) : inline(t)}</p>`).join("");
+    let body;
+    if (c) {
+      const why = c.justification?.value.replace(/^because\b/, "Because");
+      body = why ? paras(why) : "<p>No justification given.</p>";
+      // Whatever the outcome says beside the statement and its reasons.
+      let rest = o.text.replace(c.statement.value, "");
+      if (c.justification) rest = rest.replace(c.justification.value, "");
+      body += paras(rest);
+    } else body = paras(o.text) || "<p>No option has been chosen yet.</p>";
+    html += `<div class="decision ${c ? mood : ""}"${at(c && !madr ? c.title.span : o.span)}><h3>${jump(`Decision${c ? ` · ${title(c.title)}` : ""}`)}</h3>${body}</div>`;
+  } else html += absent("No decision outcome yet.");
+
+  html += adr.context
+    ? `<div class="sec"${at(adr.context.span)}><h3>${jump("Context and problem")}</h3><div class="md">${section(adr.context) || "<p>Empty.</p>"}</div></div>`
+    : `<h3>Context and problem</h3>${absent("No context or problem statement yet.")}`;
+  if (adr.decision_drivers.length)
+    html += `<h3>Decision drivers</h3><ul class="${adr.decision_drivers.some((d) => d.value.length > 32) ? "drivers" : "chips"}">${adr.decision_drivers.map((d) => `<li${at(d.span)}>${item(d)}</li>`).join("")}</ul>`;
+
+  const card = (x, cls, note) => `<div class="card ${cls}"${at(x.title.span)}><h4>${jump(`${title(x.title)}${cls.startsWith("chosen") ? ' <span role="img" aria-label="chosen">✓</span>' : ""}`)}</h4>${note ? `<p class="note">${note}</p>` : ""}${x.description ? `<p${at(x.description.span)}>${madr ? esc(x.description.value) : inline(x.description.value)}</p>` : ""}${args(x.arguments)}</div>`;
+  const options = adr.considered_options?.options || [];
+  html += "<h3>Options compared</h3>";
+  html += options.length || adr.unlisted_options.length
+    ? `<div class="cards${options.length + adr.unlisted_options.length === 4 ? " four" : ""}">${options.map((x, i) => card(x, i === picked ? `chosen ${mood}` : "")).join("")}${adr.unlisted_options.map((x) => card(x, "stray", "Not in the list of considered options")).join("")}</div>`
+    : absent("No considered options yet.");
+
+  const effects = o?.consequences || [];
+  if (effects.length || o?.confirmation) {
+    const n = (k) => effects.filter((e) => e.kind === k).length;
+    const tally = [["positive", "good"], ["neutral", "neutral"], ["negative", "bad"]].filter(([k]) => n(k)).map(([k, w]) => `${n(k)} ${w}`).join(", ");
+    const name = [effects.length && "Consequences", o.confirmation && (effects.length ? "confirmation" : "Confirmation")].filter(Boolean).join(" and ");
+    html += `<details data-key="result"${open.result ? " open" : ""}><summary>${name}${tally ? `<span class="tally">${tally}</span>` : ""}</summary>${args(effects)}${o.confirmation ? `<div class="sec"${at(o.confirmation.span)}>${effects.length ? "<h4>Confirmation</h4>" : ""}<div class="md">${section(o.confirmation)}</div></div>` : ""}</details>`;
+  }
+  const people = [["Consulted", m.consulted], ["Informed", m.informed], ["Tags", m.tags]].filter(([, l]) => l.length);
+  if (adr.more_information || people.length)
+    html += `<details data-key="more"${open.more ? " open" : ""}><summary>More information</summary>${people.map(([k, l]) => `<p${at(l[0].span)}>${k}: ${l.map((p) => esc(p.value)).join(", ")}</p>`).join("")}${adr.more_information ? `<div class="sec md"${at(adr.more_information.span)}>${section(adr.more_information)}</div>` : ""}</details>`;
+  v.innerHTML = html;
+  follow();
+}
+
+// The smallest element of the view that was read from around `index`.
+function elementAt(index) {
+  let best = null, size = Infinity;
+  for (const el of $("view").querySelectorAll("[data-a]")) {
+    const a = +el.dataset.a, b = +el.dataset.b;
+    if (a <= index && index <= b && b - a < size) { best = el; size = b - a; }
+  }
+  return best;
+}
+
+// Mark elements that have findings; the mark opens the finding.
+function markView(ds) {
+  const found = new Map();
+  ds.forEach((d, i) => {
+    const el = d.location.span && elementAt(toIndex(state.text, d.location.span.start));
+    if (el) found.set(el, [...(found.get(el) || []), i]);
+  });
+  for (const [el, list] of found) {
+    const worst = ["error", "warning", "info"].find((s) => list.some((i) => ds[i].severity === s));
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `mark ${worst}`;
+    b.dataset.finding = list[0];
+    b.title = list.map((i) => ds[i].message).join("\n");
+    b.textContent = list.length === 1 ? `1 ${worst}` : `${list.length} findings`;
+    (el.querySelector("h3,h4") || (el.matches(".args li") ? el.lastElementChild : el)).append(b);
+    const box = el.closest("details");
+    if (box && !box.querySelector("summary .mark")) box.querySelector("summary").insertAdjacentHTML("beforeend", `<span class="mark ${worst}">!</span>`);
+  }
+}
+
+// Outline the element that the editor's caret is in and keep it in sight.
+let followed = "";
+function follow() {
+  const v = $("view");
+  for (const el of v.querySelectorAll(".at")) el.classList.remove("at");
+  const el = document.activeElement === $("text") && elementAt($("text").selectionStart);
+  if (!el) { followed = ""; return; }
+  el.classList.add("at");
+  if (el.dataset.a === followed) return;
+  followed = el.dataset.a;
+  const box = v.getBoundingClientRect(), r = el.getBoundingClientRect();
+  if (r.height && (r.top < box.top || r.bottom > box.bottom)) v.scrollTop += r.top - box.top - 24;
+}
+
+function show(view) {
+  state.view = view === "findings" ? "findings" : "view";
+  for (const id of ["view", "findings"]) {
+    const on = id === state.view;
+    $(id).hidden = !on;
+    $(`tab-${id}`).setAttribute("aria-selected", on);
+    $(`tab-${id}`).tabIndex = on ? 0 : -1;
+  }
 }
 
 function setText(text) {
@@ -288,26 +662,82 @@ function fix(list) {
 
 function useSample(id) {
   const s = SAMPLES.find((x) => x.id === id) || SAMPLES[0];
-  Object.assign(state, { sample: s.id, path: s.path, text: s.text, config: s.config });
+  Object.assign(state, { sample: s.id, original: "", path: s.path, text: s.text, config: s.config });
+  fill(); save(); check(); toTop();
+}
+
+// --- Opening files ---------------------------------------------------------
+let undo = null, noteTimer = 0;
+
+function note(text, { bad = false, before = null } = {}) {
+  clearTimeout(noteTimer);
+  undo = before;
+  $("notetext").textContent = text;
+  $("note").className = bad ? "bad" : "";
+  $("undo").hidden = !before;
+  $("note").hidden = false;
+  if (!bad) noteTimer = setTimeout(() => ($("note").hidden = true), 12000);
+}
+
+// Open one ADR and, if given along with it, a madrguard.toml.
+async function openFiles(list) {
+  const files = [...list], isAdr = (f) => /\.(md|markdown|ya?ml)$/i.test(f.name), isConfig = (f) => /\.toml$/i.test(f.name);
+  const adr = files.find(isAdr), config = files.find(isConfig);
+  if (!files.length) return;
+  if (!adr && !config) return note(`${files[0].name} is not an ADR. Open a .md, .markdown, .yaml or .yml file.`, { bad: true });
+  const read = async (f) => {
+    if (f.size > 1024 * 1024) throw new Error(`${f.name} is larger than 1 MB.`);
+    const bytes = await f.arrayBuffer().catch(() => { throw new Error(`${f.name} could not be read.`); });
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/\r\n?/g, "\n"); }
+    catch { throw new Error(`${f.name} is not UTF-8 text.`); }
+  };
+  const before = { ...state }, next = {};
+  let said = "";
+  try {
+    if (adr) {
+      const text = await read(adr);
+      Object.assign(next, { sample: "file", path: `docs/decisions/${adr.name}`, text, original: text });
+      said = `Opened ${adr.name}.`;
+    }
+    if (config) {
+      next.config = await read(config);
+      said += `${said ? " " : ""}Using the configuration from ${config.name}.`;
+    }
+  } catch (e) { return note(e.message, { bad: true }); }
+  // YAML is only read as YADR when enabled. Enable it unless the
+  // configuration has been edited.
+  if (adr && !config && /\.ya?ml$/i.test(adr.name) && !/yadr/.test(state.config)) {
+    if (state.config === SAMPLES[0].config) {
+      next.config = SAMPLES.find((x) => x.id === "yadr").config;
+      said += " YADR is now enabled in the configuration.";
+    } else {
+      $("cfgbox").open = true;
+      said += ' Add "yadr" to files.formats in the configuration to check it.';
+    }
+  }
+  const ignored = files.length - !!adr - !!config;
+  if (ignored) said += ` ${ignored} more file${ignored === 1 ? " was" : "s were"} ignored; the playground shows one ADR at a time.`;
+  Object.assign(state, next);
   fill(); save(); check();
+  toTop();
+  note(said, { before });
 }
 
 function drawRules(list) {
   const cats = {};
   for (const r of list) cats[r.category] = (cats[r.category] || 0) + 1;
-  const max = Math.max(...Object.values(cats));
   $("rulecount").textContent = `${list.length} rules`;
-  $("cats").innerHTML = Object.entries(cats).map(([c, n]) =>
-    `<div class="cat"><span>${esc(c)}</span><i style="width:${(n / max) * 100}%"></i><span>${n}</span></div>`).join("");
+  $("cats").innerHTML = [["", "all", list.length], ...Object.entries(cats).map(([c, n]) => [c, c, n])].map(([v, c, n]) =>
+    `<button type="button" data-cat="${esc(v)}">${esc(c)} ${n}</button>`).join("");
   filterRules();
 }
 
 function filterRules() {
   const q = state.q.trim().toLowerCase();
-  const list = [...ruleMap.values()].filter((r) => !q || [r.id, r.name, r.summary, r.category].join(" ").toLowerCase().includes(q));
+  const list = [...ruleMap.values()].filter((r) => (!state.cat || r.category === state.cat) && (!q || [r.id, r.name, r.summary, r.category].join(" ").toLowerCase().includes(q)));
+  for (const b of $("cats").children) b.setAttribute("aria-pressed", b.dataset.cat === state.cat);
   $("rulelist").innerHTML = list.map((r) => `<li data-rule="${esc(r.id)}"><code>${esc(r.id)}</code><b>${esc(r.name)}</b>
-    <span class="tag">${esc(r.default_severity)}</span>${r.fixable ? '<span class="tag">fixable</span>' : ""}${r.requires_network ? '<span class="tag">network</span>' : ""}
-    <p>${esc(r.summary)}</p></li>`).join("") || "<li>No rule matches.</li>";
+    <p>${esc(r.summary)}</p><span class="tags">${[r.default_severity, r.fixable && "fixable", r.requires_network && "needs network"].filter(Boolean).map(esc).join(" · ")}</span></li>`).join("") || "<li>No rule matches.</li>";
   hit();
 }
 
@@ -316,11 +746,51 @@ function hit() {
   for (const li of document.querySelectorAll("#rulelist li[data-rule]")) li.classList.toggle("hit", ids.has(li.dataset.rule));
 }
 
-$("sample").addEventListener("change", (e) => useSample(e.target.value));
-$("reset").addEventListener("click", () => useSample(state.sample));
+$("sample").addEventListener("change", (e) => {
+  const before = { ...state };
+  if (e.target.value === "file") return;
+  useSample(e.target.value);
+  if (before.sample === "file") note("Switched to an example.", { before });
+});
+$("reset").addEventListener("click", () => {
+  const before = { ...state };
+  if (state.sample === "file") setText(state.original); else useSample(state.sample);
+  note(state.sample === "file" ? "Went back to the file as opened." : "Example reset.", { before });
+});
+$("open").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (e) => { openFiles([...e.target.files]); e.target.value = ""; });
+$("save").addEventListener("click", () => download(fileName(), "text/plain;charset=utf-8", state.text));
+$("undo").addEventListener("click", () => {
+  if (undo) { state = undo; fill(); save(); check(); }
+  $("note").hidden = true;
+  $("text").focus();
+});
+$("noteclose").addEventListener("click", () => { $("note").hidden = true; $("text").focus(); });
+// Files may be dropped anywhere; dragged text keeps its normal behavior.
+const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
+for (const type of ["dragenter", "dragover"]) addEventListener(type, (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+  $("drop").hidden = false;
+});
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("drop").hidden = true; });
+addEventListener("drop", (e) => {
+  $("drop").hidden = true;
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  openFiles([...e.dataTransfer.files]);
+});
+$("text").addEventListener("scroll", align);
+new ResizeObserver(align).observe($("text"));
+$("cats").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cat]");
+  if (b) { state.cat = b.dataset.cat; save(); filterRules(); }
+});
 for (const id of ["path", "text", "config"]) {
   $(id).addEventListener("input", (e) => {
     state[id] = e.target.value; save();
+    if (id === "text") paint();
     clearTimeout(timer); timer = setTimeout(check, 120);
   });
 }
@@ -335,6 +805,32 @@ $("results").addEventListener("click", (e) => {
   if (f) fix([report.diagnostics[+f.dataset.fix].fix]);
   else if (g) go(+g.dataset.go);
 });
+for (const id of ["view", "findings"]) {
+  $(`tab-${id}`).addEventListener("click", () => { show(id); save(); });
+  $(`tab-${id}`).addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    show(id === "view" ? "findings" : "view"); save();
+    $(`tab-${state.view}`).focus();
+  });
+}
+$("view").addEventListener("click", (e) => {
+  const mark = e.target.closest("[data-finding]");
+  if (mark) {
+    show("findings"); save();
+    const li = document.querySelector(`#diags li[data-i="${mark.dataset.finding}"]`);
+    li?.scrollIntoView({ block: "nearest" });
+    li?.classList.add("flash");
+    setTimeout(() => li?.classList.remove("flash"), 1600);
+    li?.querySelector(".msg").focus({ preventScroll: true });
+    return;
+  }
+  if (e.target.closest("a,summary") || String(getSelection())) return;
+  const el = e.target.closest("[data-a]");
+  if (el) select(+el.dataset.a, +el.dataset.b);
+});
+$("view").addEventListener("toggle", (e) => { if (e.target.isConnected && e.target.dataset.key) open[e.target.dataset.key] = e.target.open; }, true);
+document.addEventListener("selectionchange", follow);
+$("text").addEventListener("blur", follow);
 $("fixall").addEventListener("click", () => fix(report.diagnostics.flatMap((d) => (d.fix ? [d.fix] : []))));
 $("copy").addEventListener("click", async () => {
   if (!report) return;
@@ -347,14 +843,7 @@ $("sarif").addEventListener("click", () => {
   // Built from the same input as the report shown; nothing leaves the page.
   const path = state.path.trim();
   const log = checkDocumentSarif(path, state.text, configArg());
-  const blob = new Blob([JSON.stringify(log, null, 2) + "\n"], { type: "application/sarif+json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${(path.split("/").pop() || "report").replace(/\.[^.]*$/, "")}.sarif`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  download(`${fileName().replace(/\.[^.]*$/, "")}.sarif`, "application/sarif+json", JSON.stringify(log, null, 2) + "\n");
 });
 addEventListener("claude:export", (e) => e.detail.setRows("#rulelist", [...ruleMap.values()].map((r) => ({
   ID: r.id, Name: r.name, Category: r.category, Severity: r.default_severity, Summary: r.summary, Fixable: r.fixable ? "yes" : "no",

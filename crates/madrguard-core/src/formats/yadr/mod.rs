@@ -15,8 +15,8 @@ use super::yaml::{self, YamlDocument, YamlNode};
 use super::{FormatSyntax, InputFormat, ParsedDocument};
 use crate::links::{Link, references};
 use crate::model::{
-    Adr, AdrId, ChosenOption, Consequence, ConsequenceKind, ConsideredOption, ConsideredOptions,
-    DecisionOutcome, Metadata,
+    Adr, AdrId, Argument, ChosenOption, Consequence, ConsequenceKind, ConsideredOption,
+    ConsideredOptions, DecisionOutcome, Metadata, attach_discussion,
 };
 use crate::source::{SourceDocument, Spanned};
 
@@ -79,6 +79,7 @@ fn empty(id: Option<AdrId>) -> Adr {
         context: None,
         decision_drivers: Vec::new(),
         considered_options: None,
+        unlisted_options: Vec::new(),
         outcome: None,
         more_information: None,
         references: Vec::new(),
@@ -86,7 +87,7 @@ fn empty(id: Option<AdrId>) -> Adr {
 }
 
 fn normalize(id: Option<AdrId>, root: &YamlNode) -> Adr {
-    let options = considered_options(root.get("considered-options"));
+    let mut options = considered_options(root.get("considered-options"));
     let anchors: Vec<(&str, &str)> = match root.get("considered-options") {
         Some(YamlNode::Sequence { items, .. }) => items
             .iter()
@@ -94,6 +95,8 @@ fn normalize(id: Option<AdrId>, root: &YamlNode) -> Adr {
             .collect(),
         _ => Vec::new(),
     };
+    let discussed = discussed_options(root.get("pros-and-cons-of-the-options"), &anchors);
+    let unlisted_options = attach_discussion(options.as_mut(), discussed);
     Adr {
         format: InputFormat::Yadr,
         id,
@@ -105,6 +108,7 @@ fn normalize(id: Option<AdrId>, root: &YamlNode) -> Adr {
         context: text(root.get("context-and-problem-statement")),
         decision_drivers: texts(root.get("decision-drivers")),
         considered_options: options,
+        unlisted_options,
         outcome: outcome(root, &anchors),
         more_information: text(root.get("more-information")),
         references: Vec::new(),
@@ -133,12 +137,56 @@ fn considered_options(node: Option<&YamlNode>) -> Option<ConsideredOptions> {
     let node = node?;
     let options: Vec<ConsideredOption> = texts(Some(node))
         .into_iter()
-        .map(|title| ConsideredOption { title })
+        .map(|title| ConsideredOption {
+            title,
+            description: None,
+            arguments: Vec::new(),
+        })
         .collect();
     (!options.is_empty()).then(|| ConsideredOptions {
         span: node.span(),
         options,
     })
+}
+
+/// The entries of `pros-and-cons-of-the-options`, keyed by option ID or title.
+fn discussed_options(node: Option<&YamlNode>, anchors: &[(&str, &str)]) -> Vec<ConsideredOption> {
+    let Some(YamlNode::Mapping { entries, .. }) = node else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .filter_map(|(key, value)| {
+            let id = key.as_resolved_scalar()?;
+            let title = anchors
+                .iter()
+                .find(|(anchor, _)| *anchor == id)
+                .map_or(id, |(_, title)| *title);
+            let arguments = match value {
+                YamlNode::Mapping { entries, .. } => entries
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        let kind = match key.as_scalar()? {
+                            "pros" => ConsequenceKind::Positive,
+                            "neutral" => ConsequenceKind::Neutral,
+                            "cons" => ConsequenceKind::Negative,
+                            _ => return None,
+                        };
+                        Some((kind, texts(Some(value))))
+                    })
+                    .flat_map(|(kind, texts)| {
+                        texts.into_iter().map(move |text| Argument { kind, text })
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            Some(ConsideredOption {
+                title: Spanned::new(title.trim().to_owned(), key.span()),
+                description: text(value.get("description")),
+                arguments,
+            })
+        })
+        .collect()
 }
 
 fn outcome(root: &YamlNode, anchors: &[(&str, &str)]) -> Option<DecisionOutcome> {
@@ -291,6 +339,43 @@ mod tests {
         assert!(adr.more_information.is_some());
         assert!(adr.references.is_empty());
         assert!(parsed.yadr().is_some() && parsed.markdown().is_none());
+    }
+
+    #[test]
+    fn pros_and_cons_belong_to_their_options() {
+        let text = "considered-options:\n  - &pg PostgreSQL\n  - MongoDB\npros-and-cons-of-the-options:\n  pg:\n    description: relational\n    pros: [known]\n    neutral: [old]\n    cons: [migrations]\n  MongoDB:\n    pros: [flexible]\n  sqlite:\n    cons: [single writer]\n";
+        let adr = parse_text(text).adr;
+        let arguments: Vec<Vec<_>> = adr
+            .considered_options
+            .as_ref()
+            .expect("options")
+            .options
+            .iter()
+            .map(|o| {
+                o.arguments
+                    .iter()
+                    .map(|a| (a.kind, a.text.value.as_str()))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            arguments,
+            [
+                vec![
+                    (ConsequenceKind::Positive, "known"),
+                    (ConsequenceKind::Neutral, "old"),
+                    (ConsequenceKind::Negative, "migrations"),
+                ],
+                vec![(ConsequenceKind::Positive, "flexible")],
+            ]
+        );
+        let options = &adr.considered_options.as_ref().expect("options").options;
+        assert_eq!(
+            options[0].description.as_ref().map(|d| d.value.as_str()),
+            Some("relational")
+        );
+        assert_eq!(adr.unlisted_options.len(), 1);
+        assert_eq!(adr.unlisted_options[0].title.value, "sqlite");
     }
 
     #[test]

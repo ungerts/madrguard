@@ -253,6 +253,13 @@ option, justification, consequences, confirmation), more information, and
 references to other documents. Nothing is invented: absent elements stay
 `None` or empty.
 
+The pros and cons section (`pros-and-cons-of-the-options` in YADR) is
+attached to the considered options: each option carries its description and
+its positive, neutral and negative arguments. Sections are matched by title
+with the comparison that MG601 and MG602 use, YADR entries also by option ID.
+Options that are discussed without being listed are kept separately in
+`Adr::unlisted_options`.
+
 Each document is parsed at most once, lazily, when a rule first asks for it;
 the `Workspace` caches the result.
 
@@ -456,7 +463,7 @@ file says nothing about its neighbors.
 | `formats::madr` | Front matter split, one `pulldown-cmark` pass for headings, sections, blocks, list items, links and anchors, GitHub-style heading slugs, normalization |
 | `formats::yadr` | YADR parser on the YAML tree (option IDs from anchors, chosen option through aliases), Markdown links in string values located in the YAML source, YADR schema table and walker |
 | `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets; shared by MADR front matter and YADR |
-| `model` | Format-independent `Adr`: ID, title, metadata, context, drivers, options, outcome (chosen option, justification, consequences, confirmation), more information, references |
+| `model` | Format-independent `Adr`: ID, title, metadata, context, drivers, options (description, pros and cons) and their title comparison, outcome (chosen option, justification, consequences, confirmation), more information, references |
 | `links` | Format-neutral `Link`, destination classification and resolution (`/` = project root, non-portable paths such as drive letters, UNC and `file:`, percent-decoding) |
 | `workspace` | Lint targets, supporting documents, file system knowledge (exists / missing / unknown), complete directory listings, lazily cached parse results |
 | `resources` | `Requirements` (paths, documents, directories, URLs) and `ResourceResults` with seven `ResourceOutcome`s |
@@ -464,7 +471,7 @@ file says nothing about its neighbors.
 | `engine` | `Linter`: rule selection, requirement collection, format and completeness gating, execution, conversion to diagnostics |
 | `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` (non-overlapping edits) |
 | `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher` |
-| `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly |
+| `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly; SARIF mapping; `AdrOutput`, the content of a parsed ADR for display |
 
 **Spans and positions.** Spans are byte offsets into the UTF-8 text. The
 engine converts them into 1-based lines and 1-based columns counted in
@@ -527,6 +534,7 @@ is tested on the host with `cargo test`. `lib.rs` only converts values;
 |---|---|---|
 | `checkDocument` | `(path: string, text: string, config?: Config) => Report` | `Linter::check_document`; project-dependent checks are skipped |
 | `checkDocumentSarif` | `(path: string, text: string, config?: Config) => SarifLog` | As `checkDocument`, returned as SARIF 2.1.0 |
+| `parseDocument` | `(path: string, text: string, config?: Config) => ParsedAdr` | The normalized `Adr` for display (`output::AdrOutput`); no rules run |
 | `requirements` | `(input: WorkspaceInput) => Requirements` | `Linter::requirements` |
 | `checkWorkspace` | `(input: WorkspaceInput, resources?: ResourceResults) => Report` | `Linter::check_workspace`; without `resources`, external links are not judged |
 | `checkWorkspaceSarif` | `(input: WorkspaceInput, resources?: ResourceResults) => SarifLog` | As `checkWorkspace`, returned as SARIF 2.1.0 |
@@ -542,11 +550,19 @@ throws. The [crate README](../crates/madrguard-wasm/README.md) has usage
 examples, the Node.js example that answers requirements from disk, and an
 in-browser demo page.
 
+The demo page (`examples/web/index.html`) is a single static file without a
+build step besides the WebAssembly package. It calls `parseDocument` for the
+visual summary and `checkDocument` for the findings, and connects both to the
+editor through their spans, converted from UTF-8 byte offsets to UTF-16
+indices. Files opened with the button or by drag and drop are read in the
+browser and not uploaded.
+
 ## Reports and output
 
-The `Report` is the boundary between analysis and presentation. Everything
-the adapters show is derived from it; nothing in the core formats text for a
-terminal.
+The `Report` is the boundary between analysis and presentation. All findings
+the adapters show are derived from it; nothing in the core formats text for a
+terminal. The content of an ADR, as opposed to findings about it, is exposed
+separately as `output::AdrOutput`.
 
 ```mermaid
 flowchart TB
@@ -606,6 +622,10 @@ flowchart TB
   not a second model; the CLI (`--format sarif`) adds the project root's
   `file:` URI, and `checkDocumentSarif`/`checkWorkspaceSarif` return it
   without one ([ADR 0014](decisions/0014-provide-sarif-output.md)).
+* **`output::AdrOutput`** wraps the normalized `Adr` of one document with the
+  `complete` flag and the index of the chosen option among the considered
+  options. `parseDocument` returns it; no rules run, and it is not part of
+  the report schema.
 * The human, GitHub Actions and errorformat renderers read the `Report`
   directly (the human renderer also uses `Counts` for its summary). They are
   pure functions from report to string.

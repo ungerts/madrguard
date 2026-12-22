@@ -1,4 +1,5 @@
 use crate::diagnostics::Severity;
+use crate::model::{normalize_title, titles_match};
 use crate::rules::{Category, Check, DocumentContext, Formats, Needs, Rule, RuleMeta, Sink};
 
 pub(crate) const RULE: Rule = Rule {
@@ -30,14 +31,14 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     ) else {
         return;
     };
-    let wanted = normalize(&chosen.title.value);
+    let wanted = normalize_title(&chosen.title.value);
     if options.options.is_empty() || wanted.is_empty() {
         return;
     }
     if options
         .options
         .iter()
-        .any(|o| matches(&normalize(&o.title.value), &wanted))
+        .any(|o| titles_match(&normalize_title(&o.title.value), &wanted))
     {
         return;
     }
@@ -60,31 +61,6 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         ))
         .related(ctx.path().clone(), Some(options.span), "considered options"),
     );
-}
-
-pub(super) fn normalize(text: &str) -> String {
-    text.chars()
-        .map(|c| {
-            if c.is_alphanumeric() {
-                c.to_lowercase().next().unwrap_or(c)
-            } else {
-                ' '
-            }
-        })
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-pub(super) fn matches(option: &str, chosen: &str) -> bool {
-    option == chosen
-        || option
-            .strip_prefix(chosen)
-            .is_some_and(|rest| rest.starts_with(' '))
-        || chosen
-            .strip_prefix(option)
-            .is_some_and(|rest| rest.starts_with(' '))
 }
 
 #[cfg(test)]

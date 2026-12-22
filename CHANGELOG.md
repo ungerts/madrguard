@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- `parseDocument` in the WebAssembly bindings: the content of a MADR or YADR
+  document (metadata, options with pros and cons, chosen option, outcome) for
+  display.
+- The ADR model records descriptions, pros and cons of the considered
+  options, and options that are discussed without being listed.
+- The demo page shows the ADR as a visual summary beside its source, with
+  findings marked in place. ADR files can be opened with a button or by drag
+  and drop and downloaded after editing. The editor wraps lines, numbers them
+  and underlines findings.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
