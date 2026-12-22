@@ -246,6 +246,34 @@ should be the repository root, which it is unless `madrguard.toml` lives in
 a subdirectory. Skipped checks and inputs that could not be analyzed appear
 as tool notifications, not as alerts.
 
+### Shared configuration
+
+To use one central configuration in several repositories, check it out next to
+the ADRs and pass it with `--config`:
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          repository: my-org/adr-standards
+          ref: v1               # a tag or commit keeps runs reproducible
+          path: .adr-standards
+      - name: Lint ADRs
+        run: >
+          madrguard check docs/decisions
+          --config .adr-standards/madrguard.toml
+          --root .
+          --format github-actions
+```
+
+Pass `--root` as well: otherwise the directory of the configuration file
+becomes the project root, and `include`/`exclude` globs, `/`-links and paths
+in the output no longer refer to the repository. `--config` accepts local
+files only, not URLs. The file replaces the repository's own `madrguard.toml`;
+the two are not merged. Use command-line options such as `--ignore` for
+deviations in a single repository.
+
+### Other systems
+
 GitLab CI or other systems can consume `--format json`, `--format sarif` or
 `--format errorformat`. Network link checking is opt-in so that CI runs are
 deterministic; enable it in a separate, scheduled job if desired.

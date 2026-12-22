@@ -82,7 +82,9 @@ pub struct CheckArgs {
     pub paths: Vec<PathBuf>,
 
     /// Configuration file [default: nearest madrguard.toml upwards from PATH,
-    /// not beyond the root of the enclosing Git repository].
+    /// not beyond the root of the enclosing Git repository]. Replaces the
+    /// project's own madrguard.toml. If FILE is outside the project, also pass
+    /// `--root`, which otherwise defaults to the directory of FILE.
     #[arg(long, value_name = "FILE")]
     pub config: Option<PathBuf>,
 
