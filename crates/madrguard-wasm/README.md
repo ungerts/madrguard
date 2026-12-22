@@ -129,7 +129,9 @@ marked where they occur and listed in a second tab, where you can apply fixes
 and download them as a SARIF log. Click an element of the summary to select
 its source. Open your own ADR (optionally with a `madrguard.toml`) with the
 button or by dropping it on the page, and download the edited text; files are
-read in the browser and not uploaded. Build the package next to it and serve the folder over HTTP:
+read in the browser and not uploaded. Colors and type follow
+<https://adr.github.io/adr-templates/>, in light and dark mode; the page loads
+nothing from other sites. Build the package next to it and serve the folder over HTTP:
 
 ```shell
 wasm-pack build crates/madrguard-wasm --release --target web --out-dir examples/web/pkg
