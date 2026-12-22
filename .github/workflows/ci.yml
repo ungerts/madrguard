@@ -69,7 +69,7 @@ jobs:
           tool: wasm-pack
       - run: cargo check --locked -p madrguard-core --target wasm32-unknown-unknown
       - name: Run binding tests in Node.js
-        run: wasm-pack test --node crates/madrguard-wasm -- --locked
+        run: wasm-pack test --node crates/madrguard-wasm --locked
       - name: Build packages
         run: |
           for target in web nodejs; do
