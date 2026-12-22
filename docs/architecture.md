@@ -160,7 +160,7 @@ How each adapter answers the requirements:
 | `documents` | Read from disk and added as supporting documents | `supporting` |
 | `directories` | Listed only below directory arguments, then marked listed | entries in `files`/`directories` plus `listed` |
 | `urls` | Checked by `network.rs` only with `links.network` / `--check-links` | Checked by the host if it wants, passed as `resources` |
-| Result | Rendered by a CLI renderer; exit code from the report | JavaScript object in the JSON report shape |
+| Result | Rendered by a CLI renderer (including SARIF); exit code from the report | JavaScript object in the JSON report shape, or a SARIF log |
 
 ## Parsing and normalization
 
@@ -487,7 +487,7 @@ fixed files, and the process exit code.
 | `project` | Configuration discovery (`madrguard.toml` upward from the first path, or `--config`), root resolution (`--root`), conversion between native paths and `RelPath` |
 | `load` | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
-| `render` | `Renderer` trait with human, JSON, GitHub Actions and errorformat implementations; rule listings and explanations |
+| `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat and SARIF implementations; rule listings and explanations |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
 The `check` command:
@@ -526,8 +526,10 @@ is tested on the host with `cargo test`. `lib.rs` only converts values;
 | Function | Signature | Behavior |
 |---|---|---|
 | `checkDocument` | `(path: string, text: string, config?: Config) => Report` | `Linter::check_document`; project-dependent checks are skipped |
+| `checkDocumentSarif` | `(path: string, text: string, config?: Config) => SarifLog` | As `checkDocument`, returned as SARIF 2.1.0 |
 | `requirements` | `(input: WorkspaceInput) => Requirements` | `Linter::requirements` |
 | `checkWorkspace` | `(input: WorkspaceInput, resources?: ResourceResults) => Report` | `Linter::check_workspace`; without `resources`, external links are not judged |
+| `checkWorkspaceSarif` | `(input: WorkspaceInput, resources?: ResourceResults) => SarifLog` | As `checkWorkspace`, returned as SARIF 2.1.0 |
 | `applyFixes` | `(text: string, fixes: Fix[]) => FixResult` | `apply_fixes` |
 | `rules` | `() => RuleInfo[]` | Same structure as `madrguard rules --format json` |
 | `version` | `() => string` | The madrguard version |
@@ -554,10 +556,12 @@ flowchart TB
         fail["OperationalFailure"]
         report["Report"]
         envelope["output::ReportOutput<br/>schema_version, tool,<br/>summary from output::Counts,<br/>flattened Report"]
+        sarif["output::sarif::SarifLog<br/>SARIF 2.1.0 mapping"]
         diag --> report
         skip --> report
         fail --> report
         report --> envelope
+        report --> sarif
     end
 
     subgraph cli["madrguard-cli renderers"]
@@ -565,6 +569,7 @@ flowchart TB
         gh["GitHub Actions"]
         ef["errorformat"]
         json["JSON via serde_json"]
+        sarifr["SARIF via serde_json"]
     end
 
     subgraph wasm["madrguard-wasm"]
@@ -576,6 +581,8 @@ flowchart TB
     report --> ef
     envelope --> json
     envelope --> jsobj
+    sarif --> sarifr
+    sarif --> jsobj
 ```
 
 * **Report** contains diagnostics, skipped checks, operational failures and
@@ -592,6 +599,13 @@ flowchart TB
   this same type, so `madrguard check --format json` and `checkWorkspace`
   share one schema. `output::rule_entries` likewise backs both
   `madrguard rules --format json` and `rules()`.
+* **`output::sarif::SarifLog`** maps the same report to SARIF 2.1.0 for
+  code scanning services and IDEs: all registered rules as descriptors,
+  diagnostics as results, skipped checks and operational failures as tool
+  notifications, the summary as run properties. It is an additional view,
+  not a second model; the CLI (`--format sarif`) adds the project root's
+  `file:` URI, and `checkDocumentSarif`/`checkWorkspaceSarif` return it
+  without one ([ADR 0014](decisions/0014-provide-sarif-output.md)).
 * The human, GitHub Actions and errorformat renderers read the `Report`
   directly (the human renderer also uses `Counts` for its summary). They are
   pure functions from report to string.
@@ -644,7 +658,6 @@ The engine does not change.
 The following are possible extensions, not implemented features. They can
 build on `Report`, the span model and the two-phase lifecycle:
 
-* **SARIF**: a new CLI renderer and `CheckFormat` variant.
 * **Language Server Protocol and IDE integrations**: on top of the core or
   the WebAssembly bindings. LSP positions count UTF-16 code units by default,
   so byte spans or scalar-value columns must be converted; they do not map

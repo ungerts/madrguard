@@ -1,14 +1,16 @@
 //! Report renderers.
 //!
 //! Each output format implements [`Renderer`]. Renderers are pure: they turn
-//! a [`Report`] into a string and never print. Adding a format (for example
-//! SARIF) means adding one implementation and one [`CheckFormat`] variant.
+//! a [`Report`] into a string and never print. Adding a format means adding
+//! one implementation and one [`CheckFormat`] variant; structured formats
+//! (JSON, SARIF) serialize mappings defined in `madrguard_core::output`.
 
 mod errorformat;
 mod github;
 mod human;
 mod json;
 pub mod rules;
+mod sarif;
 
 use std::path::Path;
 
@@ -67,6 +69,7 @@ pub fn renderer(format: CheckFormat) -> Box<dyn Renderer> {
         CheckFormat::Json => Box::new(json::Json),
         CheckFormat::GithubActions => Box::new(github::GithubActions),
         CheckFormat::Errorformat => Box::new(errorformat::Errorformat),
+        CheckFormat::Sarif => Box::new(sarif::Sarif),
     }
 }
 

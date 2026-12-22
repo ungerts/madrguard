@@ -125,6 +125,7 @@ footer a{color:inherit}
     <div class="actions">
       <button id="fixall" type="button">Apply all fixes</button>
       <button id="copy" type="button" class="ghost">Copy JSON report</button>
+      <button id="sarif" type="button" class="ghost" disabled title="The same findings as a SARIF 2.1.0 log, for code scanning tools and IDEs">Download SARIF</button>
       <button id="reset" type="button" class="ghost">Reset example</button>
     </div>
   </section>
@@ -153,7 +154,7 @@ footer a{color:inherit}
 </footer>
 
 <script type="module">
-import init, { checkDocument, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
+import init, { checkDocument, checkDocumentSarif, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
 {
 const SAMPLES = [
  {
@@ -211,9 +212,11 @@ function where(loc) {
   return loc.start ? `line ${loc.start.line}, column ${loc.start.column}` : "whole file";
 }
 
+const configArg = () => (state.config.trim() ? state.config : undefined);
+
 function check() {
   if (!ready) return;
-  let cfg = state.config.trim() ? state.config : undefined;
+  const cfg = configArg();
   try {
     report = checkDocument(state.path.trim(), state.text, cfg);
     $("cfgerr").textContent = "";
@@ -225,6 +228,7 @@ function check() {
     $("results").innerHTML = `<div class="empty">${esc(msg)}</div>`;
     $("skipped").innerHTML = ""; $("skipsum").textContent = "Skipped checks";
     $("fixall").disabled = true;
+    $("sarif").disabled = true;
     return;
   }
   draw();
@@ -253,6 +257,7 @@ function draw() {
   }
   $("skipsum").textContent = `Skipped checks (${report.skipped.length})`;
   $("skipped").innerHTML = report.skipped.map((k) => `<li><code>${esc(k.rule_id)}</code> ${esc(k.reason)} · ${where(k.location)}</li>`).join("");
+  $("sarif").disabled = false;
   $("fixall").disabled = s.fixable === 0;
   $("fixall").textContent = s.fixable ? `Apply all fixes (${s.fixable})` : "Apply all fixes";
   hit();
@@ -336,6 +341,20 @@ $("copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(JSON.stringify(report, null, 2)); $("copy").textContent = "Copied"; }
   catch { $("copy").textContent = "Copy failed"; }
   setTimeout(() => ($("copy").textContent = "Copy JSON report"), 1600);
+});
+$("sarif").addEventListener("click", () => {
+  if (!report) return;
+  // Built from the same input as the report shown; nothing leaves the page.
+  const path = state.path.trim();
+  const log = checkDocumentSarif(path, state.text, configArg());
+  const blob = new Blob([JSON.stringify(log, null, 2) + "\n"], { type: "application/sarif+json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${(path.split("/").pop() || "report").replace(/\.[^.]*$/, "")}.sarif`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 addEventListener("claude:export", (e) => e.detail.setRows("#rulelist", [...ruleMap.values()].map((r) => ({
   ID: r.id, Name: r.name, Category: r.category, Severity: r.default_severity, Summary: r.summary, Fixable: r.fixable ? "yes" : "no",

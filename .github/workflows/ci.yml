@@ -77,7 +77,7 @@ jobs:
               --out-dir "../../target/wasm-pkg/$target" -- --locked
           done
       - name: Smoke-test the Node.js package
-        run: node crates/madrguard-wasm/examples/node/check.cjs docs/decisions/*.md
+        run: node crates/madrguard-wasm/examples/node/check.cjs --sarif target/wasm-example.sarif docs/decisions/*.md
       - uses: actions/upload-artifact@v4
         with:
           name: madrguard-wasm-web

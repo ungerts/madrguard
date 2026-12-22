@@ -3,7 +3,10 @@
 
 #![cfg(target_arch = "wasm32")]
 
-use madrguard_wasm::{apply_fixes, check_document, check_workspace, requirements, rules, version};
+use madrguard_wasm::{
+    apply_fixes, check_document, check_document_sarif, check_workspace, check_workspace_sarif,
+    requirements, rules, version,
+};
 use serde_json::{Value, json};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test;
@@ -119,4 +122,31 @@ fn applies_fixes_with_non_ascii_text() {
     let fixed = result["text"].as_str().expect("text");
     assert!(fixed.starts_with("# Größe wählen"));
     assert!(!fixed.contains("Welche?   "));
+}
+
+#[wasm_bindgen_test]
+fn returns_sarif_logs() {
+    let log = rust(
+        check_document_sarif("docs/decisions/0001-use-postgresql.md", INCOMPLETE, None)
+            .expect("ok"),
+    );
+    assert_eq!(log["version"], "2.1.0");
+    let run = &log["runs"][0];
+    assert_eq!(run["tool"]["driver"]["name"], "madrguard");
+    let ids: Vec<&str> = run["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .map(|r| r["ruleId"].as_str().expect("id"))
+        .collect();
+    assert_eq!(ids, ["MG103", "MG104"]);
+
+    let input = js(&json!({
+        "targets": [{ "path": "docs/decisions/0001-x.md", "text": INCOMPLETE }],
+    }));
+    let log = rust(check_workspace_sarif(input, None).expect("ok"));
+    assert_eq!(
+        log["runs"][0]["invocations"][0]["executionSuccessful"],
+        true
+    );
 }

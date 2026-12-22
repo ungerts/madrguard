@@ -3,6 +3,11 @@
 //! The CLI's `--format json`, `rules --format json` and the WebAssembly
 //! bindings produce the same structures, so consumers can rely on one schema.
 //! This module only defines data; serializing it to text is up to the caller.
+//!
+//! [`sarif`] maps the same report to SARIF 2.1.0, an additional standardized
+//! format; the [`Report`] stays the only internal model.
+
+pub mod sarif;
 
 use serde::Serialize;
 
@@ -17,6 +22,13 @@ pub const TOOL_NAME: &str = "madrguard";
 
 /// Version of the tool as reported in [`ReportOutput`].
 pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Home page of the tool.
+pub const TOOL_INFORMATION_URI: &str = "https://github.com/ungerts/madrguard";
+
+/// Rule reference; each rule has an anchor such as `#mg101-missing-title`.
+pub const RULES_DOCUMENTATION_URI: &str =
+    "https://github.com/ungerts/madrguard/blob/main/docs/rules/README.md";
 
 /// Counts of diagnostics by severity.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

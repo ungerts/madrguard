@@ -111,6 +111,13 @@ export interface Report {
 
 export interface FixResult { text: string; applied: number; skipped: number; }
 
+/**
+ * A SARIF 2.1.0 log with one run, as `madrguard check --format sarif`
+ * produces it, but without `originalUriBaseIds`: artifact URIs are relative
+ * to `%SRCROOT%`, the project root.
+ */
+export type SarifLog = Record<string, unknown> & { version: "2.1.0"; runs: Record<string, unknown>[] };
+
 /** The same structure as `madrguard rules --format json`. */
 export type RuleInfo = Record<string, unknown> & { id: string; name: string };
 "#;
@@ -170,6 +177,22 @@ pub fn check_document(
     to_js(&result.output())
 }
 
+/// Like `checkDocument`, but returns the report as a SARIF 2.1.0 log.
+///
+/// # Errors
+///
+/// Throws for an invalid path or configuration.
+#[wasm_bindgen(js_name = checkDocumentSarif, unchecked_return_type = "SarifLog")]
+pub fn check_document_sarif(
+    path: &str,
+    text: &str,
+    #[wasm_bindgen(unchecked_optional_param_type = "Config")] config: Option<JsValue>,
+) -> Result<JsValue, JsError> {
+    let config: Option<ConfigInput> = optional(config, "configuration")?;
+    let result = api::check_document(path, text, config).map_err(api_error)?;
+    to_js(&result.sarif())
+}
+
 /// What the engine needs to know about the project (unknown paths, document
 /// contents, directory listings, external URLs) before `checkWorkspace`.
 ///
@@ -200,6 +223,23 @@ pub fn check_workspace(
         optional(resources, "resource results")?;
     let result = api::check_workspace(input, resources).map_err(api_error)?;
     to_js(&result.output())
+}
+
+/// Like `checkWorkspace`, but returns the report as a SARIF 2.1.0 log.
+///
+/// # Errors
+///
+/// Throws for invalid input or configuration.
+#[wasm_bindgen(js_name = checkWorkspaceSarif, unchecked_return_type = "SarifLog")]
+pub fn check_workspace_sarif(
+    #[wasm_bindgen(unchecked_param_type = "WorkspaceInput")] input: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ResourceResults")] resources: Option<JsValue>,
+) -> Result<JsValue, JsError> {
+    let input: WorkspaceInput = from_js(input, "workspace input")?;
+    let resources: Option<BTreeMap<String, ResourceOutcome>> =
+        optional(resources, "resource results")?;
+    let result = api::check_workspace(input, resources).map_err(api_error)?;
+    to_js(&result.sarif())
 }
 
 /// Applies fixes taken from diagnostics of a report on `text`. Fixes that

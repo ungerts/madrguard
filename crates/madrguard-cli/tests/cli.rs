@@ -310,6 +310,140 @@ fn json_output_is_structured_and_deterministic() {
     );
 }
 
+/// Validates a SARIF log against the official SARIF 2.1.0 JSON schema,
+/// vendored from the OASIS site so the test runs offline.
+fn assert_valid_sarif(sarif: &serde_json::Value) {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("schemas/sarif-schema-2.1.0.json")).expect("schema");
+    let validator = jsonschema::validator_for(&schema).expect("valid schema");
+    let errors: Vec<String> = validator
+        .iter_errors(sarif)
+        .map(|e| format!("{} at {}", e, e.instance_path()))
+        .collect();
+    assert!(errors.is_empty(), "invalid SARIF:\n{}", errors.join("\n"));
+}
+
+#[test]
+fn sarif_output_is_valid_and_deterministic() {
+    let dir = project(&[
+        ("adr/0001-x.md", "# A\n\n# B\n"),
+        ("adr/0002-y.md", "- x\n"),
+    ]);
+    let run = || {
+        madrguard(dir.path())
+            .args(["check", "adr", "--format", "sarif"])
+            .assert()
+            .code(1)
+            .get_output()
+            .stdout
+            .clone()
+    };
+    let first = run();
+    assert_eq!(first, run());
+    let sarif: serde_json::Value = serde_json::from_slice(&first).expect("valid json");
+    assert_valid_sarif(&sarif);
+    assert_eq!(sarif["version"], "2.1.0");
+    let run = &sarif["runs"][0];
+    assert_eq!(run["tool"]["driver"]["name"], "madrguard");
+    let root = run["originalUriBaseIds"]["%SRCROOT%"]["uri"]
+        .as_str()
+        .expect("root uri");
+    assert!(root.starts_with("file://") && root.ends_with('/'), "{root}");
+    assert_eq!(run["invocations"][0]["executionSuccessful"], true);
+    let results = run["results"].as_array().expect("results");
+    let multiple_titles = results
+        .iter()
+        .find(|r| r["ruleId"] == "MG109")
+        .expect("MG109 result");
+    assert_eq!(multiple_titles["level"], "error");
+    let location = &multiple_titles["locations"][0]["physicalLocation"];
+    assert_eq!(location["artifactLocation"]["uri"], "adr/0001-x.md");
+    assert_eq!(location["artifactLocation"]["uriBaseId"], "%SRCROOT%");
+    assert_eq!(location["region"]["startLine"], 3);
+    let index = multiple_titles["ruleIndex"].as_u64().expect("index") as usize;
+    assert_eq!(run["tool"]["driver"]["rules"][index]["id"], "MG109");
+    assert_eq!(
+        run["properties"]["summary"]["errors"]
+            .as_u64()
+            .unwrap_or_default() as usize
+            + run["properties"]["summary"]["warnings"]
+                .as_u64()
+                .unwrap_or_default() as usize,
+        results.len()
+    );
+
+    // The exit code does not depend on the format.
+    madrguard(dir.path())
+        .args([
+            "check",
+            "adr",
+            "--format",
+            "sarif",
+            "--fail-on",
+            "error",
+            "--select",
+            "MG4",
+        ])
+        .assert()
+        .code(0);
+}
+
+#[test]
+fn sarif_reports_failures_as_unsuccessful_execution() {
+    let dir = project(&[]);
+    fs::create_dir_all(dir.path().join("adr")).expect("mkdir");
+    fs::write(dir.path().join("adr/0001-x.md"), [0xff, 0xfe, 0x00]).expect("write");
+    let output = madrguard(dir.path())
+        .args(["check", "adr", "--format", "sarif"])
+        .assert()
+        .code(2)
+        .get_output()
+        .stdout
+        .clone();
+    let sarif: serde_json::Value = serde_json::from_slice(&output).expect("valid json");
+    assert_valid_sarif(&sarif);
+    let invocation = &sarif["runs"][0]["invocations"][0];
+    assert_eq!(invocation["executionSuccessful"], false);
+    let notification = &invocation["toolExecutionNotifications"][0];
+    assert_eq!(notification["level"], "error");
+    assert!(
+        notification["message"]["text"]
+            .as_str()
+            .is_some_and(|m| m.contains("not valid UTF-8"))
+    );
+}
+
+#[test]
+fn sarif_lists_skipped_checks_as_notifications() {
+    // Loopback addresses are refused without a request: a skipped check.
+    let text = format!("{VALID}\nSee [local](http://127.0.0.1:9/adr).\n");
+    let dir = project(&[("adr/0001-x.md", &text), ("adr/0001-y.md", VALID)]);
+    let output = madrguard(dir.path())
+        .args(["check", "adr", "--check-links", "--format", "sarif"])
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let sarif: serde_json::Value = serde_json::from_slice(&output).expect("valid json");
+    assert_valid_sarif(&sarif);
+    let run = &sarif["runs"][0];
+    let notification = &run["invocations"][0]["toolExecutionNotifications"][0];
+    assert_eq!(notification["level"], "note");
+    assert_eq!(notification["associatedRule"]["id"], "MG305");
+    let results = run["results"].as_array().expect("results");
+    assert!(results.iter().all(|r| r["ruleId"] != "MG305"));
+    assert!(results.iter().any(|r| r.get("relatedLocations").is_some()));
+}
+
+#[test]
+fn sarif_schema_check_rejects_invalid_logs() {
+    let result = std::panic::catch_unwind(|| {
+        assert_valid_sarif(&serde_json::json!({ "version": "2.1.0", "runs": [{}] }));
+    });
+    assert!(result.is_err(), "a run without `tool` must be rejected");
+}
+
 #[test]
 fn github_actions_and_errorformat_output() {
     let dir = project(&[("adr/0001-x.md", "# A\n\n# B\n")]);

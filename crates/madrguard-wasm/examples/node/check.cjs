@@ -1,9 +1,10 @@
 // Smoke test and usage example for the Node.js build of madrguard-wasm.
 //
 //   wasm-pack build crates/madrguard-wasm --target nodejs --out-dir ../../target/wasm-pkg/nodejs
-//   node crates/madrguard-wasm/examples/node/check.cjs [file.md ...]
+//   node crates/madrguard-wasm/examples/node/check.cjs [--sarif out.sarif] [file.md ...]
 //
-// Without arguments, a built-in sample is checked. Set MADRGUARD_WASM_PKG to
+// Without files, a built-in sample is checked. `--sarif` also writes the
+// result as a SARIF 2.1.0 log. Set MADRGUARD_WASM_PKG to
 // load the package from another directory. Exits with 1 when diagnostics
 // reach the configured `fail_on` severity, like the CLI.
 
@@ -24,7 +25,19 @@ const SAMPLE = `# Use PostgreSQL
 Which database should we use?
 `;
 
-const targets = process.argv.slice(2).map((file) => ({
+const args = process.argv.slice(2);
+let sarifFile;
+const sarifAt = args.indexOf("--sarif");
+if (sarifAt >= 0) {
+  sarifFile = args[sarifAt + 1];
+  if (!sarifFile) {
+    console.error("--sarif needs a file name");
+    process.exit(2);
+  }
+  args.splice(sarifAt, 2);
+}
+
+const targets = args.map((file) => ({
   // Paths are project-relative with "/" separators.
   path: path.relative(process.cwd(), file).split(path.sep).join("/"),
   text: fs.readFileSync(file, "utf8"),
@@ -49,6 +62,11 @@ input.supporting = needed.documents
   .map((p) => ({ path: p, text: fs.readFileSync(p, "utf8") }));
 
 const report = madrguard.checkWorkspace(input);
+if (sarifFile) {
+  // The same report as SARIF; artifact URIs are relative to %SRCROOT%.
+  const log = madrguard.checkWorkspaceSarif(input);
+  fs.writeFileSync(sarifFile, JSON.stringify(log, null, 2) + "\n");
+}
 
 console.log(`madrguard ${madrguard.version()} (WebAssembly)`);
 for (const d of report.diagnostics) {

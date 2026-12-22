@@ -56,6 +56,7 @@ madrguard check docs/decisions/0001-use-rust.md
 madrguard check docs/decisions --format json --output report.json
 madrguard check docs/decisions --format github-actions
 madrguard check docs/decisions --format errorformat
+madrguard check docs/decisions --format sarif --output madrguard.sarif
 
 # Select or ignore rules by ID, ID prefix or name
 madrguard check docs/decisions --select MG1,MG2 --ignore section-order
@@ -207,7 +208,25 @@ jobs:
         run: madrguard check docs/decisions --format github-actions
 ```
 
-GitLab CI or other systems can consume `--format json` or
+To show findings as code scanning alerts instead, upload a SARIF 2.1.0 log:
+
+```yaml
+      - name: Lint ADRs
+        run: madrguard check docs/decisions --format sarif --output madrguard.sarif
+      - name: Upload results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: madrguard.sarif
+```
+
+The job needs the `security-events: write` permission. Artifact paths in
+the log are relative to the project root (`%SRCROOT%`), so the project root
+should be the repository root, which it is unless `madrguard.toml` lives in
+a subdirectory. Skipped checks and inputs that could not be analyzed appear
+as tool notifications, not as alerts.
+
+GitLab CI or other systems can consume `--format json`, `--format sarif` or
 `--format errorformat`. Network link checking is opt-in so that CI runs are
 deterministic; enable it in a separate, scheduled job if desired.
 

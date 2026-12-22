@@ -81,6 +81,12 @@ from the file system.
 returns the same structure as `madrguard rules --format json`; `version()`
 returns the madrguard version.
 
+`checkDocumentSarif` and `checkWorkspaceSarif` take the same arguments and
+return the report as a SARIF 2.1.0 log, like `madrguard check --format
+sarif`. Artifact URIs are relative to `%SRCROOT%` (the project root); unlike
+the CLI, the log does not declare its absolute location.
+The Node.js example writes one with `--sarif out.sarif`.
+
 Positions: `span` holds byte offsets into the UTF-8 encoding of the text;
 `start`/`end` hold 1-based lines and 1-based columns counted in Unicode
 scalar values. JavaScript strings index UTF-16 code units, so convert before
@@ -98,8 +104,8 @@ Overlapping fixes are skipped; check the fixed text again to get them.
 ## Demo page
 
 [`examples/web/index.html`](examples/web/index.html) is an in-browser
-playground: edit an ADR, see findings as you type, jump to them and apply
-fixes. Build the package next to it and serve the folder over HTTP:
+playground: edit an ADR, see findings as you type, jump to them, apply
+fixes, and download the findings as a SARIF log. Build the package next to it and serve the folder over HTTP:
 
 ```shell
 wasm-pack build crates/madrguard-wasm --release --target web --out-dir examples/web/pkg

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use madrguard_core::output::ReportOutput;
+use madrguard_core::output::sarif::SarifLog;
 use madrguard_core::{
     Config, Fix, Linter, RelPath, Report, Requirements, ResourceOutcome, ResourceResults, Severity,
     SourceDocument, Workspace,
@@ -169,6 +170,14 @@ impl CheckResult {
     #[must_use]
     pub fn output(&self) -> ReportOutput<'_> {
         ReportOutput::new(&self.report, self.fail_on, 0)
+    }
+
+    /// The report as a SARIF 2.1.0 log, identical to `madrguard check
+    /// --format sarif` except that no root URI is declared: paths stay
+    /// relative to `%SRCROOT%`.
+    #[must_use]
+    pub fn sarif(&self) -> SarifLog {
+        SarifLog::new(&self.report, self.fail_on, 0)
     }
 }
 
@@ -418,5 +427,25 @@ mod tests {
         assert_eq!(value["tool"]["name"], "madrguard");
         assert_eq!(value["summary"]["fixes_applied"], 0);
         assert_eq!(value["diagnostics"].as_array().map(Vec::len), Some(2));
+    }
+
+    #[test]
+    fn sarif_maps_the_same_report() {
+        let result = check_document("docs/decisions/0001-x.md", INCOMPLETE, None).expect("ok");
+        let value = serde_json::to_value(result.sarif()).expect("serializable");
+        assert_eq!(value["version"], "2.1.0");
+        let run = &value["runs"][0];
+        assert!(run.get("originalUriBaseIds").is_none());
+        let rule_ids: Vec<&str> = run["results"]
+            .as_array()
+            .expect("results")
+            .iter()
+            .map(|r| r["ruleId"].as_str().expect("id"))
+            .collect();
+        assert_eq!(rule_ids, ids(&result.report));
+        assert_eq!(
+            run["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            "docs/decisions/0001-x.md"
+        );
     }
 }
