@@ -15,6 +15,10 @@ madrguard is inspired by [madrlint](https://github.com/adr/madrlint) and
 covers its documented rules, with its own implementation, rule IDs and CLI
 (see [migration from madrlint](docs/madrlint-migration.md)).
 
+![The madrguard playground: the ADR source with marked findings on the left, the decision and its options as a tree on the right](docs/images/playground.png)
+
+The [playground](#playground) runs the linter in the browser.
+
 ## Installation
 
 Prebuilt binaries for Linux (x86_64), Windows (x86_64) and macOS (Apple
@@ -91,6 +95,22 @@ docs/decisions/0004-use-rest.md:16:1: warning[MG108] the chosen option `REST` ha
 
 Found 1 problem (0 errors, 1 warning, 0 info) in 4 documents checked.
 ```
+
+### Playground
+
+The playground shows one ADR beside its source as a decision tree, marks
+findings while you type and applies fixes. It runs entirely in the browser;
+files are not uploaded. It is not hosted yet. To run it locally, install
+[wasm-pack](https://github.com/drager/wasm-pack) and use a clone of this
+repository:
+
+```shell
+wasm-pack build crates/madrguard-wasm --release --target web --out-dir examples/web/pkg
+python -m http.server --directory crates/madrguard-wasm/examples/web 8000
+```
+
+Then open <http://localhost:8000/>. See the
+[WebAssembly README](crates/madrguard-wasm/README.md#demo-page) for details.
 
 ### Exit codes
 
@@ -246,7 +266,9 @@ those facts from disk and, if enabled, from the network.
 * Supported: MADR 4 in Markdown (`.md`, `.markdown`); YADR 0.1.0 (`.yaml`,
   `.yml`) when enabled in `files.formats`.
 * WebAssembly bindings are built as CI artifacts, not yet published to npm.
-* Not yet supported: editor/LSP integration, SARIF output.
+* Not yet supported: editor/LSP integration.
+* The playground checks one ADR at a time, so rules about other files (such as
+  link targets and duplicate numbers) are skipped or do not apply there.
 * The justification check (MG108) is a keyword heuristic.
 * Network link checking does not use HTTP proxies yet.
 * See [CHANGELOG.md](CHANGELOG.md) and the

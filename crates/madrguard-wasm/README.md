@@ -122,6 +122,8 @@ Overlapping fixes are skipped; check the fixed text again to get them.
 
 ## Demo page
 
+![The madrguard playground: the ADR source with marked findings on the left, the decision and its options as a tree on the right](../../docs/images/playground.png)
+
 [`examples/web/index.html`](examples/web/index.html) is an in-browser
 playground: edit an ADR and see it beside the source as a decision tree (the
 decision, connected to the options with their pros and cons, the chosen path
