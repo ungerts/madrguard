@@ -125,7 +125,7 @@ Overlapping fixes are skipped; check the fixed text again to get them.
 [`examples/web/index.html`](examples/web/index.html) is an in-browser
 playground: edit an ADR and see it beside the source as a decision tree (the
 decision, connected to the options with their pros and cons, the chosen path
-emphasized), followed by context and drivers. Findings are
+emphasized in the color of the status), followed by context and drivers. Findings are
 marked where they occur and listed in a second tab, where you can apply fixes
 and download them as a SARIF log. Click an element of the summary to select
 its source. Open your own ADR (optionally with a `madrguard.toml`) with the
