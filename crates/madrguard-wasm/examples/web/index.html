@@ -59,8 +59,7 @@ h1 svg{width:30px;height:30px}
 
 /* Workspace: two panes that scroll on their own */
 .tool{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:20px;height:max(100dvh - 166px,min(125dvh,980px));min-height:540px}
-.pane{display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:0 10px 30px #1a237e2e}
-.pane.edit{background:var(--sunk)}
+.pane{display:flex;flex-direction:column;background:var(--bg);border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px light-dark(#dcdfee,#3a3e4d),0 10px 30px #1a237e2e}
 .head{display:flex;align-items:center;gap:4px;height:50px;flex:none;padding:0 8px;border-bottom:1px solid var(--line)}
 .head input{flex:1;min-height:36px;border-color:transparent;background:none;font:14px var(--mono);padding-inline:10px;text-overflow:ellipsis}
 .head input:hover{border-color:var(--line)}
@@ -69,35 +68,42 @@ h1 svg{width:30px;height:30px}
 @media(max-width:560px){body{background-size:100% 330px}.top>div{flex-basis:100%}.wrap{padding-inline:16px}.site .wrap{gap:0}h1{font-size:16px;gap:8px}.site a{padding:0 7px}.pick{flex:1}.pick>span{display:none}.pick select{width:100%}}
 @media(max-width:480px){h1 .long{display:none}}
 
-/* Editor: the textarea lies over a copy of the text that draws line numbers
-   and underlines findings. Both must wrap identically. */
-.code{position:relative;flex:1;overflow:hidden}
-#text,#back{font:14px/1.65 var(--mono);padding:14px 14px 14px 56px;margin:0;border:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:2;letter-spacing:0}
-#text{position:absolute;inset:0;width:100%;height:100%;resize:none;background:none;border-radius:0;overflow-y:scroll;overflow-x:hidden}
+/* Editor: the textarea is transparent and lies over a copy of the text that
+   draws colors, line numbers and findings. Both must wrap identically, so
+   tokens differ in color only. */
+/* The line number column has the color and dots of the poster beside it. */
+.code{position:relative;flex:1;overflow:hidden;background:radial-gradient(#ffffff1f 1.2px,transparent 1.3px) 0 0/20px 20px,#222c7c;background-size:20px 20px}
+.code::before{content:"";position:absolute;inset:0 0 0 58px;background:var(--bg)}
+#text,#back{font:14px/1.65 var(--mono);padding:14px 14px 14px 72px;margin:0;border:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;tab-size:2;letter-spacing:0}
+#text{position:absolute;inset:0;width:100%;height:100%;resize:none;background:none;color:transparent;caret-color:var(--ink);border-radius:0;overflow-y:scroll;overflow-x:hidden}
 #text:focus-visible{outline:0}
-.pane.edit:has(#text:focus){border-color:var(--accent)}
-#back{position:absolute;top:0;left:0;color:transparent;pointer-events:none;counter-reset:ln}
+.pane.edit:has(#text:focus){box-shadow:0 0 0 2px var(--node),0 10px 30px #1a237e2e}
+#back{position:absolute;top:0;left:0;color:var(--ink);pointer-events:none;counter-reset:ln}
 #back>div{position:relative;counter-increment:ln;min-height:1.65em}
-#back>div::before{content:counter(ln);position:absolute;left:-52px;width:36px;text-align:right;color:var(--soft);opacity:.75;font-size:12px}
-#back>div.has::before{opacity:1;font-weight:700;color:var(--warn)}
-#back>div.has.error::before{color:var(--bad)}
-#back span{border-radius:2px;text-decoration:underline wavy;text-decoration-thickness:1.5px;text-underline-offset:4px;text-decoration-skip-ink:none}
+#back>div::before{content:counter(ln);position:absolute;left:-62px;top:1px;width:40px;padding-right:7px;border-radius:4px;text-align:right;color:#c0c8ff;font-size:12px;line-height:21px}
+#back>div.has::before{background:#ffd740;color:#10163f;font-weight:700}
+#back>div.has.error::before{background:#ff8a80}
+#back>div.head-line{background:var(--tint);border-radius:4px;box-shadow:-6px 0 var(--tint)}
+#back :is(.error,.warning,.info){border-radius:2px;text-decoration:underline wavy;text-decoration-thickness:1.5px;text-underline-offset:4px;text-decoration-skip-ink:none}
 #back .error{background:var(--badbg);text-decoration-color:var(--bad)}
 #back .warning,#back .info{background:var(--warnbg);text-decoration-color:var(--warn)}
-#back>div.error,#back>div.warning,#back>div.info{background:none}
-#text::selection{background:color-mix(in srgb,var(--node) 32%,transparent)}
-#cfgbox{border-top:1px solid var(--line);padding:12px 18px;font-size:14px;max-height:55%;overflow:auto}
+#back>div:is(.error,.warning,.info){text-decoration:none}#back>div:is(.error,.warning,.info):not(.head-line){background:none}
+#back .t-head{color:light-dark(#303fa1,#b5c1ff)}#back .t-key{color:light-dark(#7b1fa2,#d9a5ea)}#back .t-mark{color:light-dark(#b43c00,#ffd740)}#back .t-link{color:light-dark(#01639c,#80d8ff)}#back .t-code{color:light-dark(#00695c,#7fd8cb)}#back .t-dim{color:var(--soft)}#back .t-good{color:var(--good)}#back .t-bad{color:var(--bad)}
+@media(forced-colors:active){#text{color:FieldText}#back{visibility:hidden}}
+#text::selection{background:#526cfe4d;color:transparent}
+#cfgbox{color-scheme:dark;--bg:#161d57;--ink:#fff;--soft:#c0c8ff;--line:#5563c4;--bad:#ff9e94;background:#222c7c;color:var(--ink);padding:12px 18px;font-size:14px;max-height:55%;overflow:auto}
 #config{display:block;width:100%;height:150px;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);font:14px/1.6 var(--mono);resize:vertical}
 #cfgerr{color:var(--bad);font-size:14px;margin:6px 0 0;white-space:pre-wrap}
 
 /* Tabs */
 .tabs{padding:0 18px;gap:8px}
-.tabs button{align-self:stretch;border:0;border-bottom:2px solid transparent;border-top:2px solid transparent;margin-bottom:-1px;background:none;padding:0 10px;font-weight:700;font-size:14px;color:var(--soft);cursor:pointer}
-.tabs button:hover{color:var(--accent)}
+.tabs button{align-self:flex-end;height:42px;border:0;border-radius:8px 8px 0 0;margin-bottom:-1px;background:none;padding:0 18px;font-size:15px;font-weight:700;color:var(--soft);cursor:pointer}
+.tabs button:hover{background:var(--tint);color:var(--accent)}
 .tabs button:focus-visible{outline-offset:-4px}
-.tabs button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent)}
-.tabs .n{display:inline-block;min-width:22px;padding:0 6px;margin-left:8px;border-radius:11px;background:var(--goodbg);color:var(--good);font-size:12px;line-height:20px;text-align:center}
-.tabs .n.warn{background:var(--warnbg);color:var(--warn)}.tabs .n.bad{background:var(--badbg);color:var(--bad)}
+/* The selected tab is filled, so that it stands out and joins the poster. */
+.tabs button[aria-selected=true]{background:#222c7c;color:#fff}
+.tabs .n{display:inline-block;min-width:22px;padding:0 6px;margin-left:8px;border-radius:11px;background:#1de9b6;color:#10163f;font-size:13px;line-height:21px;text-align:center}
+.tabs .n.warn{background:#ffd740}.tabs .n.bad{background:#ff8a80}
 
 /* Findings */
 .sum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:12px}
@@ -412,7 +418,39 @@ function download(name, type, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-// Draw line numbers and underline findings behind the editor. A finding that
+// Color ranges [start, end, class] for each line of Markdown or YAML. Only a
+// reading aid: a few patterns, no parser.
+function tokens(lines, yaml) {
+  let front = !yaml && lines[0]?.trim() === "---", fence = false;
+  return lines.map((line, i) => {
+    const out = [], add = (re, ...cls) => {
+      for (const m of line.matchAll(re)) {
+        let a = m.index;
+        m.slice(1).forEach((part, k) => { if (part && cls[k]) out.push([a, a + part.length, cls[k]]); a += (part || "").length; });
+      }
+    };
+    if (/^---\s*$/.test(line)) { if (i) front = false; return [[0, line.length, "t-dim"]]; }
+    if (yaml || front) {
+      if (/^\s*#/.test(line)) return [[0, line.length, "t-dim"]];
+      add(/^(\s*)(- )/g, "", "t-mark");
+      add(/^(\s*(?:- )?)([\w-]+:)(?=\s|$)/g, "", "t-key");
+      add(/([\s(])([&*][\w-]+)(?=[\s),]|$)/g, "", "t-link");
+      add(/(\s)(#.*)$/g, "", "t-dim");
+      return out;
+    }
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return [[0, line.length, "t-code"]]; }
+    if (fence) return [[0, line.length, "t-code"]];
+    if (/^#{1,6}\s/.test(line)) return [[0, line.length, "t-head"]];
+    add(/^(\s*)([*+-]|\d+[.)])(?=\s)/g, "", "t-mark");
+    add(/^(\s*[*+-]\s+)(Good)\b/g, "", "t-good");
+    add(/^(\s*[*+-]\s+)(Bad)\b/g, "", "t-bad");
+    add(/(`[^`]+`)/g, "t-code");
+    add(/(\[[^\]]*\]\([^)]*\))/g, "t-link");
+    return out;
+  });
+}
+
+// Draw colors, line numbers and findings behind the editor. A finding that
 // covers several lines is underlined on its first line only.
 function paint(ds = []) {
   const RANK = { error: 3, warning: 2, info: 1 }, text = state.text;
@@ -422,18 +460,22 @@ function paint(ds = []) {
   });
   const worst = (list) => list.reduce((w, x) => (!w || RANK[x.sev] > RANK[w] ? x.sev : w), "");
   let from = 0;
-  $("back").innerHTML = text.split("\n").map((line) => {
+  const lines = text.split("\n"), colors = tokens(lines, /\.ya?ml$/i.test(state.path.trim()));
+  $("back").innerHTML = lines.map((line, n) => {
     const to = from + line.length, here = ranges.filter((x) => x.a >= from && x.a <= to);
     let html = esc(line);
-    if (here.length) {
-      const cuts = [...new Set([from, to, ...here.flatMap((x) => [x.a, x.b])])].sort((x, y) => x - y);
+    const toks = colors[n].map(([a, b, cls]) => ({ a: from + a, b: from + b, cls }));
+    if (here.length || toks.length) {
+      const cuts = [...new Set([from, to, ...[...here, ...toks].flatMap((x) => [x.a, x.b])])].filter((x) => x >= from && x <= to).sort((x, y) => x - y);
       html = cuts.slice(1).map((end, i) => {
         const sev = worst(here.filter((x) => x.a <= cuts[i] && x.b >= end)), part = esc(text.slice(cuts[i], end));
-        return sev ? `<span class="${sev}">${part}</span>` : part;
+        const cls = [sev, toks.find((x) => x.a <= cuts[i] && x.b >= end)?.cls].filter(Boolean).join(" ");
+        return cls ? `<span class="${cls}">${part}</span>` : part;
       }).join("");
     }
     from = to + 1;
-    return `<div${here.length ? ` class="has ${worst(here)}"` : ""}>${html || "<br>"}</div>`;
+    const kind = [here.length && `has ${worst(here)}`, toks[0]?.cls === "t-head" && "head-line"].filter(Boolean).join(" ");
+    return `<div${kind ? ` class="${kind}"` : ""}>${html || "<br>"}</div>`;
   }).join("");
   align();
 }
@@ -937,7 +979,7 @@ $("cats").addEventListener("click", (e) => {
 for (const id of ["path", "text", "config"]) {
   $(id).addEventListener("input", (e) => {
     state[id] = e.target.value; save();
-    if (id === "text") paint();
+    if (id !== "config") paint();
     clearTimeout(timer); timer = setTimeout(check, 120);
   });
 }
