@@ -1,7 +1,9 @@
 use crate::config::edit_distance_for_suggestions;
 use crate::diagnostics::Severity;
 use crate::formats::yadr::schema::{self, LEGACY_KEYS, Visit};
-use crate::rules::{Category, Check, DocumentContext, Needs, Rule, RuleMeta, Sink, YADR_ONLY};
+use crate::rules::{
+    Category, Check, DocumentContext, Needs, Rule, RuleMeta, RuleOption, Sink, YADR_ONLY,
+};
 
 pub(crate) const RULE: Rule = Rule {
     meta: RuleMeta {
@@ -11,14 +13,17 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: YADR_ONLY,
         summary: "YADR documents should only use keys defined by the YADR schema",
-        description: "Reports keys that the YADR schema (adr/yadr 0.1.0) does not define, at the top level and inside `metadata`, `decision-outcome`, `chosen-option`, `consequences` and the entries of `pros-and-cons-of-the-options`. The option IDs that key `pros-and-cons-of-the-options` are free. A key that belongs to another mapping (such as a top-level `confirmation`, which belongs in `decision-outcome`) is reported with its place; otherwise a close known key is suggested. The keys `good` and `bad` of the YADR bare template are reported with the schema names `positive` and `negative`; they are still read as consequences. `review-date` and `last-reviewed` in `metadata`, which are not in the schema, are accepted (see MG207).",
+        description: "Reports keys that the YADR schema (adr/yadr 0.1.0) does not define, at the top level and inside `metadata`, `decision-outcome`, `chosen-option`, `consequences` and the entries of `pros-and-cons-of-the-options`. The option IDs that key `pros-and-cons-of-the-options` are free. A key that belongs to another mapping (such as a top-level `confirmation`, which belongs in `decision-outcome`) is reported with its place; otherwise a close known key is suggested. The keys `good` and `bad` of the YADR bare template are reported with the schema names `positive` and `negative`; they are still read as consequences. `review-date` and `last-reviewed` in `metadata`, which are not in the schema, are accepted (see MG207), and so are the `metadata` fields configured in `metadata.fields`.",
         rationale: "A misspelled key (`decision-driver`, `consequence`) is silently ignored by tools, so the element looks missing or the content is lost.",
         valid_example: "decision-drivers:\n  - durability",
         invalid_example: "decision-driver:\n  - durability",
         madrlint: &[],
         fixable: false,
         requires_network: false,
-        options: &[],
+        options: &[RuleOption {
+            key: "metadata.fields",
+            description: "Project-specific metadata fields; their names are accepted in `metadata`.",
+        }],
     },
     check: Check::Document(check),
     needs: Needs::Nothing,
@@ -32,6 +37,15 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         let Visit::Unknown { parent, key, known } = visit else {
             return;
         };
+        // The project extends the metadata with its own fields.
+        if parent == "metadata"
+            && key.as_scalar().is_some_and(|k| {
+                let fields = &ctx.config.metadata.fields;
+                fields.iter().any(|f| f.name == k)
+            })
+        {
+            return;
+        }
         let place = if parent.is_empty() {
             "at the top level".to_owned()
         } else {
@@ -84,7 +98,13 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
 
 #[cfg(test)]
 mod tests {
-    use crate::rules::testing::{VALID_YADR, positions, run_yadr};
+    use crate::config::Config;
+    use crate::resources::ResourceResults;
+    use crate::rules::testing::{
+        VALID_YADR, path, positions, run_workspace, run_yadr, yadr_config,
+    };
+    use crate::source::SourceDocument;
+    use crate::workspace::Workspace;
 
     #[test]
     fn valid() {
@@ -96,6 +116,21 @@ mod tests {
         let text =
             "title: T\nmetadata:\n  review-date: \"2030-01-01\"\n  last-reviewed: \"2030-01-02\"\n";
         assert!(run_yadr("MG115", text).is_empty());
+    }
+
+    #[test]
+    fn configured_metadata_fields_are_accepted() {
+        let policy =
+            Config::from_toml_str("[[metadata.fields]]\nname = \"team\"\n").expect("valid");
+        let mut config = yadr_config();
+        config.metadata = policy.metadata;
+        let mut ws = Workspace::new();
+        ws.add_target(SourceDocument::new(
+            path("docs/adr/0001-test.yaml"),
+            "title: T\nteam: a\nmetadata:\n  team: a\n  owner: b\n",
+        ));
+        let d = run_workspace("MG115", &ws, config, &ResourceResults::disabled());
+        assert_eq!(positions(&d), vec![(2, 1), (5, 3)]);
     }
 
     #[test]

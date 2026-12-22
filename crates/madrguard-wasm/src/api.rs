@@ -501,6 +501,34 @@ mod tests {
     }
 
     #[test]
+    fn metadata_policies_work_in_both_configuration_forms() {
+        let toml = r#"
+[[metadata.fields]]
+name = "ticket"
+required = true
+pattern = "[A-Z]+-[0-9]+"
+"#;
+        let object = serde_json::json!({ "metadata": { "fields": [
+            { "name": "ticket", "required": true, "pattern": "[A-Z]+-[0-9]+" },
+        ] } });
+        let text = "---\nticket: none\n---\n\n# X\n";
+        for config in [
+            ConfigInput::Toml(toml.into()),
+            serde_json::from_value(object).expect("config"),
+        ] {
+            let check = |text: &str| {
+                let result = check_document("adr/0001-x.md", text, Some(config.clone()));
+                let report = result.expect("ok").report;
+                ids(&report)
+                    .iter()
+                    .any(|id| *id == "MG208" || *id == "MG209")
+            };
+            assert!(check(text) && check("# X\n"));
+            assert!(!check(&text.replace("none", "ARCH-1")));
+        }
+    }
+
+    #[test]
     fn sarif_maps_the_same_report() {
         let result = check_document("docs/decisions/0001-x.md", INCOMPLETE, None).expect("ok");
         let value = serde_json::to_value(result.sarif()).expect("serializable");

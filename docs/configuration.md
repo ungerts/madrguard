@@ -94,3 +94,45 @@ include = ["docs/decisions/**/*.md", "docs/decisions/**/*.yaml"]
 | Key | Default | Description |
 |---|---|---|
 | `max_line_length` | `80` | Maximum front matter line length in characters (20–10000). |
+
+### `[[metadata.fields]]`
+
+Project-specific policies for metadata fields, checked by MG208 (required
+fields) and MG209 (types and values). They apply to the front matter of MADR
+documents and to the `metadata` mapping of YADR documents. Each entry
+describes one top-level field:
+
+| Key | Default | Description |
+|---|---|---|
+| `name` | (required) | The metadata key, such as `team` or `decision-makers`. |
+| `required` | `false` | Every ADR must have the field. |
+| `required_when` | none | Require the field only for some ADRs; see below. Cannot be combined with `required = true`. |
+| `type` | none | `"text"`, `"list"`, `"date"` (`YYYY-MM-DD`), `"integer"` or `"boolean"` (both unquoted). |
+| `values` | none | Allowed values, compared exactly. |
+| `pattern` | none | Regular expression ([syntax](https://docs.rs/regex/latest/regex/#syntax)) that the whole value must match. |
+
+`values` and `pattern` apply to every item of a list. Empty values count as
+missing. Fields without an entry are not restricted.
+
+`required_when` takes `status` and `paths`. If both are given, both must
+match; within a list, one match is enough. A status matches by its leading
+words, ignoring case: `superseded` covers `superseded by ADR-0005`. Paths are
+project-relative globs as in `files.include`.
+
+```toml
+[[metadata.fields]]
+name = "team"
+required = true
+values = ["platform", "payments"]
+
+[[metadata.fields]]
+name = "ticket"
+pattern = "[A-Z]+-[0-9]+"
+required_when = { status = ["accepted"], paths = ["docs/decisions/**"] }
+
+[severity]
+missing-required-metadata = "error"
+```
+
+The severity is set per rule, not per field. Use literal strings (`'\d+'`) for
+patterns with backslashes.

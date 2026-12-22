@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Project-specific metadata policies: `[[metadata.fields]]` in
+  `madrguard.toml` declares required fields (always, or depending on status
+  and path), types, allowed values and patterns. MG208
+  `missing-required-metadata` and MG209 `metadata-policy-violation` report
+  violations; MG115 accepts the configured fields in YADR documents.
 - Rule MG207 `review-due` reports decisions whose `review-date` is reached, as
   `info`, until `last-reviewed` records the review. Both are new, optional
   metadata keys; MG206 checks that they are dates, and MG115 accepts them.

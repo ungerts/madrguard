@@ -107,7 +107,7 @@ expression: sarif
             "text": "list item uses `-` as marker; expected `*`\n\nhelp: replace `-` with `*`"
           },
           "ruleId": "MG401",
-          "ruleIndex": 29
+          "ruleIndex": 31
         },
         {
           "level": "warning",
@@ -229,7 +229,7 @@ expression: sarif
             }
           ],
           "ruleId": "MG601",
-          "ruleIndex": 36
+          "ruleIndex": 38
         },
         {
           "level": "warning",
@@ -303,14 +303,14 @@ expression: sarif
             "text": "anchor `#considered-option` does not exist in this document\n\nhelp: did you mean `#considered-options`?"
           },
           "ruleId": "MG302",
-          "ruleIndex": 25
+          "ruleIndex": 27
         }
       ],
       "tool": {
         "driver": {
           "informationUri": "https://github.com/ungerts/madrguard",
           "name": "madrguard",
-          "rules": "[38 rules]",
+          "rules": "[40 rules]",
           "semanticVersion": "[version]",
           "version": "[version]"
         }
