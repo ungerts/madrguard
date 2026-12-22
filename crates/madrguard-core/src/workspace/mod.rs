@@ -6,7 +6,8 @@
 //! * **supporting documents**: other text files whose content is known (for
 //!   example Markdown files targeted by cross-document anchors);
 //! * **file system knowledge**: which paths exist, which are known to be
-//!   missing, and which directories have been listed completely.
+//!   missing, and which directories have been listed completely;
+//! * **the current date**, for checks that depend on it.
 //!
 //! Anything not recorded is *unknown*, and checks depending on it are
 //! reported as skipped rather than failed. The native CLI fills a workspace
@@ -17,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 use std::sync::OnceLock;
 
+use crate::date::CalendarDate;
 use crate::formats::{self, InputFormat, ParsedDocument, UnsupportedFormat};
 use crate::source::{RelPath, SourceDocument};
 
@@ -74,6 +76,7 @@ pub struct Workspace {
     targets: BTreeSet<RelPath>,
     entries: BTreeMap<RelPath, Option<EntryKind>>,
     listed: BTreeSet<RelPath>,
+    today: Option<CalendarDate>,
 }
 
 impl Workspace {
@@ -81,6 +84,18 @@ impl Workspace {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Records the current date. The core has no clock, so checks that depend
+    /// on the date are skipped without it.
+    pub fn set_today(&mut self, today: CalendarDate) {
+        self.today = Some(today);
+    }
+
+    /// The current date, if known.
+    #[must_use]
+    pub fn today(&self) -> Option<CalendarDate> {
+        self.today
     }
 
     /// Adds a document to be linted. Its path is recorded as an existing file.

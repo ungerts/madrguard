@@ -35,10 +35,12 @@
 //! * [`engine`]: rule execution;
 //! * [`diagnostics`]: findings, skipped checks, failures, fixes;
 //! * [`config`]: typed and validated configuration;
+//! * [`date`]: calendar dates, such as the current date supplied by callers;
 //! * [`workspace`] and [`resources`]: project knowledge supplied by callers;
 //! * [`output`]: serializable report and rule listings shared by front ends.
 
 pub mod config;
+pub mod date;
 pub mod diagnostics;
 pub mod engine;
 pub mod formats;
@@ -51,6 +53,7 @@ pub mod source;
 pub mod workspace;
 
 pub use config::{Config, ConfigError};
+pub use date::CalendarDate;
 pub use diagnostics::{Diagnostic, Fix, Report, Severity, TextEdit, apply_fixes};
 pub use engine::Linter;
 pub use formats::InputFormat;

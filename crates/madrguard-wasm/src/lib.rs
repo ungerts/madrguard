@@ -38,6 +38,8 @@ export interface WorkspaceInput {
   directories?: string[];
   missing?: string[];
   listed?: string[];
+  /** The current date (`YYYY-MM-DD`), needed to report due reviews. */
+  today?: string;
 }
 
 /** What the engine needs to know before `checkWorkspace`. */
@@ -153,6 +155,8 @@ export interface Adr {
   metadata: {
     status: Spanned | null;
     date: Spanned | null;
+    review_date: Spanned | null;
+    last_reviewed: Spanned | null;
     decision_makers: Spanned[];
     consulted: Spanned[];
     informed: Spanned[];

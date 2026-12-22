@@ -47,7 +47,7 @@ if (targets.length === 0) {
 }
 
 // Step 1: ask what the engine needs to know about the project.
-const input = { targets };
+const input = { targets, today: new Date().toISOString().slice(0, 10) };
 const needed = madrguard.requirements(input);
 
 // Step 2: answer from the file system. Directory listings and external URLs

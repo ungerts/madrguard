@@ -57,6 +57,10 @@ const needed = requirements(input);
 const report = checkWorkspace(input, resources);
 ```
 
+The engine has no clock: set `input.today` (`"YYYY-MM-DD"`) to have due
+reviews (MG207) reported. `checkDocument` does not know the date and skips
+that check.
+
 Unanswered questions become skipped checks, never violations. Without
 `resources`, external links are not judged at all. With it, `resources`
 holds outcomes of link checks you performed yourself, keyed by URL; URLs

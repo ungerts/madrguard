@@ -68,6 +68,9 @@ use Shape::{Entries, Map, Text, TextList};
 const METADATA: &[Field] = &[
     field("status", Text, Optional),
     field("date", Text, Optional),
+    // Not in the schema: madrguard extensions, read by `review-due`.
+    field("review-date", Text, Optional),
+    field("last-reviewed", Text, Optional),
     field("decision-makers", Text, Optional),
     field("consulted", Text, Optional),
     field("informed", Text, Optional),

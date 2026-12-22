@@ -1,4 +1,5 @@
 use super::root;
+use crate::date::CalendarDate;
 use crate::diagnostics::Severity;
 use crate::formats::yaml::YamlNode;
 use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
@@ -11,7 +12,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: MADR_ONLY,
         summary: "MADR metadata values must have the expected types",
-        description: "Checks the MADR 4 metadata fields when present: the front matter must be a mapping; `status` and `type` must be text; `date` must be a calendar date written as `YYYY-MM-DD`; `decision-makers`, `consulted`, `informed` and `tags` must be text or a list of texts. All fields are optional and unknown keys are allowed. Empty values are left to MG205.",
+        description: "Checks the MADR 4 metadata fields when present: the front matter must be a mapping; `status` and `type` must be text; `date`, `review-date` and `last-reviewed` (the latter two are madrguard extensions, see MG207) must be calendar dates written as `YYYY-MM-DD`; `decision-makers`, `consulted`, `informed` and `tags` must be text or a list of texts. All fields are optional and unknown keys are allowed. Empty values are left to MG205.",
         rationale: "Tools that index ADRs rely on metadata having a predictable shape.",
         valid_example: "---\nstatus: accepted\ndate: 2024-05-01\ndecision-makers: [Alice, Bob]\n---",
         invalid_example: "---\nstatus: [accepted]\ndate: 01.05.2024\ndecision-makers: {lead: Alice}\n---",
@@ -49,13 +50,13 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         let problem = match name {
             "status" | "type" => (!is_text(value))
                 .then(|| format!("`{name}` must be text, found a {}", value.type_name())),
-            "date" => match value.as_scalar() {
-                Some(date) if is_iso_date(date.trim()) => None,
+            "date" | "review-date" | "last-reviewed" => match value.as_scalar() {
+                Some(date) if date.trim().parse::<CalendarDate>().is_ok() => None,
                 Some(date) => Some(format!(
-                    "`date` must be a date in the form YYYY-MM-DD, found `{date}`"
+                    "`{name}` must be a date in the form YYYY-MM-DD, found `{date}`"
                 )),
                 None => Some(format!(
-                    "`date` must be a date in the form YYYY-MM-DD, found a {}",
+                    "`{name}` must be a date in the form YYYY-MM-DD, found a {}",
                     value.type_name()
                 )),
             },
@@ -86,33 +87,8 @@ fn is_text(node: &YamlNode) -> bool {
     matches!(node, YamlNode::Scalar { .. }) && !node.is_null()
 }
 
-fn is_iso_date(s: &str) -> bool {
-    let b = s.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return false;
-    }
-    let num = |r: std::ops::Range<usize>| {
-        s.get(r)
-            .filter(|p| p.bytes().all(|c| c.is_ascii_digit()))
-            .and_then(|p| p.parse::<u32>().ok())
-    };
-    let (Some(year), Some(month), Some(day)) = (num(0..4), num(5..7), num(8..10)) else {
-        return false;
-    };
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return false,
-    };
-    (1..=days).contains(&day)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::is_iso_date;
     use crate::rules::testing::{VALID_MADR, positions, run};
 
     #[test]
@@ -139,15 +115,17 @@ mod tests {
     }
 
     #[test]
-    fn root_must_be_mapping() {
-        assert_eq!(run("MG206", "---\n- a\n- b\n---\n# T\n").len(), 1);
+    fn review_date_is_a_date() {
+        assert!(run("MG206", "---\nreview-date: 2030-01-01\n---\n# T\n").is_empty());
+        let d = run("MG206", "---\nreview-date: next year\n---\n# T\n");
+        assert_eq!(positions(&d), vec![(2, 14)]);
+        assert!(d[0].message.starts_with("`review-date` must be a date"));
+        let d = run("MG206", "---\nlast-reviewed: done\n---\n# T\n");
+        assert_eq!(positions(&d), vec![(2, 16)]);
     }
 
     #[test]
-    fn calendar_dates() {
-        assert!(is_iso_date("2024-02-29"));
-        assert!(!is_iso_date("2023-02-29"));
-        assert!(!is_iso_date("2024-13-01"));
-        assert!(!is_iso_date("2024-1-01"));
+    fn root_must_be_mapping() {
+        assert_eq!(run("MG206", "---\n- a\n- b\n---\n# T\n").len(), 1);
     }
 }

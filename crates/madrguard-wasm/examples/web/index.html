@@ -335,7 +335,7 @@ footer p{margin:4px 0}footer a{color:#fff}
 <div id="note" hidden><span id="notetext" role="status"></span><button id="undo" type="button">Undo</button><button id="noteclose" type="button" aria-label="Dismiss">✕</button></div>
 
 <script type="module">
-import init, { checkDocument, checkDocumentSarif, parseDocument, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
+import init, { checkWorkspace, checkWorkspaceSarif, parseDocument, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
 {
 const SAMPLES = [
  {
@@ -499,6 +499,12 @@ function where(loc) {
 }
 
 const configArg = () => (state.config.trim() ? state.config : undefined);
+// The engine has no clock: the page supplies the local date (YYYY-MM-DD).
+function today() {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
+const checkInput = (config) => ({ config, targets: [{ path: state.path.trim(), text: state.text }], today: today() });
 
 function check() {
   if (!ready) return;
@@ -506,7 +512,7 @@ function check() {
   drawView(cfg);
   paint();
   try {
-    report = checkDocument(state.path.trim(), state.text, cfg);
+    report = checkWorkspace(checkInput(cfg));
     $("cfgerr").textContent = "";
   } catch (e) {
     report = null;
@@ -1030,8 +1036,7 @@ $("copy").addEventListener("click", async () => {
 $("sarif").addEventListener("click", () => {
   if (!report) return;
   // Built from the same input as the report shown; nothing leaves the page.
-  const path = state.path.trim();
-  const log = checkDocumentSarif(path, state.text, configArg());
+  const log = checkWorkspaceSarif(checkInput(configArg()));
   download(`${fileName().replace(/\.[^.]*$/, "")}.sarif`, "application/sarif+json", JSON.stringify(log, null, 2) + "\n");
 });
 addEventListener("claude:export", (e) => e.detail.setRows("#rulelist", [...ruleMap.values()].map((r) => ({

@@ -608,6 +608,38 @@ fn links_and_paths_with_spaces_and_case() {
 }
 
 #[test]
+fn due_reviews_are_reported_for_the_given_date() {
+    let text = VALID.replace("---\n\n#", "review-date: 2025-06-01\n---\n\n#");
+    let dir = project(&[("adr/0001-x.md", &text)]);
+    let due = "adr/0001-x.md:4:14: info[MG207] this decision is due for review since 2025-06-01";
+    let check = |args: &[&str]| {
+        madrguard(dir.path())
+            .args(["check", "adr"])
+            .args(args)
+            .assert()
+    };
+    check(&["--today", "2025-05-31"])
+        .code(0)
+        .stdout(predicate::str::contains("MG207").not());
+    // An info by default: visible, but the run passes.
+    check(&["--today", "2025-06-01"])
+        .code(0)
+        .stdout(predicate::str::contains(due));
+    check(&["--today", "2025-06-01", "--fail-on", "info"]).code(1);
+    // The system clock is the default.
+    check(&[]).code(0).stdout(predicate::str::contains(due));
+    // Recording the review completes it; the review date stays.
+    let done = text.replace("review-date:", "last-reviewed: 2025-06-03\nreview-date:");
+    fs::write(dir.path().join("adr/0001-x.md"), done).expect("write");
+    check(&[])
+        .code(0)
+        .stdout(predicate::str::contains("MG207").not());
+    check(&["--today", "01.06.2025"])
+        .code(2)
+        .stderr(predicate::str::contains("YYYY-MM-DD"));
+}
+
+#[test]
 fn config_discovery_and_root() {
     let dir = project(&[
         ("docs/madrguard.toml", "[lint]\nignore = [\"MG109\"]\n"),

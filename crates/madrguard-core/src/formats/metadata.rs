@@ -14,6 +14,11 @@ pub(crate) fn metadata_from_yaml(root: &YamlNode) -> Metadata {
                 .map(|v| Spanned::new(v.trim().to_owned(), n.span()))
         })
     };
+    let present = |key: &str| {
+        root.get(key)
+            .filter(|n| !n.is_null())
+            .and_then(|_| scalar(key))
+    };
     let list = |key: &str| -> Vec<Spanned<String>> {
         match root.get(key) {
             Some(YamlNode::Sequence { items, .. }) => items
@@ -39,6 +44,8 @@ pub(crate) fn metadata_from_yaml(root: &YamlNode) -> Metadata {
     Metadata {
         status: scalar("status"),
         date: scalar("date"),
+        review_date: present("review-date"),
+        last_reviewed: present("last-reviewed"),
         decision_makers: list("decision-makers"),
         consulted: list("consulted"),
         informed: list("informed"),

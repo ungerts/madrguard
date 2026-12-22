@@ -73,6 +73,11 @@ pub struct Metadata {
     pub status: Option<Spanned<String>>,
     /// Date of the last update, as written.
     pub date: Option<Spanned<String>>,
+    /// Date on which the decision should be reviewed, as written (a madrguard
+    /// extension of the MADR and YADR metadata).
+    pub review_date: Option<Spanned<String>>,
+    /// Date of the last completed review, as written (a madrguard extension).
+    pub last_reviewed: Option<Spanned<String>>,
     /// People who made the decision.
     pub decision_makers: Vec<Spanned<String>>,
     /// People consulted.

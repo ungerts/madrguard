@@ -159,6 +159,7 @@ How each adapter answers the requirements:
 | `paths` | Exact-case lookup in cached directory listings | `files`, `directories`, `missing` |
 | `documents` | Read from disk and added as supporting documents | `supporting` |
 | `directories` | Listed only below directory arguments, then marked listed | entries in `files`/`directories` plus `listed` |
+| Current date | System clock (UTC) or `--today`, recorded in the workspace | `today`; date checks are skipped without it |
 | `urls` | Checked by `network.rs` only with `links.network` / `--check-links` | Checked by the host if it wants, passed as `resources` |
 | Result | Rendered by a CLI renderer (including SARIF); exit code from the report | JavaScript object in the JSON report shape, or a SARIF log |
 
