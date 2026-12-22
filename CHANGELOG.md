@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   display.
 - The ADR model records descriptions, pros and cons of the considered
   options, and options that are discussed without being listed.
-- The demo page shows the ADR as a visual summary beside its source, with
+- The demo page shows the ADR as a decision tree beside its source: the
+  decision, a line to every option and the chosen path emphasized, with
   findings marked in place. ADR files can be opened with a button or by drag
   and drop and downloaded after editing. The editor wraps lines, numbers them
   and underlines findings. Colors and type follow <https://adr.github.io>, with
