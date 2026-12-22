@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
+- SARIF 2.1.0 output, an additional standardized format beside the JSON
+  report: `check --format sarif` for code scanning services and IDEs (with a
+  GitHub code scanning example in the README), and `checkDocumentSarif` /
+  `checkWorkspaceSarif` in the WebAssembly bindings. Diagnostics become
+  results; skipped checks and operational failures become tool
+  notifications. The JSON report schema is unchanged.
+- In-browser demo page for the WebAssembly bindings
+  (`crates/madrguard-wasm/examples/web`), with fixes, a JSON report copy and
+  a SARIF download.
 - WebAssembly bindings (`crates/madrguard-wasm`) for browsers and Node.js:
   `checkDocument`, `requirements`/`checkWorkspace` for virtual projects,
   `applyFixes`, `rules` and `version`, with TypeScript declarations.
@@ -63,4 +74,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A check that finds no Markdown file exits with code 2; `--allow-empty`
   accepts an empty file set.
 
+[0.2.0]: https://github.com/ungerts/madrguard/releases/tag/v0.2.0
 [0.1.0]: https://github.com/ungerts/madrguard/releases/tag/v0.1.0

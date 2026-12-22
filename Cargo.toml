@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/madrguard-core", "crates/madrguard-cli", "crates/madrguard-wasm"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -11,7 +11,7 @@ authors = ["Tobias Unger"]
 keywords = ["adr", "madr", "linter", "architecture", "markdown"]
 
 [workspace.dependencies]
-madrguard-core = { path = "crates/madrguard-core", version = "0.1.0" }
+madrguard-core = { path = "crates/madrguard-core", version = "0.2.0" }
 pulldown-cmark = { version = "0.13", default-features = false }
 saphyr-parser = "0.4"
 serde = { version = "1", features = ["derive"] }
