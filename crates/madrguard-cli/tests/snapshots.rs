@@ -1,4 +1,4 @@
-//! Snapshot tests of the human-readable and SARIF output.
+//! Snapshot tests of the human-readable, SARIF and GitLab output.
 
 use std::fs;
 
@@ -23,6 +23,19 @@ fn human_output() {
         .expect("binary")
         .current_dir(dir.path())
         .args(["check", "adr"])
+        .output()
+        .expect("run");
+    assert_eq!(output.status.code(), Some(1));
+    insta::assert_snapshot!(String::from_utf8_lossy(&output.stdout));
+}
+
+#[test]
+fn gitlab_output() {
+    let dir = sample_project();
+    let output = Command::cargo_bin("madrguard")
+        .expect("binary")
+        .current_dir(dir.path())
+        .args(["check", "adr", "--format", "gitlab"])
         .output()
         .expect("run");
     assert_eq!(output.status.code(), Some(1));

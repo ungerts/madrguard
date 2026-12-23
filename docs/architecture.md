@@ -164,7 +164,7 @@ How each adapter answers the requirements:
 | `directories` | Listed only below directory arguments, then marked listed | entries in `files`/`directories` plus `listed` |
 | Current date | System clock (UTC) or `--today`, recorded in the workspace | `today`; date checks are skipped without it |
 | `urls` | Checked by `network.rs` only with `links.network` / `--check-links` | Checked by the host if it wants, passed as `resources` |
-| Result | Rendered by a CLI renderer (including SARIF); exit code from the report | JavaScript object in the JSON report shape, or a SARIF log |
+| Result | Rendered by a CLI renderer (including SARIF and GitLab Code Quality); exit code from the report | JavaScript object in the JSON report shape, a SARIF log or a GitLab Code Quality report |
 
 ## Parsing and normalization
 
@@ -480,7 +480,7 @@ file says nothing about its neighbors.
 | `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` (non-overlapping edits) |
 | `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher`, metadata field policies (`FieldPolicy`) |
 | `date` | `CalendarDate`, a validated `YYYY-MM-DD` date, used for metadata and for the current date supplied by the caller |
-| `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly; SARIF mapping; `AdrOutput`, the content of a parsed ADR for display |
+| `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly; SARIF and GitLab Code Quality mappings; `AdrOutput`, the content of a parsed ADR for display |
 
 **Spans and positions.** Spans are byte offsets into the UTF-8 text. The
 engine converts them into 1-based lines and 1-based columns counted in
@@ -503,7 +503,7 @@ fixed files, and the process exit code.
 | `project` | Configuration discovery (`madrguard.toml` upward from the first path, or `--config`), root resolution (`--root`), conversion between native paths and `RelPath` |
 | `load` | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
-| `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat and SARIF implementations; rule listings and explanations |
+| `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
 The `check` command:
@@ -543,10 +543,12 @@ is tested on the host with `cargo test`. `lib.rs` only converts values;
 |---|---|---|
 | `checkDocument` | `(path: string, text: string, config?: Config) => Report` | `Linter::check_document`; project-dependent checks are skipped |
 | `checkDocumentSarif` | `(path: string, text: string, config?: Config) => SarifLog` | As `checkDocument`, returned as SARIF 2.1.0 |
+| `checkDocumentGitlab` | `(path: string, text: string, config?: Config) => GitlabIssue[]` | As `checkDocument`, returned as a GitLab Code Quality report |
 | `parseDocument` | `(path: string, text: string, config?: Config) => ParsedAdr` | The normalized `Adr` for display (`output::AdrOutput`); no rules run |
 | `requirements` | `(input: WorkspaceInput) => Requirements` | `Linter::requirements` |
 | `checkWorkspace` | `(input: WorkspaceInput, resources?: ResourceResults) => Report` | `Linter::check_workspace`; without `resources`, external links are not judged |
 | `checkWorkspaceSarif` | `(input: WorkspaceInput, resources?: ResourceResults) => SarifLog` | As `checkWorkspace`, returned as SARIF 2.1.0 |
+| `checkWorkspaceGitlab` | `(input: WorkspaceInput, resources?: ResourceResults) => GitlabIssue[]` | As `checkWorkspace`, returned as a GitLab Code Quality report |
 | `applyFixes` | `(text: string, fixes: Fix[]) => FixResult` | `apply_fixes` |
 | `rules` | `() => RuleInfo[]` | Same structure as `madrguard rules --format json` |
 | `version` | `() => string` | The madrguard version |
@@ -565,6 +567,8 @@ visual summary and `checkWorkspace` for the findings, with the ADR as the only
 target and the current date as `today`, and connects both to the editor through
 their spans, converted from UTF-8 byte offsets to UTF-16 indices. Files opened
 with the button or by drag and drop are read in the browser and not uploaded.
+The report can be exported as JSON, SARIF (`checkWorkspaceSarif`) or GitLab Code
+Quality (`checkWorkspaceGitlab`).
 
 ## Reports and output
 
@@ -582,11 +586,13 @@ flowchart TB
         report["Report"]
         envelope["output::ReportOutput<br/>schema_version, tool,<br/>summary from output::Counts,<br/>flattened Report"]
         sarif["output::sarif::SarifLog<br/>SARIF 2.1.0 mapping"]
+        gitlab["output::gitlab::GitlabReport<br/>Code Quality mapping"]
         diag --> report
         skip --> report
         fail --> report
         report --> envelope
         report --> sarif
+        report --> gitlab
     end
 
     subgraph cli["madrguard-cli renderers"]
@@ -595,6 +601,7 @@ flowchart TB
         ef["errorformat"]
         json["JSON via serde_json"]
         sarifr["SARIF via serde_json"]
+        gitlabr["GitLab via serde_json"]
     end
 
     subgraph wasm["madrguard-wasm"]
@@ -608,6 +615,8 @@ flowchart TB
     envelope --> jsobj
     sarif --> sarifr
     sarif --> jsobj
+    gitlab --> gitlabr
+    gitlab --> jsobj
 ```
 
 * **Report** contains diagnostics, skipped checks, operational failures and
@@ -631,6 +640,14 @@ flowchart TB
   not a second model; the CLI (`--format sarif`) adds the project root's
   `file:` URI, and `checkDocumentSarif`/`checkWorkspaceSarif` return it
   without one ([ADR 0014](decisions/0014-provide-sarif-output.md)).
+* **`output::gitlab::GitlabReport`** maps the diagnostics to a GitLab Code
+  Quality report with fingerprints that do not depend on positions. The
+  format has no place for skipped checks and operational failures; the CLI
+  (`--format gitlab`) prints the latter to stderr. The CLI passes the project
+  root's path within the Git repository, because GitLab needs
+  repository-relative paths; `checkDocumentGitlab`/`checkWorkspaceGitlab`
+  use project-relative ones
+  ([ADR 0017](decisions/0017-provide-gitlab-code-quality-output.md)).
 * **`output::AdrOutput`** wraps the normalized `Adr` of one document with the
   `complete` flag and the index of the chosen option among the considered
   options. `parseDocument` returns it; no rules run, and it is not part of

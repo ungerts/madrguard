@@ -121,6 +121,19 @@ export interface FixResult { text: string; applied: number; skipped: number; }
  */
 export type SarifLog = Record<string, unknown> & { version: "2.1.0"; runs: Record<string, unknown>[] };
 
+/**
+ * An issue of a GitLab Code Quality report, as `madrguard check --format
+ * gitlab` produces it. `path` is relative to the project root, which must be
+ * the repository root for GitLab to find the file.
+ */
+export interface GitlabIssue {
+  description: string;
+  check_name: string;
+  fingerprint: string;
+  severity: "info" | "minor" | "major";
+  location: { path: string; lines: { begin: number } };
+}
+
 /** A value and where it was found. */
 export interface Spanned { value: string; span: Span; }
 
@@ -262,6 +275,23 @@ pub fn check_document_sarif(
     to_js(&result.sarif())
 }
 
+/// Like `checkDocument`, but returns the report as a GitLab Code Quality
+/// report. Skipped checks and failures are not part of that format.
+///
+/// # Errors
+///
+/// Throws for an invalid path or configuration.
+#[wasm_bindgen(js_name = checkDocumentGitlab, unchecked_return_type = "GitlabIssue[]")]
+pub fn check_document_gitlab(
+    path: &str,
+    text: &str,
+    #[wasm_bindgen(unchecked_optional_param_type = "Config")] config: Option<JsValue>,
+) -> Result<JsValue, JsError> {
+    let config: Option<ConfigInput> = optional(config, "configuration")?;
+    let result = api::check_document(path, text, config).map_err(api_error)?;
+    to_js(&result.gitlab())
+}
+
 /// Parses one document and returns its content (title, status, options with
 /// pros and cons, outcome, ...) for display. No rules run.
 ///
@@ -327,6 +357,24 @@ pub fn check_workspace_sarif(
         optional(resources, "resource results")?;
     let result = api::check_workspace(input, resources).map_err(api_error)?;
     to_js(&result.sarif())
+}
+
+/// Like `checkWorkspace`, but returns the report as a GitLab Code Quality
+/// report. Skipped checks and failures are not part of that format.
+///
+/// # Errors
+///
+/// Throws for invalid input or configuration.
+#[wasm_bindgen(js_name = checkWorkspaceGitlab, unchecked_return_type = "GitlabIssue[]")]
+pub fn check_workspace_gitlab(
+    #[wasm_bindgen(unchecked_param_type = "WorkspaceInput")] input: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ResourceResults")] resources: Option<JsValue>,
+) -> Result<JsValue, JsError> {
+    let input: WorkspaceInput = from_js(input, "workspace input")?;
+    let resources: Option<BTreeMap<String, ResourceOutcome>> =
+        optional(resources, "resource results")?;
+    let result = api::check_workspace(input, resources).map_err(api_error)?;
+    to_js(&result.gitlab())
 }
 
 /// Applies fixes taken from diagnostics of a report on `text`. Fixes that

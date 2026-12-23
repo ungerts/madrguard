@@ -6,6 +6,7 @@ use std::fmt;
 
 use madrguard_core::formats::{self, ParsedDocument};
 use madrguard_core::output::ReportOutput;
+use madrguard_core::output::gitlab::GitlabReport;
 use madrguard_core::output::sarif::SarifLog;
 use madrguard_core::{
     CalendarDate, Config, Fix, Linter, RelPath, Report, Requirements, ResourceOutcome,
@@ -184,6 +185,13 @@ impl CheckResult {
     #[must_use]
     pub fn sarif(&self) -> SarifLog {
         SarifLog::new(&self.report, self.fail_on, 0)
+    }
+
+    /// The report as a GitLab Code Quality report, like `madrguard check
+    /// --format gitlab`, with paths relative to the project root.
+    #[must_use]
+    pub fn gitlab(&self) -> GitlabReport {
+        GitlabReport::new(&self.report, &RelPath::root())
     }
 }
 
@@ -525,6 +533,19 @@ pattern = "[A-Z]+-[0-9]+"
             };
             assert!(check(text) && check("# X\n"));
             assert!(!check(&text.replace("none", "ARCH-1")));
+        }
+    }
+
+    #[test]
+    fn gitlab_maps_the_same_report() {
+        let result = check_document("docs/decisions/0001-x.md", INCOMPLETE, None).expect("ok");
+        let value = serde_json::to_value(result.gitlab()).expect("serializable");
+        let issues = value.as_array().expect("array");
+        assert_eq!(issues.len(), result.report.diagnostics.len());
+        for (issue, id) in issues.iter().zip(ids(&result.report)) {
+            let name = issue["check_name"].as_str().expect("name");
+            assert!(name.starts_with(id), "{name}");
+            assert_eq!(issue["location"]["path"], "docs/decisions/0001-x.md");
         }
     }
 

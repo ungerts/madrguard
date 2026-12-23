@@ -61,6 +61,7 @@ madrguard check docs/decisions --format json --output report.json
 madrguard check docs/decisions --format github-actions
 madrguard check docs/decisions --format errorformat
 madrguard check docs/decisions --format sarif --output madrguard.sarif
+madrguard check docs/decisions --format gitlab --output gl-code-quality-report.json
 
 # Select or ignore rules by ID, ID prefix or name
 madrguard check docs/decisions --select MG1,MG2 --ignore section-order
@@ -303,6 +304,47 @@ should be the repository root, which it is unless `madrguard.toml` lives in
 a subdirectory. Skipped checks and inputs that could not be analyzed appear
 as tool notifications, not as alerts.
 
+### GitLab CI
+
+`--format gitlab` writes a
+[Code Quality report](https://docs.gitlab.com/ci/testing/code_quality/), which
+GitLab shows in the merge request:
+
+```yaml
+madrguard:
+  image: rust:1
+  script:
+    - cargo install --locked --git https://github.com/ungerts/madrguard madrguard-cli
+    - madrguard check docs/decisions --format gitlab --output gl-code-quality-report.json
+  artifacts:
+    reports:
+      codequality: gl-code-quality-report.json
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+```
+
+GitLab uploads the report even if the job fails, so the
+[exit code](#exit-codes) remains the quality gate: findings at or above
+`--fail-on` fail the job and are still shown. Add `allow_failure: true` to
+only show them. The job also runs on the default branch because GitLab
+compares the merge request with the report of the target branch.
+
+* The merge request widget is available in all GitLab tiers; findings in the
+  changes view require Ultimate.
+* Errors are reported as `major`, warnings as `minor` and infos as `info`.
+* Paths are relative to the Git repository, also if `madrguard.toml` lives in
+  a subdirectory.
+* Skipped checks are not part of the report. Inputs that could not be analyzed
+  are printed to stderr, and the job fails with exit code 2.
+* Prefer `--output` to a shell redirect: Windows PowerShell may add a byte
+  order mark, which GitLab rejects.
+* The container image `ghcr.io/ungerts/madrguard` contains no shell and
+  therefore cannot be used as the job's `image`.
+
+Use this format rather than SARIF in GitLab: GitLab imports SARIF as a
+security report, and only if the job succeeds.
+
 ### Shared configuration
 
 To use one central configuration in several repositories, check it out next to
@@ -331,7 +373,7 @@ deviations in a single repository.
 
 ### Other systems
 
-GitLab CI or other systems can consume `--format json`, `--format sarif` or
+Other systems can consume `--format json`, `--format sarif` or
 `--format errorformat`. Network link checking is opt-in so that CI runs are
 deterministic; enable it in a separate, scheduled job if desired.
 

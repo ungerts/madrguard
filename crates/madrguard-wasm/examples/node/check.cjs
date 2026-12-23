@@ -1,10 +1,10 @@
 // Smoke test and usage example for the Node.js build of madrguard-wasm.
 //
 //   wasm-pack build crates/madrguard-wasm --target nodejs --out-dir ../../target/wasm-pkg/nodejs
-//   node crates/madrguard-wasm/examples/node/check.cjs [--sarif out.sarif] [file.md ...]
+//   node crates/madrguard-wasm/examples/node/check.cjs [--sarif out.sarif] [--gitlab out.json] [file.md ...]
 //
 // Without files, a built-in sample is checked. `--sarif` also writes the
-// result as a SARIF 2.1.0 log. Set MADRGUARD_WASM_PKG to
+// result as a SARIF 2.1.0 log, `--gitlab` as a GitLab Code Quality report. Set MADRGUARD_WASM_PKG to
 // load the package from another directory. Exits with 1 when diagnostics
 // reach the configured `fail_on` severity, like the CLI.
 
@@ -26,16 +26,19 @@ Which database should we use?
 `;
 
 const args = process.argv.slice(2);
-let sarifFile;
-const sarifAt = args.indexOf("--sarif");
-if (sarifAt >= 0) {
-  sarifFile = args[sarifAt + 1];
-  if (!sarifFile) {
-    console.error("--sarif needs a file name");
+function fileOption(name) {
+  const at = args.indexOf(name);
+  if (at < 0) return undefined;
+  const file = args[at + 1];
+  if (!file) {
+    console.error(`${name} needs a file name`);
     process.exit(2);
   }
-  args.splice(sarifAt, 2);
+  args.splice(at, 2);
+  return file;
 }
+const sarifFile = fileOption("--sarif");
+const gitlabFile = fileOption("--gitlab");
 
 const targets = args.map((file) => ({
   // Paths are project-relative with "/" separators.
@@ -66,6 +69,11 @@ if (sarifFile) {
   // The same report as SARIF; artifact URIs are relative to %SRCROOT%.
   const log = madrguard.checkWorkspaceSarif(input);
   fs.writeFileSync(sarifFile, JSON.stringify(log, null, 2) + "\n");
+}
+if (gitlabFile) {
+  // Run from the repository root: GitLab needs repository-relative paths.
+  const issues = madrguard.checkWorkspaceGitlab(input);
+  fs.writeFileSync(gitlabFile, JSON.stringify(issues, null, 2) + "\n");
 }
 
 console.log(`madrguard ${madrguard.version()} (WebAssembly)`);

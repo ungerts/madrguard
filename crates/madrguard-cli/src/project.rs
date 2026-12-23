@@ -111,6 +111,15 @@ fn find_upwards(start: &Path, name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.exists())
 }
 
+/// The path of `root` within the Git repository that contains it, or the
+/// empty root path if there is no repository (or its path is not UTF-8).
+#[must_use]
+pub fn dir_in_repository(root: &Path) -> RelPath {
+    find_upwards(root, ".git")
+        .and_then(|git| to_rel(git.parent()?, root))
+        .unwrap_or_else(RelPath::root)
+}
+
 /// Resolves configuration and root.
 ///
 /// # Errors

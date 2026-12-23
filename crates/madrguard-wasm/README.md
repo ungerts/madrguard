@@ -91,6 +91,14 @@ sarif`. Artifact URIs are relative to `%SRCROOT%` (the project root); unlike
 the CLI, the log does not declare its absolute location.
 The Node.js example writes one with `--sarif out.sarif`.
 
+`checkDocumentGitlab` and `checkWorkspaceGitlab` return the diagnostics as a
+GitLab Code Quality report, like `madrguard check --format gitlab`: an array of
+issues with `description`, `check_name`, `fingerprint`, `severity` and
+`location`. Paths are relative to the project root; unlike the CLI, the
+bindings do not know where the project lies in the repository. The format has
+no place for `skipped` and `failures`; read them from the regular report.
+The Node.js example writes one with `--gitlab out.json`.
+
 Positions: `span` holds byte offsets into the UTF-8 encoding of the text;
 `start`/`end` hold 1-based lines and 1-based columns counted in Unicode
 scalar values. JavaScript strings index UTF-16 code units, so convert before
@@ -133,7 +141,7 @@ playground: edit an ADR and see it beside the source as a decision tree (the
 decision, connected to the options with their pros and cons, the chosen path
 emphasized in the color of the status), followed by context and drivers. Findings are
 marked where they occur and listed in a second tab, where you can apply fixes
-and download them as a SARIF log. Click an element of the summary to select
+and download or copy the report as JSON, SARIF or GitLab Code Quality. Click an element of the summary to select
 its source. Open your own ADR (optionally with a `madrguard.toml`) with the
 button or by dropping it on the page, and download the edited text; files are
 read in the browser and not uploaded. Colors and type follow

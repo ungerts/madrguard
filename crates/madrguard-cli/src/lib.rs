@@ -23,7 +23,7 @@ use madrguard_core::{
 };
 use thiserror::Error;
 
-use cli::{CheckArgs, Cli, Command, RulesFormat};
+use cli::{CheckArgs, CheckFormat, Cli, Command, RulesFormat};
 use network::{HttpChecker, UrlChecker};
 use render::RenderContext;
 
@@ -232,8 +232,10 @@ fn check<C: UrlChecker>(
         args.quiet,
     );
 
+    let project_dir = project::dir_in_repository(&project.root);
     let ctx = RenderContext {
         root: &project.root,
+        project_dir: &project_dir,
         cwd,
         workspace: &workspace,
         fail_on: config.lint.fail_on,
@@ -245,6 +247,15 @@ fn check<C: UrlChecker>(
     match &args.output {
         Some(path) => write_file(&project::absolute(cwd, path), &output, args.force)?,
         None => write_stdout(&output)?,
+    }
+    if args.format == CheckFormat::Gitlab {
+        // The format cannot express failures; do not let them go unnoticed.
+        for failure in &report.failures {
+            match &failure.path {
+                Some(path) => eprintln!("error: {}: {}", ctx.display_path(path), failure.message),
+                None => eprintln!("error: {}", failure.message),
+            }
+        }
     }
 
     Ok(exit_code(&report, config.lint.fail_on))
