@@ -125,7 +125,8 @@ h1 svg{width:30px;height:30px}
 .empty~#skipbox{margin-top:24px}
 #skipped li{font-size:14px;padding:8px 0;border-top:1px solid var(--line)}
 #skipped{margin-top:10px}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:20px;font-size:14px}
+.actions select{min-height:34px;padding:4px 12px}
 
 /* Visual view of the ADR */
 .adr{overflow-wrap:anywhere}
@@ -309,9 +310,16 @@ footer p{margin:4px 0}footer a{color:#fff}
         <ol id="skipped"></ol>
       </details>
       <div class="actions">
-        <button id="copy" type="button" class="btn small">Copy JSON report</button>
-        <button id="sarif" type="button" class="btn small" disabled title="The same findings as a SARIF 2.1.0 log, for code scanning tools and IDEs">Download SARIF</button>
+        <label for="format">Report</label>
+        <select id="format" aria-describedby="formathint">
+          <option value="json">JSON</option>
+          <option value="sarif">SARIF</option>
+          <option value="gitlab">GitLab Code Quality</option>
+        </select>
+        <button id="download" type="button" class="btn small" disabled>Download</button>
+        <button id="copy" type="button" class="btn small" disabled>Copy</button>
       </div>
+      <p class="hint" id="formathint"></p>
     </div>
   </section>
 </main>
@@ -335,7 +343,7 @@ footer p{margin:4px 0}footer a{color:#fff}
 <div id="note" hidden><span id="notetext" role="status"></span><button id="undo" type="button">Undo</button><button id="noteclose" type="button" aria-label="Dismiss">✕</button></div>
 
 <script type="module">
-import init, { checkWorkspace, checkWorkspaceSarif, parseDocument, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
+import init, { checkWorkspace, checkWorkspaceSarif, checkWorkspaceGitlab, parseDocument, applyFixes, rules, version } from "./pkg/madrguard_wasm.js";
 {
 const SAMPLES = [
  {
@@ -523,7 +531,7 @@ function check() {
     $("results").innerHTML = `<div class="empty">${esc(msg)}</div>`;
     $("skipped").innerHTML = ""; $("skipsum").textContent = "Skipped checks";
     $("fixall").hidden = true;
-    $("sarif").disabled = true;
+    $("download").disabled = $("copy").disabled = true;
     return;
   }
   draw();
@@ -556,7 +564,7 @@ function draw() {
   }
   $("skipsum").textContent = `Skipped checks (${report.skipped.length})`;
   $("skipped").innerHTML = report.skipped.map((k) => `<li><code>${esc(k.rule_id)}</code> ${esc(k.reason)} · ${where(k.location)}</li>`).join("");
-  $("sarif").disabled = false;
+  $("download").disabled = $("copy").disabled = false;
   $("fixall").hidden = s.fixable === 0;
   $("fixall").textContent = `Apply all fixes (${s.fixable})`;
   hit();
@@ -1027,17 +1035,30 @@ $("view").addEventListener("toggle", (e) => { if (e.target.isConnected && e.targ
 document.addEventListener("selectionchange", follow);
 $("text").addEventListener("blur", follow);
 $("fixall").addEventListener("click", () => fix(report.diagnostics.flatMap((d) => (d.fix ? [d.fix] : []))));
+// The exported report is built from the same input as the one shown; nothing
+// leaves the page.
+const formats = {
+  json: { type: "application/json", name: (adr) => `${adr}.json`, build: () => report,
+    hint: "The complete report, as from madrguard check --format json." },
+  sarif: { type: "application/sarif+json", name: (adr) => `${adr}.sarif`, build: () => checkWorkspaceSarif(checkInput(configArg())),
+    hint: "A SARIF 2.1.0 log, for code scanning services such as GitHub's and for IDEs." },
+  gitlab: { type: "application/json", name: () => "gl-code-quality-report.json", build: () => checkWorkspaceGitlab(checkInput(configArg())),
+    hint: "For GitLab merge requests. GitLab finds the ADR only if the path shown above its text is its path in the repository." },
+};
+const exported = (format) => JSON.stringify(format.build(), null, 2) + "\n";
+const describeFormat = () => { $("formathint").textContent = formats[$("format").value].hint; };
+$("format").addEventListener("change", describeFormat);
+describeFormat();
 $("copy").addEventListener("click", async () => {
   if (!report) return;
-  try { await navigator.clipboard.writeText(JSON.stringify(report, null, 2)); $("copy").textContent = "Copied"; }
+  try { await navigator.clipboard.writeText(exported(formats[$("format").value])); $("copy").textContent = "Copied"; }
   catch { $("copy").textContent = "Copy failed"; }
-  setTimeout(() => ($("copy").textContent = "Copy JSON report"), 1600);
+  setTimeout(() => ($("copy").textContent = "Copy"), 1600);
 });
-$("sarif").addEventListener("click", () => {
+$("download").addEventListener("click", () => {
   if (!report) return;
-  // Built from the same input as the report shown; nothing leaves the page.
-  const log = checkWorkspaceSarif(checkInput(configArg()));
-  download(`${fileName().replace(/\.[^.]*$/, "")}.sarif`, "application/sarif+json", JSON.stringify(log, null, 2) + "\n");
+  const format = formats[$("format").value];
+  download(format.name(fileName().replace(/\.[^.]*$/, "")), format.type, exported(format));
 });
 addEventListener("claude:export", (e) => e.detail.setRows("#rulelist", [...ruleMap.values()].map((r) => ({
   ID: r.id, Name: r.name, Category: r.category, Severity: r.default_severity, Summary: r.summary, Fixable: r.fixable ? "yes" : "no",

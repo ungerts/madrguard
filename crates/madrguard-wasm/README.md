@@ -141,7 +141,7 @@ playground: edit an ADR and see it beside the source as a decision tree (the
 decision, connected to the options with their pros and cons, the chosen path
 emphasized in the color of the status), followed by context and drivers. Findings are
 marked where they occur and listed in a second tab, where you can apply fixes
-and download them as a SARIF log. Click an element of the summary to select
+and download or copy the report as JSON, SARIF or GitLab Code Quality. Click an element of the summary to select
 its source. Open your own ADR (optionally with a `madrguard.toml`) with the
 button or by dropping it on the page, and download the edited text; files are
 read in the browser and not uploaded. Colors and type follow

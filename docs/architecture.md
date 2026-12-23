@@ -567,6 +567,8 @@ visual summary and `checkWorkspace` for the findings, with the ADR as the only
 target and the current date as `today`, and connects both to the editor through
 their spans, converted from UTF-8 byte offsets to UTF-16 indices. Files opened
 with the button or by drag and drop are read in the browser and not uploaded.
+The report can be exported as JSON, SARIF (`checkWorkspaceSarif`) or GitLab Code
+Quality (`checkWorkspaceGitlab`).
 
 ## Reports and output
 

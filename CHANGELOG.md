@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   example in the README), and `checkDocumentGitlab` / `checkWorkspaceGitlab`
   in the WebAssembly bindings. Fingerprints do not depend on line numbers.
   Exit codes and the JSON and SARIF output are unchanged.
+- The demo page exports the report in a selectable format: JSON, SARIF or
+  GitLab Code Quality, to download or copy.
 - Project-specific metadata policies: `[[metadata.fields]]` in
   `madrguard.toml` declares required fields (always, or depending on status
   and path), types, allowed values and patterns. MG208
