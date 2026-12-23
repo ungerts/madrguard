@@ -26,7 +26,7 @@ checkers and a local HTTP server.
    ```rust
    pub(crate) const RULE: Rule = Rule {
        meta: RuleMeta {
-           id: "MG114",
+           id: "MG1xx",                    // the ID picked in step 1
            name: "my-rule",
            category: Category::Structure,
            default_severity: Severity::Warning,

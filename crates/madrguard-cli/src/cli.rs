@@ -131,7 +131,7 @@ pub struct CheckArgs {
     #[arg(long, requires = "output")]
     pub force: bool,
 
-    /// Exit with 0 instead of 2 when no Markdown file is found to check.
+    /// Exit with 0 instead of 2 when no ADR file is found to check.
     #[arg(long)]
     pub allow_empty: bool,
 
