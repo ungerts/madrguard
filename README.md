@@ -280,7 +280,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Install madrguard
-        run: cargo install --locked --git <repository-url> madrguard-cli
+        run: cargo install --locked --git https://github.com/ungerts/madrguard madrguard-cli
       - name: Lint ADRs
         run: madrguard check docs/decisions --format github-actions
 ```

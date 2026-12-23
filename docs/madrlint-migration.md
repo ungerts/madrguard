@@ -34,8 +34,12 @@ remaining gaps.
 | MADR42 | MG505 `unexpected-file` | `organization.ignore` replaces `.madrlintignore`. |
 | MADR43 | MG502 `duplicate-number` | Compares numbers numerically. |
 | MADR44 | MG501 `invalid-filename` | Configurable number width. |
+| – | MG114–MG117 | New; YADR syntax, unknown keys, value types and missing elements. |
+| – | MG207 `review-due` | New; reports decisions whose `review-date` is reached. |
+| – | MG208 `missing-required-metadata`, MG209 `metadata-policy-violation` | New; project-specific policies in `[[metadata.fields]]`. |
 | – | MG402 `trailing-whitespace` | New; fixable. |
 | – | MG601 `unknown-chosen-option` | New semantic check. |
+| – | MG602 `unknown-option-id` | New semantic check for YADR. |
 
 ## Options
 

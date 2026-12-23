@@ -15,7 +15,7 @@ RUN cargo build --locked --release -p madrguard-cli \
 FROM scratch
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="madrguard" \
-      org.opencontainers.image.description="Linter for Markdown Architectural Decision Records (MADR)" \
+      org.opencontainers.image.description="Linter for Architectural Decision Records (MADR and YADR)" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}"
 # Root certificates for the opt-in external link check.

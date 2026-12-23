@@ -43,6 +43,9 @@ decisions behind the design are recorded as MADRs in
   ([ADR 0004](decisions/0004-use-static-rule-registry.md)).
 * **Unknown is not missing.** A fact the caller did not supply produces a
   skipped check, never a violation.
+* **No clock in the core.** The current date is a fact like any other: the
+  caller supplies it, and checks that need it are skipped without it
+  ([ADR 0015](decisions/0015-supply-current-date-from-caller.md)).
 * **Structured results.** Diagnostics, skipped checks and operational
   failures are plain data with byte spans and line/column positions;
   rendering is the adapters' job
@@ -94,7 +97,7 @@ madrguard-core`; the core depends on neither adapter
 
 | Crate | Depends on | Must not contain |
 |---|---|---|
-| `madrguard-core` | `pulldown-cmark`, `saphyr-parser`, `serde`, `thiserror`, `toml`, `globset` | `std::fs`, `std::net`, printing, process exit, async runtimes, terminal or HTTP crates, JavaScript bindings |
+| `madrguard-core` | `pulldown-cmark`, `saphyr-parser`, `serde`, `thiserror`, `toml`, `globset`, `regex` | `std::fs`, `std::net`, printing, process exit, async runtimes, terminal or HTTP crates, JavaScript bindings |
 | `madrguard-cli` | core, `clap`, `ignore`, `reqwest`, `tokio`, `serde`, `serde_json`, `thiserror` | analysis logic |
 | `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | file system or network access, analysis logic |
 
@@ -317,6 +320,10 @@ effective severity, converts spans into line and column positions, and sorts
 the report so that the output does not depend on insertion order. Adding a
 rule therefore never changes the engine.
 
+Project-specific metadata policies are configuration, not rules: MG208 and
+MG209 evaluate the `[[metadata.fields]]` entries, so projects need no rule IDs
+of their own ([ADR 0016](decisions/0016-configure-metadata-policies.md)).
+
 Formats and scope are independent characteristics, not a hierarchy:
 
 | `meta.formats` | Reads | Examples |
@@ -466,12 +473,13 @@ file says nothing about its neighbors.
 | `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets; shared by MADR front matter and YADR |
 | `model` | Format-independent `Adr`: ID, title, metadata, context, drivers, options (description, pros and cons) and their title comparison, outcome (chosen option, justification, consequences, confirmation), more information, references |
 | `links` | Format-neutral `Link`, destination classification and resolution (`/` = project root, non-portable paths such as drive letters, UNC and `file:`, percent-decoding) |
-| `workspace` | Lint targets, supporting documents, file system knowledge (exists / missing / unknown), complete directory listings, lazily cached parse results |
+| `workspace` | Lint targets, supporting documents, file system knowledge (exists / missing / unknown), complete directory listings, the current date if supplied, lazily cached parse results |
 | `resources` | `Requirements` (paths, documents, directories, URLs) and `ResourceResults` with seven `ResourceOutcome`s |
 | `rules` | `Rule`, `RuleMeta`, `Check`, `Needs`, contexts, `Finding`, `Skip`, `Sink`, the static `REGISTRY` |
 | `engine` | `Linter`: rule selection, requirement collection, format and completeness gating, execution, conversion to diagnostics |
 | `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` (non-overlapping edits) |
-| `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher` |
+| `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher`, metadata field policies (`FieldPolicy`) |
+| `date` | `CalendarDate`, a validated `YYYY-MM-DD` date, used for metadata and for the current date supplied by the caller |
 | `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly; SARIF mapping; `AdrOutput`, the content of a parsed ADR for display |
 
 **Spans and positions.** Spans are byte offsets into the UTF-8 text. The
@@ -545,18 +553,18 @@ is tested on the host with `cargo test`. `lib.rs` only converts values;
 
 `Config` is TOML text or an object with the same structure; both are
 validated like a configuration file. `WorkspaceInput` holds `config`,
-`targets`, `supporting`, `files`, `directories`, `missing` and `listed`,
-which map one-to-one to `Workspace` methods. Invalid input or configuration
-throws. The [crate README](../crates/madrguard-wasm/README.md) has usage
-examples, the Node.js example that answers requirements from disk, and an
-in-browser demo page.
+`targets`, `supporting`, `files`, `directories`, `missing`, `listed` and
+`today`, which map one-to-one to `Workspace` methods. Invalid input or
+configuration throws. The [crate README](../crates/madrguard-wasm/README.md)
+has usage examples, the Node.js example that answers requirements from disk,
+and an in-browser demo page.
 
 The demo page (`examples/web/index.html`) is a single static file without a
 build step besides the WebAssembly package. It calls `parseDocument` for the
-visual summary and `checkDocument` for the findings, and connects both to the
-editor through their spans, converted from UTF-8 byte offsets to UTF-16
-indices. Files opened with the button or by drag and drop are read in the
-browser and not uploaded.
+visual summary and `checkWorkspace` for the findings, with the ADR as the only
+target and the current date as `today`, and connects both to the editor through
+their spans, converted from UTF-8 byte offsets to UTF-16 indices. Files opened
+with the button or by drag and drop are read in the browser and not uploaded.
 
 ## Reports and output
 
