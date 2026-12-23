@@ -28,6 +28,8 @@
 | [MG205](#mg205) | `front-matter-empty-value` | metadata | warning |  |  |
 | [MG206](#mg206) | `metadata-value-type` | metadata | warning |  |  |
 | [MG207](#mg207) | `review-due` | metadata | info |  |  |
+| [MG208](#mg208) | `missing-required-metadata` | metadata | warning |  |  |
+| [MG209](#mg209) | `metadata-policy-violation` | metadata | warning |  |  |
 | [MG301](#mg301) | `missing-local-target` | links | error |  | MADR12a |
 | [MG302](#mg302) | `invalid-anchor` | links | error |  | MADR12b |
 | [MG303](#mg303) | `missing-root-relative-target` | links | error |  | MADR12c |
@@ -595,8 +597,9 @@ YADR documents should only use keys defined by the YADR schema.
 * Scope: Document
 * Formats: yadr
 * Fixable: no
+* Setting `metadata.fields`: Project-specific metadata fields; their names are accepted in `metadata`.
 
-Reports keys that the YADR schema (adr/yadr 0.1.0) does not define, at the top level and inside `metadata`, `decision-outcome`, `chosen-option`, `consequences` and the entries of `pros-and-cons-of-the-options`. The option IDs that key `pros-and-cons-of-the-options` are free. A key that belongs to another mapping (such as a top-level `confirmation`, which belongs in `decision-outcome`) is reported with its place; otherwise a close known key is suggested. The keys `good` and `bad` of the YADR bare template are reported with the schema names `positive` and `negative`; they are still read as consequences. `review-date` and `last-reviewed` in `metadata`, which are not in the schema, are accepted (see MG207).
+Reports keys that the YADR schema (adr/yadr 0.1.0) does not define, at the top level and inside `metadata`, `decision-outcome`, `chosen-option`, `consequences` and the entries of `pros-and-cons-of-the-options`. The option IDs that key `pros-and-cons-of-the-options` are free. A key that belongs to another mapping (such as a top-level `confirmation`, which belongs in `decision-outcome`) is reported with its place; otherwise a close known key is suggested. The keys `good` and `bad` of the YADR bare template are reported with the schema names `positive` and `negative`; they are still read as consequences. `review-date` and `last-reviewed` in `metadata`, which are not in the schema, are accepted (see MG207), and so are the `metadata` fields configured in `metadata.fields`.
 
 **Why:** A misspelled key (`decision-driver`, `consequence`) is silently ignored by tools, so the element looks missing or the content is lost.
 
@@ -917,6 +920,77 @@ Compliant:
 status: accepted
 review-date: 2024-05-01
 last-reviewed: 2024-05-03
+---
+```
+
+<a name="mg208"></a>
+
+## MG208 `missing-required-metadata`
+
+Metadata fields required by the project must be present.
+
+* Category: metadata
+* Default severity: warning
+* Scope: Document
+* Formats: madr, yadr
+* Fixable: no
+* Setting `metadata.fields`: Policies for metadata fields: `name`, `required`, `required_when`, `type`, `values`, `pattern`.
+
+Reports fields that `metadata.fields` in the configuration declares as required and that are absent or empty (no value, an empty text or an empty list) in the front matter or in the YADR `metadata`. A field is required for every ADR (`required = true`) or under conditions (`required_when`): for certain statuses, for certain paths, or for both together. Without configured fields the rule reports nothing. If the metadata cannot be read, the check is skipped.
+
+**Why:** Teams rely on metadata such as an owner or a ticket reference to find and maintain decisions; MADR itself makes all metadata optional.
+
+Violation:
+
+```markdown
+# with: name = "team", required = true
+---
+status: accepted
+---
+```
+
+Compliant:
+
+```markdown
+# with: name = "team", required = true
+---
+status: accepted
+team: platform
+---
+```
+
+<a name="mg209"></a>
+
+## MG209 `metadata-policy-violation`
+
+Metadata values must follow the policies of the project.
+
+* Category: metadata
+* Default severity: warning
+* Scope: Document
+* Formats: madr, yadr
+* Fixable: no
+* Setting `metadata.fields`: Policies for metadata fields: `name`, `required`, `required_when`, `type`, `values`, `pattern`.
+
+Checks the values of fields described by `metadata.fields` in the configuration, in the front matter or in the YADR `metadata`: the type (`text`, `list`, `date` as `YYYY-MM-DD`, unquoted `integer` or `boolean`), the allowed `values` (compared exactly) and the `pattern`, a regular expression that the whole value must match. For lists, values and patterns apply to every item. Absent and empty fields are left to MG208. Without configured fields the rule reports nothing. If the metadata cannot be read, the check is skipped.
+
+**Why:** Reports and search over many ADRs only work if fields such as the team or the ticket are written consistently.
+
+Violation:
+
+```markdown
+# with: name = "ticket", pattern = "[A-Z]+-[0-9]+"
+---
+ticket: see Jira
+---
+```
+
+Compliant:
+
+```markdown
+# with: name = "ticket", pattern = "[A-Z]+-[0-9]+"
+---
+ticket: ARCH-12
 ---
 ```
 

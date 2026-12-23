@@ -6,8 +6,10 @@
 //! built-in defaults, then repository configuration, then explicit caller
 //! overrides (applied by mutating the public fields before validation).
 
+mod policy;
 mod selector;
 
+pub use policy::{FieldPolicy, FieldType, Pattern, RequiredWhen};
 pub(crate) use selector::edit_distance as edit_distance_for_suggestions;
 pub use selector::{FileMatcher, resolve_rules};
 
@@ -225,18 +227,21 @@ pub struct StyleConfig {
     pub list_marker: ListMarkerStyle,
 }
 
-/// `[metadata]`: front matter checks.
+/// `[metadata]`: front matter checks and metadata policies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MetadataConfig {
     /// Maximum front matter line length in characters.
     pub max_line_length: usize,
+    /// Project-specific policies for metadata fields.
+    pub fields: Vec<FieldPolicy>,
 }
 
 impl Default for MetadataConfig {
     fn default() -> Self {
         Self {
             max_line_length: 80,
+            fields: Vec::new(),
         }
     }
 }
@@ -312,6 +317,7 @@ impl Config {
             20,
             10_000,
         )?;
+        policy::validate(&self.metadata.fields)?;
         if self.organization.start_numbers.is_empty() {
             return Err(ConfigError::InvalidValue {
                 key: "organization.start_numbers".into(),

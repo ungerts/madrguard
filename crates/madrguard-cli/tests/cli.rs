@@ -640,6 +640,65 @@ fn due_reviews_are_reported_for_the_given_date() {
 }
 
 #[test]
+fn metadata_policies() {
+    let policy = r#"
+[[metadata.fields]]
+name = "team"
+required = true
+values = ["platform", "web"]
+
+[[metadata.fields]]
+name = "ticket"
+pattern = "[A-Z]+-[0-9]+"
+required_when = { status = ["accepted"], paths = ["adr/**"] }
+"#;
+    let bad = VALID.replace("date:", "team: ops\ndate:");
+    let good = VALID.replace("date:", "team: web\nticket: ARCH-1\ndate:");
+    let dir = project(&[
+        ("madrguard.toml", policy),
+        ("adr/0001-a.md", &good),
+        ("adr/0002-b.md", &bad),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(1)
+        .stdout(
+            predicate::str::contains(
+                "adr/0002-b.md:2:1: warning[MG208] required metadata field `ticket` is missing",
+            )
+            .and(predicate::str::contains(
+                "adr/0002-b.md:3:7: warning[MG209] `ops` is not an allowed value",
+            ))
+            .and(predicate::str::contains("0001-a.md").not()),
+        );
+    // The severity is configurable per rule.
+    let lenient = format!("[severity]\nMG208 = \"info\"\nMG209 = \"info\"\n{policy}");
+    fs::write(dir.path().join("madrguard.toml"), lenient).expect("write");
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(0);
+    // A single document from stdin needs no other ADRs.
+    madrguard(dir.path())
+        .args(["check", "-", "--stdin-filename", "adr/0003-c.md"])
+        .write_stdin(bad)
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("info[MG208]"));
+    fs::write(
+        dir.path().join("madrguard.toml"),
+        policy.replace("[A-Z]+-", "[A-Z"),
+    )
+    .expect("write");
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("invalid pattern"));
+}
+
+#[test]
 fn config_discovery_and_root() {
     let dir = project(&[
         ("docs/madrguard.toml", "[lint]\nignore = [\"MG109\"]\n"),

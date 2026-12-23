@@ -128,7 +128,7 @@ findings, not as an operational error.
 | Range | Category | Examples |
 |---|---|---|
 | MG1xx | Structure | missing title/context/options/outcome, empty sections, chosen option and justification, heading levels, nesting, order; YADR syntax, unknown keys, value types and required elements |
-| MG2xx | Metadata | YAML syntax, duplicate keys, trailing whitespace, line length, empty values, value types, due reviews |
+| MG2xx | Metadata | YAML syntax, duplicate keys, trailing whitespace, line length, empty values, value types, due reviews, project-specific fields |
 | MG3xx | Links | missing relative and root-relative targets, anchors (also across documents), non-portable paths, external links (opt-in) |
 | MG4xx | Style | list marker convention, trailing whitespace |
 | MG5xx | Organization | file names, duplicate numbers, numbering start and gaps, unexpected files |
@@ -244,6 +244,27 @@ The current date is the UTC date of the system clock; `--today YYYY-MM-DD`
 overrides it, for example to list the reviews due by the end of a quarter.
 `review-date` and `last-reviewed` are madrguard extensions, not part of MADR or
 the YADR schema.
+
+### Project-specific metadata
+
+Declare the metadata your project needs in `madrguard.toml`:
+
+```toml
+[[metadata.fields]]
+name = "team"
+required = true
+values = ["platform", "payments"]
+
+[[metadata.fields]]
+name = "ticket"
+pattern = "[A-Z]+-[0-9]+"
+required_when = { status = ["accepted"] }
+```
+
+MG208 reports required fields that are missing, MG209 values that break a
+policy. Fields can be required depending on the status and the path of the
+ADR, and types can be checked as well; see
+[docs/configuration.md](docs/configuration.md#metadatafields).
 
 ## Continuous integration
 
