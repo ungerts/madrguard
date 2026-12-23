@@ -40,7 +40,7 @@ A container image for `linux/amd64` and `linux/arm64` is published to the
 GitHub Container Registry with each release. Mount the repository at `/work`:
 
 ```shell
-docker run --rm -v "$PWD:/work" ghcr.io/ungerts/madrguard:0.2.0 check docs/decisions
+docker run --rm -v "$PWD:/work" ghcr.io/ungerts/madrguard:0.3.0 check docs/decisions
 ```
 
 Without arguments the image runs `check .`. It contains only the static
