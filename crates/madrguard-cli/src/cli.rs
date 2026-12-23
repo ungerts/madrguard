@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use madrguard_core::Severity;
+use madrguard_core::{CalendarDate, Severity};
 
 const CHECK_EXAMPLES: &str = "\
 Examples:
@@ -109,6 +109,11 @@ pub struct CheckArgs {
     /// Validate external http(s) links over the network (opt-in).
     #[arg(long)]
     pub check_links: bool,
+
+    /// Date used as the current date when looking for due reviews (MG207)
+    /// [default: current UTC date].
+    #[arg(long, value_name = "YYYY-MM-DD")]
+    pub today: Option<CalendarDate>,
 
     /// Apply safe automatic fixes to the checked files.
     #[arg(long)]

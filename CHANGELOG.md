@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Rule MG207 `review-due` reports decisions whose `review-date` is reached, as
+  `info`, until `last-reviewed` records the review. Both are new, optional
+  metadata keys; MG206 checks that they are dates, and MG115 accepts them.
+  `check --today` overrides the current date; WebAssembly callers supply it as
+  `today` in the workspace input.
 - `parseDocument` in the WebAssembly bindings: the content of a MADR or YADR
   document (metadata, options with pros and cons, chosen option, outcome) for
   display.

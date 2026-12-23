@@ -128,7 +128,7 @@ findings, not as an operational error.
 | Range | Category | Examples |
 |---|---|---|
 | MG1xx | Structure | missing title/context/options/outcome, empty sections, chosen option and justification, heading levels, nesting, order; YADR syntax, unknown keys, value types and required elements |
-| MG2xx | Metadata | YAML syntax, duplicate keys, trailing whitespace, line length, empty values, value types |
+| MG2xx | Metadata | YAML syntax, duplicate keys, trailing whitespace, line length, empty values, value types, due reviews |
 | MG3xx | Links | missing relative and root-relative targets, anchors (also across documents), non-portable paths, external links (opt-in) |
 | MG4xx | Style | list marker convention, trailing whitespace |
 | MG5xx | Organization | file names, duplicate numbers, numbering start and gaps, unexpected files |
@@ -208,6 +208,42 @@ schema-required elements (MG117) and pros and cons for unknown options
 `chosen-option.link` is resolved through its alias (`link: *postgresql`).
 String values are read as Markdown, so their links and images are checked by
 the link rules (MG301–MG305) like links in MADR documents.
+
+### Review dates
+
+Add `review-date` to the front matter (or to the YADR `metadata`) to be
+reminded of a decision that should be reconsidered:
+
+```yaml
+---
+status: accepted
+date: 2026-01-15
+review-date: 2027-01-15
+---
+```
+
+From that day on, `review-due` (MG207) reports the decision. After the review:
+
+* **The decision still holds:** record the review with
+  `last-reviewed: 2027-01-20` and keep `review-date`. A review on or after the
+  review date completes it.
+* **It should be reviewed again later:** also move `review-date` to the next
+  date.
+* **It no longer holds:** set the status to `rejected`, `deprecated` or
+  `superseded by ...`; such decisions are not reported.
+
+The finding is an `info`, so it does not fail a run by default; raise it with
+`MG207 = "warning"` in `[severity]`. A scheduled CI job finds due reviews
+without a commit:
+
+```shell
+madrguard check docs/decisions --select MG207 --fail-on info
+```
+
+The current date is the UTC date of the system clock; `--today YYYY-MM-DD`
+overrides it, for example to list the reviews due by the end of a quarter.
+`review-date` and `last-reviewed` are madrguard extensions, not part of MADR or
+the YADR schema.
 
 ## Continuous integration
 

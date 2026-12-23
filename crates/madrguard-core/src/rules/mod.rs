@@ -473,6 +473,7 @@ pub static REGISTRY: &[&Rule] = &[
     &metadata::line_length::RULE,
     &metadata::empty_value::RULE,
     &metadata::value_type::RULE,
+    &metadata::review_due::RULE,
     &links::missing_local_target::RULE,
     &links::invalid_anchor::RULE,
     &links::missing_root_relative_target::RULE,

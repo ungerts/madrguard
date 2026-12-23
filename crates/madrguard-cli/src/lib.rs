@@ -15,9 +15,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
-use madrguard_core::{Linter, RelPath, Report, ResourceResults, Severity, Workspace, apply_fixes};
+use madrguard_core::{
+    CalendarDate, Linter, RelPath, Report, ResourceResults, Severity, Workspace, apply_fixes,
+};
 use thiserror::Error;
 
 use cli::{CheckArgs, Cli, Command, RulesFormat};
@@ -202,6 +205,7 @@ fn check<C: UrlChecker>(
     }
 
     let checker = make_checker(config.links.clone());
+    let today = args.today.or_else(current_date);
     // With --fix: apply fixes and re-analyze until nothing changes (fixes may
     // be skipped when they overlap), with a bound against oscillation. The
     // network is only consulted in the final pass.
@@ -209,7 +213,8 @@ fn check<C: UrlChecker>(
     let mut fixes_applied = 0;
     if args.fix {
         for _ in 0..MAX_FIX_PASSES {
-            let (workspace, report) = analyze::<C>(&linter, &project.root, &inputs, None, true);
+            let (workspace, report) =
+                analyze::<C>(&linter, &project.root, &inputs, today, None, true);
             let applied = apply_all_fixes(&project.root, &workspace, &report)?;
             fixes_applied += applied;
             if applied == 0 {
@@ -218,7 +223,14 @@ fn check<C: UrlChecker>(
             inputs = load::discover(&project.root, &paths, &config)?;
         }
     }
-    let (workspace, report) = analyze(&linter, &project.root, &inputs, Some(&checker), args.quiet);
+    let (workspace, report) = analyze(
+        &linter,
+        &project.root,
+        &inputs,
+        today,
+        Some(&checker),
+        args.quiet,
+    );
 
     let ctx = RenderContext {
         root: &project.root,
@@ -250,14 +262,24 @@ pub fn exit_code(report: &Report, fail_on: Severity) -> u8 {
     }
 }
 
+/// The current UTC date, or `None` if the system clock is not usable.
+fn current_date() -> Option<CalendarDate> {
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    CalendarDate::from_unix_days(u32::try_from(elapsed.as_secs() / 86_400).ok()?)
+}
+
 fn analyze<C: UrlChecker>(
     linter: &Linter,
     root: &Path,
     inputs: &load::Inputs,
+    today: Option<CalendarDate>,
     checker: Option<&C>,
     quiet: bool,
 ) -> (Workspace, Report) {
     let (mut workspace, failures) = load::build_workspace(inputs);
+    if let Some(today) = today {
+        workspace.set_today(today);
+    }
     let requirements = linter.requirements(&workspace);
     let mut fs_cache = load::FsCache::new(root);
     load::satisfy(&mut workspace, &requirements, inputs, &mut fs_cache);

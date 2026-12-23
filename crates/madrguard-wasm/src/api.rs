@@ -8,8 +8,8 @@ use madrguard_core::formats::{self, ParsedDocument};
 use madrguard_core::output::ReportOutput;
 use madrguard_core::output::sarif::SarifLog;
 use madrguard_core::{
-    Config, Fix, Linter, RelPath, Report, Requirements, ResourceOutcome, ResourceResults, Severity,
-    SourceDocument, Workspace,
+    CalendarDate, Config, Fix, Linter, RelPath, Report, Requirements, ResourceOutcome,
+    ResourceResults, Severity, SourceDocument, Workspace,
 };
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -128,6 +128,8 @@ pub struct WorkspaceInput {
     pub missing: Vec<RelPath>,
     /// Directories whose children are completely known.
     pub listed: Vec<RelPath>,
+    /// The current date; checks that depend on it are skipped when absent.
+    pub today: Option<CalendarDate>,
 }
 
 impl WorkspaceInput {
@@ -151,6 +153,9 @@ impl WorkspaceInput {
         }
         for path in self.listed {
             workspace.mark_listed(path);
+        }
+        if let Some(today) = self.today {
+            workspace.set_today(today);
         }
         Ok((linter, workspace))
     }
@@ -472,6 +477,27 @@ mod tests {
             ConfigInput::Toml("[files]\nformats = [\"yadr\"]\ninclude = [\"a/*.yaml\"]\n".into());
         let parsed = parse_document("a/0001-x.yaml", "title: [X\n", Some(config)).expect("ok");
         assert!(!parsed.complete);
+    }
+
+    #[test]
+    fn due_reviews_need_the_current_date() {
+        let input = |today: serde_json::Value| {
+            workspace(serde_json::json!({
+                "config": "[lint]\nselect = [\"MG207\"]\n",
+                "targets": [{
+                    "path": "adr/0001-x.md",
+                    "text": "---\nreview-date: 2025-06-01\n---\n\n# X\n",
+                }],
+                "today": today,
+            }))
+        };
+        let result = check_workspace(input("2025-06-01".into()), None).expect("ok");
+        assert_eq!(ids(&result.report), ["MG207"]);
+        let result = check_workspace(input(serde_json::Value::Null), None).expect("ok");
+        assert!(result.report.diagnostics.is_empty());
+        assert_eq!(result.report.skipped.len(), 1);
+        let invalid = serde_json::json!({ "today": "01.06.2025" });
+        assert!(serde_json::from_value::<WorkspaceInput>(invalid).is_err());
     }
 
     #[test]

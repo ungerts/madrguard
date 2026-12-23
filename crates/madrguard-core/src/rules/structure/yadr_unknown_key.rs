@@ -11,7 +11,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: YADR_ONLY,
         summary: "YADR documents should only use keys defined by the YADR schema",
-        description: "Reports keys that the YADR schema (adr/yadr 0.1.0) does not define, at the top level and inside `metadata`, `decision-outcome`, `chosen-option`, `consequences` and the entries of `pros-and-cons-of-the-options`. The option IDs that key `pros-and-cons-of-the-options` are free. A key that belongs to another mapping (such as a top-level `confirmation`, which belongs in `decision-outcome`) is reported with its place; otherwise a close known key is suggested. The keys `good` and `bad` of the YADR bare template are reported with the schema names `positive` and `negative`; they are still read as consequences.",
+        description: "Reports keys that the YADR schema (adr/yadr 0.1.0) does not define, at the top level and inside `metadata`, `decision-outcome`, `chosen-option`, `consequences` and the entries of `pros-and-cons-of-the-options`. The option IDs that key `pros-and-cons-of-the-options` are free. A key that belongs to another mapping (such as a top-level `confirmation`, which belongs in `decision-outcome`) is reported with its place; otherwise a close known key is suggested. The keys `good` and `bad` of the YADR bare template are reported with the schema names `positive` and `negative`; they are still read as consequences. `review-date` and `last-reviewed` in `metadata`, which are not in the schema, are accepted (see MG207).",
         rationale: "A misspelled key (`decision-driver`, `consequence`) is silently ignored by tools, so the element looks missing or the content is lost.",
         valid_example: "decision-drivers:\n  - durability",
         invalid_example: "decision-driver:\n  - durability",
@@ -89,6 +89,13 @@ mod tests {
     #[test]
     fn valid() {
         assert!(run_yadr("MG115", VALID_YADR).is_empty());
+    }
+
+    #[test]
+    fn review_keys_are_accepted() {
+        let text =
+            "title: T\nmetadata:\n  review-date: \"2030-01-01\"\n  last-reviewed: \"2030-01-02\"\n";
+        assert!(run_yadr("MG115", text).is_empty());
     }
 
     #[test]
