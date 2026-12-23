@@ -444,6 +444,92 @@ fn sarif_schema_check_rejects_invalid_logs() {
     assert!(result.is_err(), "a run without `tool` must be rejected");
 }
 
+/// Parses a GitLab Code Quality report and checks what GitLab requires.
+fn gitlab_issues(bytes: &[u8]) -> Vec<serde_json::Value> {
+    assert_eq!(bytes.first(), Some(&b'['), "an array without a BOM");
+    let issues: Vec<serde_json::Value> = serde_json::from_slice(bytes).expect("json array");
+    let mut fingerprints = std::collections::BTreeSet::new();
+    for issue in &issues {
+        for key in ["description", "check_name", "fingerprint"] {
+            assert!(issue[key].as_str().is_some_and(|s| !s.is_empty()), "{key}");
+        }
+        let severity = issue["severity"].as_str().expect("severity");
+        assert!(["info", "minor", "major", "critical", "blocker"].contains(&severity));
+        let path = issue["location"]["path"].as_str().expect("path");
+        assert!(
+            !path.starts_with(['.', '/']) && !path.contains('\\'),
+            "{path}"
+        );
+        assert!(issue["location"]["lines"]["begin"].as_u64() >= Some(1));
+        assert!(fingerprints.insert(issue["fingerprint"].to_string()));
+    }
+    issues
+}
+
+#[test]
+fn gitlab_output_is_valid_and_keeps_exit_codes() {
+    let dir = project(&[
+        ("adr/0001-x.md", "# A\n\n# B\n\n# C\n"),
+        ("ok/0001-use-postgresql.md", VALID),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--format", "gitlab", "-o", "report.json"])
+        .assert()
+        .code(1)
+        .stdout("");
+    let issues = gitlab_issues(&fs::read(dir.path().join("report.json")).expect("report"));
+    let titles = issues
+        .iter()
+        .find(|i| i["check_name"] == "MG109 multiple-titles")
+        .expect("MG109 issue");
+    assert_eq!(titles["severity"], "major");
+    assert_eq!(titles["location"]["path"], "adr/0001-x.md");
+    assert_eq!(titles["location"]["lines"]["begin"], 3);
+
+    madrguard(dir.path())
+        .args(["check", "ok", "--format", "gitlab"])
+        .assert()
+        .code(0)
+        .stdout("[]\n");
+}
+
+#[test]
+fn gitlab_paths_are_relative_to_the_repository() {
+    let dir = project(&[
+        ("services/shop/madrguard.toml", ""),
+        ("services/shop/adr/0001-x.md", "# A\n\n# B\n"),
+    ]);
+    // Neither the project root nor the current directory matters.
+    for (cwd, target) in [("", "services/shop/adr"), ("services/shop", "adr")] {
+        let output = madrguard(&dir.path().join(cwd))
+            .args(["check", target, "--format", "gitlab"])
+            .assert()
+            .code(1)
+            .get_output()
+            .stdout
+            .clone();
+        let issues = gitlab_issues(&output);
+        assert!(!issues.is_empty());
+        for issue in issues {
+            assert_eq!(issue["location"]["path"], "services/shop/adr/0001-x.md");
+        }
+    }
+}
+
+#[test]
+fn gitlab_failures_go_to_stderr() {
+    let dir = project(&[]);
+    fs::create_dir_all(dir.path().join("adr")).expect("mkdir");
+    fs::write(dir.path().join("adr/0001-x.md"), [0xff, 0xfe, 0x00]).expect("write");
+    madrguard(dir.path())
+        .args(["check", "adr", "--format", "gitlab", "--quiet"])
+        .assert()
+        .code(2)
+        .stdout("[]\n")
+        .stderr(predicate::str::contains("error: adr/0001-x.md: "))
+        .stderr(predicate::str::contains("not valid UTF-8"));
+}
+
 #[test]
 fn github_actions_and_errorformat_output() {
     let dir = project(&[("adr/0001-x.md", "# A\n\n# B\n")]);

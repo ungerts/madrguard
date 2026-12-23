@@ -91,6 +91,14 @@ sarif`. Artifact URIs are relative to `%SRCROOT%` (the project root); unlike
 the CLI, the log does not declare its absolute location.
 The Node.js example writes one with `--sarif out.sarif`.
 
+`checkDocumentGitlab` and `checkWorkspaceGitlab` return the diagnostics as a
+GitLab Code Quality report, like `madrguard check --format gitlab`: an array of
+issues with `description`, `check_name`, `fingerprint`, `severity` and
+`location`. Paths are relative to the project root; unlike the CLI, the
+bindings do not know where the project lies in the repository. The format has
+no place for `skipped` and `failures`; read them from the regular report.
+The Node.js example writes one with `--gitlab out.json`.
+
 Positions: `span` holds byte offsets into the UTF-8 encoding of the text;
 `start`/`end` hold 1-based lines and 1-based columns counted in Unicode
 scalar values. JavaScript strings index UTF-16 code units, so convert before

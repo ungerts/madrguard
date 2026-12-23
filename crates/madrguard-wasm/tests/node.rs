@@ -4,8 +4,8 @@
 #![cfg(target_arch = "wasm32")]
 
 use madrguard_wasm::{
-    apply_fixes, check_document, check_document_sarif, check_workspace, check_workspace_sarif,
-    parse_document, requirements, rules, version,
+    apply_fixes, check_document, check_document_gitlab, check_document_sarif, check_workspace,
+    check_workspace_gitlab, check_workspace_sarif, parse_document, requirements, rules, version,
 };
 use serde_json::{Value, json};
 use wasm_bindgen::JsValue;
@@ -132,6 +132,25 @@ fn applies_fixes_with_non_ascii_text() {
     let fixed = result["text"].as_str().expect("text");
     assert!(fixed.starts_with("# Größe wählen"));
     assert!(!fixed.contains("Welche?   "));
+}
+
+#[wasm_bindgen_test]
+fn returns_gitlab_reports() {
+    let path = "docs/decisions/0001-use-postgresql.md";
+    let document = rust(check_document_gitlab(path, INCOMPLETE, None).expect("ok"));
+    let names: Vec<&str> = document
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|i| i["check_name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert!(names[0].starts_with("MG103 ") && names[1].starts_with("MG104 "));
+    assert_eq!(document[0]["location"]["path"], path);
+
+    let input = js(&json!({ "targets": [{ "path": path, "text": INCOMPLETE }] }));
+    let workspace = rust(check_workspace_gitlab(input, None).expect("ok"));
+    assert_eq!(workspace[0], document[0]);
 }
 
 #[wasm_bindgen_test]

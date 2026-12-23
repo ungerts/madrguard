@@ -1,0 +1,90 @@
+---
+source: crates/madrguard-cli/tests/snapshots.rs
+expression: "String::from_utf8_lossy(&output.stdout)"
+---
+[
+  {
+    "description": "`status` must be text, found a sequence",
+    "check_name": "MG206 metadata-value-type",
+    "fingerprint": "809c0f87c013c68c563877abb48011ff",
+    "severity": "minor",
+    "location": {
+      "path": "adr/0001-use-x.md",
+      "lines": {
+        "begin": 2
+      }
+    }
+  },
+  {
+    "description": "list item uses `-` as marker; expected `*`",
+    "check_name": "MG401 list-marker",
+    "fingerprint": "6e772a7a51e092a936a2c6203282f57c",
+    "severity": "minor",
+    "location": {
+      "path": "adr/0001-use-x.md",
+      "lines": {
+        "begin": 9
+      }
+    }
+  },
+  {
+    "description": "the chosen option is not stated first in the decision outcome",
+    "check_name": "MG107 chosen-option-not-first",
+    "fingerprint": "1f855036f1579b604eab9fc6ca5229cc",
+    "severity": "minor",
+    "location": {
+      "path": "adr/0001-use-x.md",
+      "lines": {
+        "begin": 16
+      }
+    }
+  },
+  {
+    "description": "the chosen option `Z` has no justification",
+    "check_name": "MG108 missing-justification",
+    "fingerprint": "c8636bb1201a8a2558ba1c110ea6fe04",
+    "severity": "minor",
+    "location": {
+      "path": "adr/0001-use-x.md",
+      "lines": {
+        "begin": 16
+      }
+    }
+  },
+  {
+    "description": "chosen option `Z` is not among the considered options",
+    "check_name": "MG601 unknown-chosen-option",
+    "fingerprint": "cc236681f113478f47e5a80d2bbbd1cc",
+    "severity": "minor",
+    "location": {
+      "path": "adr/0001-use-x.md",
+      "lines": {
+        "begin": 16
+      }
+    }
+  },
+  {
+    "description": "`Context` must come before `Decision Outcome`",
+    "check_name": "MG113 section-order",
+    "fingerprint": "6ff6a5c45af1386e50002357cead196c",
+    "severity": "minor",
+    "location": {
+      "path": "adr/0001-use-x.md",
+      "lines": {
+        "begin": 18
+      }
+    }
+  },
+  {
+    "description": "anchor `#considered-option` does not exist in this document",
+    "check_name": "MG302 invalid-anchor",
+    "fingerprint": "ec7bc77e04b9644b60e2528b529dbf44",
+    "severity": "major",
+    "location": {
+      "path": "adr/0001-use-x.md",
+      "lines": {
+        "begin": 20
+      }
+    }
+  }
+]

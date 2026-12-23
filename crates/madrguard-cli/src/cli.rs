@@ -12,6 +12,7 @@ Examples:
   madrguard check docs/decisions --format json --output report.json
   madrguard check docs/decisions --format github-actions
   madrguard check docs/decisions --format sarif --output madrguard.sarif
+  madrguard check docs/decisions --format gitlab --output gl-code-quality-report.json
   madrguard check docs/decisions --select MG1,MG2 --ignore MG113
   madrguard check docs/decisions --check-links
   madrguard check docs/decisions --fix
@@ -61,6 +62,8 @@ pub enum CheckFormat {
     Errorformat,
     /// SARIF 2.1.0 log, for code scanning services and IDEs.
     Sarif,
+    /// GitLab Code Quality report, for findings in merge requests.
+    Gitlab,
 }
 
 /// Output formats of `rules`.

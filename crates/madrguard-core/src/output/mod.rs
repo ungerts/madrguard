@@ -5,9 +5,11 @@
 //! This module only defines data; serializing it to text is up to the caller.
 //!
 //! [`sarif`] maps the same report to SARIF 2.1.0, an additional standardized
-//! format; the [`Report`] stays the only internal model of findings.
+//! format, and [`gitlab`] maps it to a GitLab Code Quality report; the
+//! [`Report`] stays the only internal model of findings.
 //! [`AdrOutput`] exposes the content of a parsed ADR for display.
 
+pub mod gitlab;
 pub mod sarif;
 
 use serde::Serialize;
