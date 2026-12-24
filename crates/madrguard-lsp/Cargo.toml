@@ -1,0 +1,26 @@
+[package]
+name = "madrguard-lsp"
+description = "Language server for madrguard, a linter for Architectural Decision Records"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["development-tools", "text-editors"]
+publish = false
+
+[dependencies]
+madrguard-core.workspace = true
+madrguard-fs.workspace = true
+lsp-server.workspace = true
+lsp-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

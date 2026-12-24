@@ -1047,3 +1047,52 @@ fn crlf_and_unicode_documents() {
         .assert()
         .code(0);
 }
+
+/// Frames messages as the Language Server Protocol does.
+fn lsp_input(messages: &[serde_json::Value]) -> Vec<u8> {
+    messages
+        .iter()
+        .map(ToString::to_string)
+        .flat_map(|m| format!("Content-Length: {}\r\n\r\n{m}", m.len()).into_bytes())
+        .collect()
+}
+
+#[test]
+fn language_server_runs_over_stdio() {
+    let dir = project(&[]);
+    let message = |method: &str| serde_json::json!({ "jsonrpc": "2.0", "method": method });
+    let mut initialize = message("initialize");
+    initialize["id"] = 1.into();
+    initialize["params"] = serde_json::json!({ "capabilities": {} });
+    let mut initialized = message("initialized");
+    initialized["params"] = serde_json::json!({});
+    let mut shutdown = message("shutdown");
+    shutdown["id"] = 2.into();
+    let exit = message("exit");
+
+    // stdout must contain nothing but messages.
+    let session = lsp_input(&[
+        initialize.clone(),
+        initialized.clone(),
+        shutdown,
+        exit.clone(),
+    ]);
+    madrguard(dir.path())
+        .args(["lsp", "--stdio"])
+        .write_stdin(session)
+        .assert()
+        .code(0)
+        .stdout(
+            predicate::str::starts_with("Content-Length: ")
+                .and(predicate::str::contains("\"name\":\"madrguard\""))
+                .and(predicate::str::contains("\"id\":2")),
+        )
+        .stderr("");
+
+    // Ending without `shutdown` is an error by the protocol.
+    madrguard(dir.path())
+        .arg("lsp")
+        .write_stdin(lsp_input(&[initialize, initialized, exit]))
+        .assert()
+        .code(1);
+}

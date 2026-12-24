@@ -8,7 +8,11 @@ Decision Records.
 * `crates/madrguard-core`: analysis engine. **No I/O**: no `std::fs`,
   `std::net`, printing, process exit, async runtimes, or terminal/HTTP
   crates. Must compile for `wasm32-unknown-unknown`.
-* `crates/madrguard-cli`: the `madrguard` binary; all I/O, rendering, network.
+* `crates/madrguard-fs`: project and file discovery on disk, shared by the CLI
+  and the language server; no printing, no network.
+* `crates/madrguard-cli`: the `madrguard` binary; rendering, network, output.
+* `crates/madrguard-lsp`: language server, started by `madrguard lsp`; no
+  network, and stdout belongs to the protocol (log to stderr).
 * `crates/madrguard-wasm`: `wasm-bindgen` bindings over the core; no I/O,
   plain JavaScript values in and out, reports in the CLI's JSON shape
   (`madrguard_core::output`). Logic in `api.rs`, tested on the host.

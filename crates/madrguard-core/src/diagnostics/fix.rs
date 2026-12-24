@@ -50,14 +50,26 @@ pub struct FixResult {
     pub skipped: usize,
 }
 
-/// Applies fixes to `text`.
+/// Edits chosen by [`select_edits`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SelectedEdits<'a> {
+    /// Edits of the accepted fixes, in text order and without overlaps.
+    pub edits: Vec<&'a TextEdit>,
+    /// Number of fixes accepted.
+    pub applied: usize,
+    /// Number of fixes skipped because they overlapped an accepted fix or
+    /// were out of bounds.
+    pub skipped: usize,
+}
+
+/// Chooses the fixes that can be applied to `text` together.
 ///
-/// Fixes are considered in order of their first edit. A fix is applied only
+/// Fixes are considered in order of their first edit. A fix is accepted only
 /// if all of its edits are within bounds, on character boundaries, and do not
 /// overlap edits that have already been accepted; otherwise it is skipped as a
-/// whole. The function is pure; callers should re-run analysis afterwards.
+/// whole.
 #[must_use]
-pub fn apply_fixes<'a>(text: &str, fixes: impl IntoIterator<Item = &'a Fix>) -> FixResult {
+pub fn select_edits<'a>(text: &str, fixes: impl IntoIterator<Item = &'a Fix>) -> SelectedEdits<'a> {
     let mut fixes: Vec<&Fix> = fixes.into_iter().filter(|f| !f.edits.is_empty()).collect();
     fixes.sort_by_key(|f| f.edits.iter().map(|e| e.span).min());
 
@@ -90,9 +102,26 @@ pub fn apply_fixes<'a>(text: &str, fixes: impl IntoIterator<Item = &'a Fix>) -> 
     }
 
     accepted.sort_by_key(|e| (e.span.start, e.span.end));
+    SelectedEdits {
+        edits: accepted,
+        applied,
+        skipped,
+    }
+}
+
+/// Applies fixes to `text`, as far as they can be applied together (see
+/// [`select_edits`]). The function is pure; callers should re-run analysis
+/// afterwards.
+#[must_use]
+pub fn apply_fixes<'a>(text: &str, fixes: impl IntoIterator<Item = &'a Fix>) -> FixResult {
+    let SelectedEdits {
+        edits,
+        applied,
+        skipped,
+    } = select_edits(text, fixes);
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
-    for edit in accepted {
+    for edit in edits {
         out.push_str(&text[cursor..edit.span.start]);
         out.push_str(&edit.replacement);
         cursor = edit.span.end;

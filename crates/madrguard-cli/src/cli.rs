@@ -46,6 +46,8 @@ pub enum Command {
         after_help = "Examples:\n  madrguard explain MG108\n  madrguard explain missing-justification"
     )]
     Explain(ExplainArgs),
+    /// Run the language server for editors, over stdin and stdout.
+    Lsp(LspArgs),
 }
 
 /// Output formats of `check`.
@@ -164,6 +166,15 @@ pub struct RulesArgs {
 pub struct ExplainArgs {
     /// Rule ID (such as MG101) or name (such as missing-title).
     pub rule: String,
+}
+
+/// Arguments of `lsp`.
+#[derive(Debug, Args)]
+pub struct LspArgs {
+    /// Communicate over stdin and stdout. This is the default and the only
+    /// transport; the option exists because some editors always pass it.
+    #[arg(long)]
+    pub stdio: bool,
 }
 
 fn parse_severity(value: &str) -> Result<Severity, String> {

@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Language server for editors: `madrguard lsp` shows findings while an ADR is
+  written and offers the automatic fixes, one by one or all at once
+  (`source.fixAll.madrguard`). It takes unsaved texts into account, uses the
+  project's `madrguard.toml` and never checks external links. The README shows
+  the setup for Neovim and Helix.
+- `diagnostics::select_edits` in `madrguard-core` returns the edits that
+  `apply_fixes` applies.
+
+### Changed
+
+- Project and file discovery moved from `madrguard-cli` to the new crate
+  `madrguard-fs`. The behavior of the CLI is unchanged.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

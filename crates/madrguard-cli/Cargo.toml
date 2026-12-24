@@ -20,8 +20,9 @@ path = "src/lib.rs"
 
 [dependencies]
 madrguard-core.workspace = true
+madrguard-fs.workspace = true
+madrguard-lsp.workspace = true
 clap.workspace = true
-ignore.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
