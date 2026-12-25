@@ -23,6 +23,27 @@ pub struct LineCol {
 pub struct LineIndex {
     line_starts: Vec<usize>,
     len: usize,
+    /// Characters before every multiple of [`BLOCK`], so that conversions in
+    /// very long lines need not count from the start of the line.
+    blocks: Vec<Count>,
+}
+
+/// Distance in bytes between two entries of [`LineIndex::blocks`].
+const BLOCK: usize = 256;
+
+/// Numbers of characters and, among them, of `\r`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Count {
+    chars: usize,
+    returns: usize,
+}
+
+impl Count {
+    fn add(&mut self, byte: u8) {
+        // Continuation bytes do not start a character.
+        self.chars += usize::from(byte & 0xC0 != 0x80);
+        self.returns += usize::from(byte == b'\r');
+    }
 }
 
 impl LineIndex {
@@ -30,7 +51,13 @@ impl LineIndex {
     #[must_use]
     pub fn new(text: &str) -> Self {
         let mut line_starts = vec![0];
+        let mut blocks = Vec::with_capacity(text.len() / BLOCK + 1);
+        let mut count = Count::default();
         for (offset, byte) in text.bytes().enumerate() {
+            if offset % BLOCK == 0 {
+                blocks.push(count);
+            }
+            count.add(byte);
             if byte == b'\n' {
                 line_starts.push(offset + 1);
             }
@@ -38,7 +65,18 @@ impl LineIndex {
         Self {
             line_starts,
             len: text.len(),
+            blocks,
         }
+    }
+
+    /// Counts the characters that start before `offset`.
+    fn count_before(&self, text: &str, offset: usize) -> Count {
+        let block = (offset / BLOCK).min(self.blocks.len().saturating_sub(1));
+        let mut count = self.blocks.get(block).copied().unwrap_or_default();
+        for byte in &text.as_bytes()[block * BLOCK..offset] {
+            count.add(*byte);
+        }
+        count
     }
 
     /// Number of lines (an empty text has one empty line).
@@ -76,18 +114,14 @@ impl LineIndex {
             Err(idx) => idx - 1,
         };
         let line_start = self.line_starts[line_idx];
-        let prefix = text.get(line_start..offset).map_or_else(
-            || {
-                // Offset is not on a char boundary: count chars up to the boundary below it.
-                let mut boundary = offset;
-                while boundary > line_start && !text.is_char_boundary(boundary) {
-                    boundary -= 1;
-                }
-                &text[line_start..boundary]
-            },
-            |s| s,
-        );
-        let column = prefix.chars().filter(|c| *c != '\r').count() + 1;
+        // Within a character, count up to the boundary below the offset.
+        let mut boundary = offset;
+        while !text.is_char_boundary(boundary) {
+            boundary -= 1;
+        }
+        let start = self.count_before(text, line_start);
+        let end = self.count_before(text, boundary);
+        let column = (end.chars - start.chars) - (end.returns - start.returns) + 1;
         LineCol {
             line: line_idx + 1,
             column,
@@ -100,16 +134,29 @@ impl LineIndex {
     #[must_use]
     pub fn offset_of(&self, text: &str, line: usize, char_column: usize) -> Option<usize> {
         let start = self.line_start(line)?;
-        let rest = &text[start..];
-        let mut chars = rest.char_indices();
-        let mut offset = start;
-        for _ in 0..char_column {
-            match chars.next() {
-                Some((_, '\n')) | None => return Some(offset),
-                Some((idx, c)) => offset = start + idx + c.len_utf8(),
+        let end = self.line_starts.get(line).map_or(self.len, |next| next - 1);
+        // Number of characters before the wanted one, from the start of the text.
+        let wanted = self
+            .count_before(text, start)
+            .chars
+            .checked_add(char_column)?;
+        if wanted >= self.count_before(text, end).chars {
+            return Some(end);
+        }
+        let block = self
+            .blocks
+            .partition_point(|count| count.chars <= wanted)
+            .saturating_sub(1);
+        let mut chars = self.blocks[block].chars;
+        for (index, byte) in text.as_bytes()[block * BLOCK..].iter().enumerate() {
+            if byte & 0xC0 != 0x80 {
+                if chars == wanted {
+                    return Some(block * BLOCK + index);
+                }
+                chars += 1;
             }
         }
-        Some(offset)
+        Some(end)
     }
 }
 
@@ -163,5 +210,29 @@ mod tests {
         let idx = LineIndex::new(text);
         assert_eq!(idx.line_span(text, 2), Some(Span::new(2, 4)));
         assert_eq!(idx.line_col(text, 99), LineCol { line: 2, column: 3 });
+    }
+
+    #[test]
+    fn long_lines_match_counting_from_the_start() {
+        let line = "aä€😀\rb".repeat(200);
+        let text = format!("x\r\n{line}\r\n{line}");
+        let index = LineIndex::new(&text);
+        for (number, start) in [(2, 3), (3, 3 + line.len() + 2)] {
+            for (column, (at, _)) in line.char_indices().enumerate() {
+                let offset = start + at;
+                assert_eq!(index.offset_of(&text, number, column), Some(offset));
+                let returns = line[..at].matches('\r').count();
+                let expected = LineCol {
+                    line: number,
+                    column: column - returns + 1,
+                };
+                assert_eq!(index.line_col(&text, offset), expected);
+            }
+        }
+        // Beyond the end of a line, the end counts.
+        let end = 3 + line.len() + 1;
+        assert_eq!(index.offset_of(&text, 2, 100_000), Some(end));
+        assert_eq!(index.offset_of(&text, 3, 100_000), Some(text.len()));
+        assert_eq!(LineIndex::new("").offset_of("", 1, 3), Some(0));
     }
 }

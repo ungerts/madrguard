@@ -37,6 +37,7 @@
 //! * [`config`]: typed and validated configuration;
 //! * [`date`]: calendar dates, such as the current date supplied by callers;
 //! * [`workspace`] and [`resources`]: project knowledge supplied by callers;
+//! * [`input`]: deserializable input shared by front ends without a disk;
 //! * [`output`]: serializable report and rule listings shared by front ends.
 
 pub mod config;
@@ -44,6 +45,7 @@ pub mod date;
 pub mod diagnostics;
 pub mod engine;
 pub mod formats;
+pub mod input;
 pub mod links;
 pub mod model;
 pub mod output;

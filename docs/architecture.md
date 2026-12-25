@@ -2,7 +2,7 @@
 
 madrguard is a linter for Architectural Decision Records. It is a Cargo
 workspace built as a functional core with imperative shells around it: one
-platform-independent analysis engine, and three thin adapters that bring
+platform-independent analysis engine, and four thin adapters that bring
 documents in and carry reports out.
 
 This page is for contributors. It explains how the crates depend on each
@@ -21,6 +21,7 @@ decisions behind the design are recorded as MADRs in
 * [Core modules](#core-modules)
 * [CLI adapter](#cli-adapter)
 * [Language server adapter](#language-server-adapter)
+* [Web service adapter](#web-service-adapter)
 * [WebAssembly adapter](#webassembly-adapter)
 * [Reports and output](#reports-and-output)
 * [Extension points](#extension-points)
@@ -29,8 +30,8 @@ decisions behind the design are recorded as MADRs in
 
 * **One engine, several hosts.** All parsing, normalization, rule logic and
   report construction live in `madrguard-core`. The native CLI, the language
-  server and the WebAssembly bindings call the same `Linter`; none
-  reimplements analysis.
+  server, the web service and the WebAssembly bindings call the same `Linter`;
+  none reimplements analysis.
 * **No I/O in the core.** The core never reads files, lists directories,
   makes HTTP requests, prints or exits. Callers hand it a `Workspace` (what
   they know about the project) and `ResourceResults` (outcomes of external
@@ -62,6 +63,7 @@ flowchart TB
         shell["Terminal and CI users"]
         rustlib["Rust programs"]
         editor["Editors with LSP support"]
+        httpclient["HTTP clients"]
         jsapp["JavaScript / TypeScript hosts:<br/>browsers, Node.js, editors"]
     end
 
@@ -76,6 +78,12 @@ flowchart TB
         direction TB
         lspserver["Message loop<br/>lsp-server, lsp-types"]
         lspstate["Open texts and their projects"]
+    end
+
+    subgraph server["madrguard-server (web service)"]
+        direction TB
+        serverapi["Operations, limits<br/>axum"]
+        serverauth["Tokens and key cache<br/>jsonwebtoken, reqwest"]
     end
 
     subgraph fsys["madrguard-fs (local disk)"]
@@ -101,18 +109,22 @@ flowchart TB
     rustlib --> core
     jsapp --> wasm
     editor --> cli
+    httpclient --> cli
     cli --> lsp
+    cli --> server
     cli --> fsys
     cli --> core
     lsp --> fsys
     lsp --> core
+    server --> core
     fsys --> core
     wasm --> core
 ```
 
 Arrows are crate dependencies (or use, for consumers). Editors start the
 language server through the CLI (`madrguard lsp`), hence `madrguard-cli →
-madrguard-lsp`. Both native adapters read the disk through `madrguard-fs`. The
+madrguard-lsp`; the web service works the same way (`madrguard serve`). The CLI
+and the language server read the disk through `madrguard-fs`. The
 core depends on none of the other crates
 ([ADR 0002](decisions/0002-use-cargo-workspace.md)).
 
@@ -121,7 +133,8 @@ core depends on none of the other crates
 | `madrguard-core` | `pulldown-cmark`, `saphyr-parser`, `serde`, `thiserror`, `toml`, `globset`, `regex` | `std::fs`, `std::net`, printing, process exit, async runtimes, terminal or HTTP crates, JavaScript bindings |
 | `madrguard-fs` | core, `ignore`, `thiserror` | printing, network access, analysis logic |
 | `madrguard-lsp` | core, fs, `lsp-server`, `lsp-types`, `serde`, `serde_json`, `thiserror` | network access, writing to stdout, analysis logic |
-| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `tokio`, `serde`, `serde_json`, `thiserror` | analysis logic |
+| `madrguard-server` | core, `axum`, `tower-http`, `tokio`, `jsonwebtoken`, `reqwest`, `serde`, `serde_json`, `toml`, `uuid`, `thiserror` | file system access, requests to addresses taken from documents, analysis logic |
+| `madrguard-cli` | core, fs, lsp, server, `clap`, `reqwest`, `tokio`, `serde`, `serde_json`, `thiserror` | analysis logic |
 | `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | file system or network access, analysis logic |
 
 The core's WebAssembly compatibility is a decision of its own
@@ -572,6 +585,34 @@ it on stdin and stdout.
   match the current text.
 * An invalid configuration is reported in the editor. The project is not
   checked until it is fixed.
+
+## Web service adapter
+
+`madrguard-server` offers the core over HTTP
+([ADR 0019](decisions/0019-provide-restful-web-service.md)). `madrguard serve`
+runs it. The API is specified in `crates/madrguard-server/openapi.yaml`, and
+tests validate the responses against it.
+
+| Module | Responsibility |
+|---|---|
+| `config` | TOML file and environment variables, validation |
+| `app` | Routes, limits, flow IDs, request log |
+| `api` | The operations: request to `Workspace`, report to response |
+| `auth` | Bearer tokens, scopes |
+| `jwks` | Fetching and caching the issuer's keys |
+| `problem` | Errors as problem details (RFC 9457) |
+
+* A request is checked in this order: token and scope, number of requests in
+  progress, size and structure of the body.
+* Requests have the structure of `madrguard_core::input`, like those of the
+  WebAssembly bindings. Requirements that a request leaves open become skipped
+  checks. The current date is filled in if it is absent.
+* External URLs are recorded as not checked, so that they appear as skipped
+  checks too, whatever the configuration in the request says.
+* Analyses run on threads for blocking work, limited by a semaphore.
+* Documents come from other systems. The core therefore limits the nesting of
+  YAML and the text repeated by aliases, and converts positions in constant
+  time even in very long lines.
 
 ## WebAssembly adapter
 

@@ -1,0 +1,34 @@
+[package]
+name = "madrguard-server"
+description = "Web service for madrguard, a linter for Architectural Decision Records"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["development-tools", "web-programming::http-server"]
+publish = false
+
+[dependencies]
+madrguard-core.workspace = true
+axum.workspace = true
+jsonwebtoken.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "signal"] }
+toml.workspace = true
+tower-http.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+aws-lc-rs.workspace = true
+futures-core.workspace = true
+jsonschema.workspace = true
+serde_yaml_ng.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

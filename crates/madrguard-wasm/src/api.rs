@@ -5,15 +5,15 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use madrguard_core::formats::{self, ParsedDocument};
+pub use madrguard_core::input::{ConfigInput, DocumentInput, WorkspaceInput};
 use madrguard_core::output::ReportOutput;
 use madrguard_core::output::gitlab::GitlabReport;
 use madrguard_core::output::sarif::SarifLog;
 use madrguard_core::{
-    CalendarDate, Config, Fix, Linter, RelPath, Report, Requirements, ResourceOutcome,
-    ResourceResults, Severity, SourceDocument, Workspace,
+    ConfigError, Fix, Linter, RelPath, Report, Requirements, ResourceOutcome, ResourceResults,
+    Severity, SourceDocument,
 };
-use serde::de::{self, MapAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::Serialize;
 
 /// An error reported to JavaScript callers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,124 +41,9 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Configuration as supplied by a caller: TOML text (the same as
-/// `madrguard.toml`) or an object with the same structure.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ConfigInput {
-    /// TOML text.
-    Toml(String),
-    /// A deserialized, not yet validated configuration.
-    Object(Box<Config>),
-}
-
-impl ConfigInput {
-    /// Parses and validates the configuration.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid TOML or invalid values.
-    pub fn into_config(self) -> Result<Config, Error> {
-        let config = match self {
-            ConfigInput::Toml(text) => Config::from_toml_str(&text),
-            ConfigInput::Object(config) => config.validate().map(|()| *config),
-        };
-        config.map_err(|e| Error::new(format!("invalid configuration: {e}")))
-    }
-}
-
-impl<'de> Deserialize<'de> for ConfigInput {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct ConfigVisitor;
-
-        impl<'de> Visitor<'de> for ConfigVisitor {
-            type Value = ConfigInput;
-
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("TOML configuration text or a configuration object")
-            }
-
-            fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                Ok(ConfigInput::Toml(v.to_owned()))
-            }
-
-            fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
-                Ok(ConfigInput::Toml(v))
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-                Config::deserialize(de::value::MapAccessDeserializer::new(map))
-                    .map(|config| ConfigInput::Object(Box::new(config)))
-            }
-        }
-
-        deserializer.deserialize_any(ConfigVisitor)
-    }
-}
-
-/// A document supplied in memory.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DocumentInput {
-    /// Project-relative path with `/` separators.
-    pub path: RelPath,
-    /// Full text.
-    pub text: String,
-}
-
-impl DocumentInput {
-    fn into_source(self) -> SourceDocument {
-        SourceDocument::new(self.path, self.text)
-    }
-}
-
-/// A virtual project supplied in memory.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct WorkspaceInput {
-    /// Configuration; the defaults when absent.
-    pub config: Option<ConfigInput>,
-    /// Documents to check.
-    pub targets: Vec<DocumentInput>,
-    /// Further documents that links may point to; not checked themselves.
-    pub supporting: Vec<DocumentInput>,
-    /// Paths of files that exist.
-    pub files: Vec<RelPath>,
-    /// Paths of directories that exist.
-    pub directories: Vec<RelPath>,
-    /// Paths known not to exist.
-    pub missing: Vec<RelPath>,
-    /// Directories whose children are completely known.
-    pub listed: Vec<RelPath>,
-    /// The current date; checks that depend on it are skipped when absent.
-    pub today: Option<CalendarDate>,
-}
-
-impl WorkspaceInput {
-    fn into_parts(self) -> Result<(Linter, Workspace), Error> {
-        let linter = linter(self.config)?;
-        let mut workspace = Workspace::new();
-        for document in self.targets {
-            workspace.add_target(document.into_source());
-        }
-        for document in self.supporting {
-            workspace.add_supporting_document(document.into_source());
-        }
-        for path in self.files {
-            workspace.add_file(path);
-        }
-        for path in self.directories {
-            workspace.add_directory(path);
-        }
-        for path in self.missing {
-            workspace.add_missing(path);
-        }
-        for path in self.listed {
-            workspace.mark_listed(path);
-        }
-        if let Some(today) = self.today {
-            workspace.set_today(today);
-        }
-        Ok((linter, workspace))
+impl From<ConfigError> for Error {
+    fn from(error: ConfigError) -> Self {
+        Self::new(format!("invalid configuration: {error}"))
     }
 }
 
@@ -207,8 +92,7 @@ pub struct FixOutput {
 }
 
 fn linter(config: Option<ConfigInput>) -> Result<Linter, Error> {
-    let config = config.map_or_else(|| Ok(Config::default()), ConfigInput::into_config)?;
-    Linter::new(config).map_err(|e| Error::new(format!("invalid configuration: {e}")))
+    Ok(ConfigInput::linter(config)?)
 }
 
 /// Checks a single document without project knowledge.

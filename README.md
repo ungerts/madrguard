@@ -133,6 +133,50 @@ files are left alone. It never checks external links, even with
 `links.network = true`. If the editor cannot watch files, restart the server
 after changing `madrguard.toml`.
 
+### Web service
+
+`madrguard serve` offers the analysis over HTTP. It listens on
+`127.0.0.1:8080` unless configured otherwise:
+
+```shell
+madrguard serve
+curl -s http://127.0.0.1:8080/lint-reports -H "Content-Type: application/json" \
+  -d '{"targets":[{"path":"docs/decisions/0001-use-x.md","text":"# Use X\n"}]}'
+```
+
+| Request | Result |
+|---|---|
+| `POST /lint-reports` | Report on one or more documents, shaped like `--format json`, or SARIF with `Accept: application/sarif+json` |
+| `POST /parsed-documents` | Content of an ADR: title, status, options, outcome, ... |
+| `POST /fixed-documents` | Text with fixes from a report applied |
+| `GET /rules`, `GET /rules/{rule_id}` | The rules |
+| `GET /openapi.yaml` | The [specification](crates/madrguard-server/openapi.yaml) (OpenAPI 3.1) |
+| `GET /health/live`, `GET /health/ready` | Health checks |
+
+The service stores nothing, reads no project files and never opens external
+links. To accept requests from other machines, configure the issuer of the
+JWTs that callers send as bearer tokens:
+
+```toml
+# server.toml
+[server]
+listen = "0.0.0.0:8080"
+
+[auth]
+issuer = "https://idp.example.com/realms/main"
+audience = "madrguard"
+```
+
+```shell
+madrguard serve --config server.toml
+docker run --rm -p 8080:8080 -v "$PWD/server.toml:/work/server.toml:ro" \
+  ghcr.io/ungerts/madrguard:latest serve --config server.toml
+```
+
+The [configuration reference](docs/configuration.md#web-service) describes all
+settings, the scopes that tokens need, and how keys are cached. The service
+does not speak TLS; run it behind a reverse proxy.
+
 ### Playground
 
 The playground shows one ADR beside its source as a decision tree, marks
@@ -423,7 +467,8 @@ The engine (`madrguard-core`) performs no I/O. It accepts in-memory documents,
 tells the caller which facts it needs (file existence, directory listings,
 URLs), and returns a structured report. The CLI (`madrguard-cli`) and the
 language server (`madrguard-lsp`) supply those facts from disk through
-`madrguard-fs`; the CLI also uses the network, if enabled.
+`madrguard-fs`; the CLI also uses the network, if enabled. The web service
+(`madrguard-server`) takes them from the request.
 
 ## Status and limitations
 
@@ -432,6 +477,8 @@ language server (`madrguard-lsp`) supply those facts from disk through
 * WebAssembly bindings are built as CI artifacts, not yet published to npm.
 * The language server offers findings and fixes, but no hover, completion or
   navigation. There is no ready-made editor extension yet.
+* The web service accepts tokens of one issuer and has no rate limiting of its
+  own.
 * The playground checks one ADR at a time, so rules about other files (such as
   link targets and duplicate numbers) are skipped or do not apply there.
 * The justification check (MG108) is a keyword heuristic.
