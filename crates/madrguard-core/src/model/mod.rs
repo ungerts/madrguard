@@ -7,6 +7,8 @@
 //! Optional fields are `None`/empty when the document does not provide them;
 //! nothing is invented.
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 
 use crate::formats::InputFormat;
@@ -105,20 +107,82 @@ impl ConsideredOptions {
     /// one that merely starts with the other.
     #[must_use]
     pub fn position(&self, title: &str) -> Option<usize> {
+        TitleIndex::new(&self.normalized_titles()).position(title)
+    }
+
+    fn normalized_titles(&self) -> Vec<String> {
+        self.options
+            .iter()
+            .map(|o| normalize_title(&o.title.value))
+            .collect()
+    }
+}
+
+/// Finds options by title without comparing each title with every option.
+///
+/// The normalized titles form a trie of words, so building the index and
+/// looking up a title take time proportional to the length of the titles.
+struct TitleIndex<'t> {
+    /// The first node is the root.
+    nodes: Vec<TitleNode>,
+    /// Child nodes by parent node and next word. One map for the whole trie
+    /// keeps the index cheap for the usual handful of options.
+    children: HashMap<(usize, &'t str), usize>,
+}
+
+struct TitleNode {
+    /// First option whose title ends at this node.
+    exact: Option<usize>,
+    /// First option whose title ends at or below this node.
+    first: usize,
+}
+
+impl<'t> TitleIndex<'t> {
+    /// Builds the index from the normalized titles of the options.
+    fn new(titles: &'t [String]) -> Self {
+        let mut nodes = vec![TitleNode {
+            exact: None,
+            first: 0,
+        }];
+        let mut children = HashMap::new();
+        for (index, title) in titles.iter().enumerate() {
+            if title.is_empty() {
+                continue;
+            }
+            let mut node = 0;
+            for word in title.split(' ') {
+                node = *children.entry((node, word)).or_insert_with(|| {
+                    nodes.push(TitleNode {
+                        exact: None,
+                        first: index,
+                    });
+                    nodes.len() - 1
+                });
+            }
+            nodes[node].exact.get_or_insert(index);
+        }
+        Self { nodes, children }
+    }
+
+    /// See [`ConsideredOptions::position`].
+    fn position(&self, title: &str) -> Option<usize> {
         let wanted = normalize_title(title);
         if wanted.is_empty() {
             return None;
         }
-        let titles: Vec<String> = self
-            .options
-            .iter()
-            .map(|o| normalize_title(&o.title.value))
-            .collect();
-        titles.iter().position(|t| *t == wanted).or_else(|| {
-            titles
-                .iter()
-                .position(|t| !t.is_empty() && titles_match(t, &wanted))
-        })
+        let mut node = 0;
+        // First option whose title is a proper prefix of the wanted one.
+        let mut shorter: Option<usize> = None;
+        for word in wanted.split(' ') {
+            shorter = shorter.into_iter().chain(self.nodes[node].exact).min();
+            match self.children.get(&(node, word)) {
+                Some(&child) => node = child,
+                None => return shorter,
+            }
+        }
+        let node = &self.nodes[node];
+        node.exact
+            .or_else(|| shorter.into_iter().chain([node.first]).min())
     }
 }
 
@@ -159,9 +223,14 @@ pub(crate) fn attach_discussion(
     let Some(considered) = considered else {
         return discussed;
     };
+    if discussed.is_empty() {
+        return discussed;
+    }
+    let titles = considered.normalized_titles();
+    let index = TitleIndex::new(&titles);
     let mut unlisted = Vec::new();
     for option in discussed {
-        match considered.position(&option.title.value) {
+        match index.position(&option.title.value) {
             Some(index) => {
                 let target = &mut considered.options[index];
                 target.description = target.description.take().or(option.description);
@@ -300,6 +369,40 @@ mod tests {
         assert_eq!(options.position("Rust"), Some(2));
         assert_eq!(options.position("Rus"), None);
         assert_eq!(options.position("?"), None);
+    }
+
+    /// The index must agree with comparing the title with every option.
+    #[test]
+    fn option_position_agrees_with_pairwise_comparison() {
+        let titles = [
+            "a", "b", "a b", "a c", "a b c", "ab", "A-B", "!", "a b c d", "b a",
+        ];
+        for x in titles {
+            for y in titles {
+                for z in titles {
+                    let options = options(&[x, y, z]);
+                    let normalized = [x, y, z].map(normalize_title);
+                    for title in titles {
+                        let wanted = normalize_title(title);
+                        let expected = normalized
+                            .iter()
+                            .position(|t| *t == wanted)
+                            .or_else(|| {
+                                normalized
+                                    .iter()
+                                    .position(|t| !t.is_empty() && titles_match(t, &wanted))
+                            })
+                            .filter(|_| !wanted.is_empty());
+                        assert_eq!(
+                            options.position(title),
+                            expected,
+                            "{title:?} in {:?}",
+                            [x, y, z]
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
