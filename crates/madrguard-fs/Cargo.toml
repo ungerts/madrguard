@@ -1,0 +1,22 @@
+[package]
+name = "madrguard-fs"
+description = "File system access shared by the madrguard command line and language server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["development-tools", "filesystem"]
+publish = false
+
+[dependencies]
+madrguard-core.workspace = true
+ignore.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

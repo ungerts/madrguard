@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use madrguard_core::{Config, RelPath};
 
-use crate::CliError;
+use crate::FsError;
 
 /// Name of the configuration file.
 pub const CONFIG_FILE: &str = "madrguard.toml";
@@ -120,18 +120,25 @@ pub fn dir_in_repository(root: &Path) -> RelPath {
         .unwrap_or_else(RelPath::root)
 }
 
+fn config_error(path: &Path, message: String) -> FsError {
+    FsError::Config {
+        path: Some(path.to_path_buf()),
+        message,
+    }
+}
+
 /// Resolves configuration and root.
 ///
 /// # Errors
 ///
-/// Returns [`CliError`] if an explicitly given file is missing or the
+/// Returns [`FsError`] if an explicitly given file is missing or the
 /// configuration is invalid.
 pub fn load(
     cwd: &Path,
     start: &Path,
     config: Option<&Path>,
     root: Option<&Path>,
-) -> Result<Project, CliError> {
+) -> Result<Project, FsError> {
     let start_dir = if start.is_dir() {
         start.to_path_buf()
     } else {
@@ -144,7 +151,7 @@ pub fn load(
         Some(path) => {
             let path = absolute(cwd, path);
             if !path.is_file() {
-                return Err(CliError::Usage(format!(
+                return Err(FsError::Path(format!(
                     "configuration file `{}` does not exist",
                     path.display()
                 )));
@@ -156,10 +163,11 @@ pub fn load(
 
     let config = match &config_path {
         Some(path) => {
-            let text = fs::read_to_string(path)
-                .map_err(|e| CliError::Config(format!("cannot read `{}`: {e}", path.display())))?;
+            let text = fs::read_to_string(path).map_err(|e| {
+                config_error(path, format!("cannot read `{}`: {e}", path.display()))
+            })?;
             Config::from_toml_str(&text)
-                .map_err(|e| CliError::Config(format!("{}: {e}", path.display())))?
+                .map_err(|e| config_error(path, format!("{}: {e}", path.display())))?
         }
         None => Config::default(),
     };
@@ -168,7 +176,7 @@ pub fn load(
         Some(root) => {
             let root = absolute(cwd, root);
             if !root.is_dir() {
-                return Err(CliError::Usage(format!(
+                return Err(FsError::Path(format!(
                     "project root `{}` is not a directory",
                     root.display()
                 )));

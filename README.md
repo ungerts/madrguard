@@ -97,6 +97,86 @@ docs/decisions/0004-use-rest.md:16:1: warning[MG108] the chosen option `REST` ha
 Found 1 problem (0 errors, 1 warning, 0 info) in 4 documents checked.
 ```
 
+### Editors
+
+`madrguard lsp` is a language server. Editors with support for the Language
+Server Protocol show findings while you type and offer the automatic fixes,
+one by one or all at once (`source.fixAll.madrguard`, for example on save).
+
+Neovim (0.11 or later), in `init.lua`:
+
+```lua
+vim.lsp.config("madrguard", {
+  cmd = { "madrguard", "lsp" },
+  filetypes = { "markdown", "yaml" },
+  root_markers = { "madrguard.toml", ".git" },
+})
+vim.lsp.enable("madrguard")
+```
+
+Helix, in `languages.toml` (`language-servers` replaces the default list, so
+name the other servers you use for Markdown as well):
+
+```toml
+[language-server.madrguard]
+command = "madrguard"
+args = ["lsp"]
+
+[[language]]
+name = "markdown"
+language-servers = ["marksman", "madrguard"]
+```
+
+The server uses the nearest `madrguard.toml`, like `check`. Without one, it
+checks only numbered files such as `0001-use-rust.md`, so that other Markdown
+files are left alone. It never checks external links, even with
+`links.network = true`. If the editor cannot watch files, restart the server
+after changing `madrguard.toml`.
+
+### Web service
+
+`madrguard serve` offers the analysis over HTTP. It listens on
+`127.0.0.1:8080` unless configured otherwise:
+
+```shell
+madrguard serve
+curl -s http://127.0.0.1:8080/lint-reports -H "Content-Type: application/json" \
+  -d '{"targets":[{"path":"docs/decisions/0001-use-x.md","text":"# Use X\n"}]}'
+```
+
+| Request | Result |
+|---|---|
+| `POST /lint-reports` | Report on one or more documents, shaped like `--format json`, or SARIF with `Accept: application/sarif+json` |
+| `POST /parsed-documents` | Content of an ADR: title, status, options, outcome, ... |
+| `POST /fixed-documents` | Text with fixes from a report applied |
+| `GET /rules`, `GET /rules/{rule_id}` | The rules |
+| `GET /openapi.yaml` | The [specification](crates/madrguard-server/openapi.yaml) (OpenAPI 3.1) |
+| `GET /health/live`, `GET /health/ready` | Health checks |
+
+The service stores nothing, reads no project files and never opens external
+links. To accept requests from other machines, configure the issuer of the
+JWTs that callers send as bearer tokens:
+
+```toml
+# server.toml
+[server]
+listen = "0.0.0.0:8080"
+
+[auth]
+issuer = "https://idp.example.com/realms/main"
+audience = "madrguard"
+```
+
+```shell
+madrguard serve --config server.toml
+docker run --rm -p 8080:8080 -v "$PWD/server.toml:/work/server.toml:ro" \
+  ghcr.io/ungerts/madrguard:latest serve --config server.toml
+```
+
+The [configuration reference](docs/configuration.md#web-service) describes all
+settings, the scopes that tokens need, and how keys are cached. The service
+does not speak TLS; run it behind a reverse proxy.
+
 ### Playground
 
 The playground shows one ADR beside its source as a decision tree, marks
@@ -385,15 +465,20 @@ deterministic; enable it in a separate, scheduled job if desired.
 
 The engine (`madrguard-core`) performs no I/O. It accepts in-memory documents,
 tells the caller which facts it needs (file existence, directory listings,
-URLs), and returns a structured report. The CLI (`madrguard-cli`) supplies
-those facts from disk and, if enabled, from the network.
+URLs), and returns a structured report. The CLI (`madrguard-cli`) and the
+language server (`madrguard-lsp`) supply those facts from disk through
+`madrguard-fs`; the CLI also uses the network, if enabled. The web service
+(`madrguard-server`) takes them from the request.
 
 ## Status and limitations
 
 * Supported: MADR 4 in Markdown (`.md`, `.markdown`); YADR 0.1.0 (`.yaml`,
   `.yml`) when enabled in `files.formats`.
 * WebAssembly bindings are built as CI artifacts, not yet published to npm.
-* Not yet supported: editor/LSP integration.
+* The language server offers findings and fixes, but no hover, completion or
+  navigation. There is no ready-made editor extension yet.
+* The web service accepts tokens of one issuer and has no rate limiting of its
+  own.
 * The playground checks one ADR at a time, so rules about other files (such as
   link targets and duplicate numbers) are skipped or do not apply there.
 * The justification check (MG108) is a keyword heuristic.

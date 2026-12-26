@@ -16,6 +16,11 @@ struct HeadingAcc {
     top_level: bool,
 }
 
+/// Number of enclosing links and images that receive a text. Images can be
+/// nested without limit, and storing a text for each level would take quadratic
+/// memory.
+const MAX_NESTED_LINKS: usize = 16;
+
 struct LinkAcc {
     index: usize,
     depth: usize,
@@ -32,6 +37,9 @@ pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
         | Options::ENABLE_FOOTNOTES;
 
     let mut stack: Vec<Tag<'_>> = Vec::new();
+    // Number of lists on the stack; counting them for every item would take
+    // quadratic time in deeply nested lists.
+    let mut list_depth = 0;
     let mut current_block: Option<usize> = None;
     let mut heading: Option<HeadingAcc> = None;
     let mut items: Vec<usize> = Vec::new();
@@ -61,7 +69,7 @@ pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
                         });
                     }
                     Tag::Item => {
-                        let depth = stack.iter().filter(|t| matches!(t, Tag::List(_))).count();
+                        let depth = list_depth;
                         let ordered = matches!(stack.last(), Some(Tag::List(Some(_))));
                         let (marker, marker_span) = item_marker(text, span, ordered);
                         syntax.list_items.push(ListItem {
@@ -125,12 +133,15 @@ pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
                         });
                     }
                     Tag::CodeBlock(_) => syntax.code_blocks.push(span),
+                    Tag::List(_) => list_depth += 1,
                     _ => {}
                 }
                 stack.push(tag);
             }
             Event::End(end) => {
-                stack.pop();
+                if matches!(stack.pop(), Some(Tag::List(_))) {
+                    list_depth -= 1;
+                }
                 match end {
                     TagEnd::Heading(_) => {
                         if let Some(acc) = heading.take() {
@@ -189,7 +200,9 @@ pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
                 }
             }
             Event::Text(t) | Event::Code(t) | Event::InlineMath(t) | Event::DisplayMath(t) => {
-                if stack.iter().any(|t| matches!(t, Tag::CodeBlock(_))) {
+                // Code blocks contain nothing but text, so only the innermost
+                // element can be one.
+                if matches!(stack.last(), Some(Tag::CodeBlock(_))) {
                     continue;
                 }
                 push_text(syntax, &mut heading, &items, current_block, &links, &t);
@@ -226,7 +239,7 @@ fn push_text(
     links: &[LinkAcc],
     text: &str,
 ) {
-    for link in links {
+    for link in links.iter().rev().take(MAX_NESTED_LINKS) {
         syntax.links[link.index].text.push_str(text);
     }
     if let Some(acc) = heading {
@@ -440,6 +453,21 @@ mod tests {
         assert_eq!(s.headings[0].text, "Decision Outcome");
         assert_eq!(s.headings[0].known, Some(MadrSection::DecisionOutcome));
         assert_eq!(s.blocks[0].text, "Chosen option: \"X\", because y");
+    }
+
+    #[test]
+    fn deeply_nested_input_stays_cheap() {
+        let s = parse(&format!("# T\n\n{}x\n", "* ".repeat(20_000)));
+        assert_eq!(s.list_items.last().map(|i| i.depth), Some(20_000));
+
+        let depth = 20_000;
+        let s = parse(&format!(
+            "# T\n\n{}{}\n",
+            "![a".repeat(depth),
+            "](x.png)".repeat(depth)
+        ));
+        let stored: usize = s.links.iter().map(|l| l.text.len()).sum();
+        assert!(stored <= depth * MAX_NESTED_LINKS, "{stored}");
     }
 
     #[test]

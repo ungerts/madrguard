@@ -1,0 +1,930 @@
+openapi: 3.1.0
+info:
+  title: madrguard ADR Analysis API
+  version: 1.0.0
+  description: |
+    Checks Architectural Decision Records (ADRs) in the formats MADR
+    (Markdown) and YADR (YAML).
+
+    The service is stateless: requests contain the documents, and nothing is
+    stored. It never opens external links; checks that would need them are
+    reported as skipped.
+
+    Unknown properties and query parameters in requests are rejected with
+    status 400. Clients must ignore unknown properties in responses.
+
+    Every operation with security requirements can also answer with status
+    401 (no valid token) or 403 (missing scope), and every operation with
+    429 or 5xx. All errors are problem details
+    ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)).
+  contact:
+    url: https://github.com/ungerts/madrguard
+  license:
+    name: MIT
+    identifier: MIT
+  x-api-id: 47bbf251-784a-4f09-a2ad-b64619734be2
+  x-audience: company-internal
+externalDocs:
+  description: User documentation
+  url: https://github.com/ungerts/madrguard#web-service
+servers:
+  - url: /
+tags:
+  - name: Analysis
+    description: Analysis of documents supplied in the request
+  - name: Rules
+    description: The rules that documents are checked against
+  - name: Operations
+    description: Specification and health of the service
+security:
+  - BearerAuth: [madrguard.rules.read]
+
+paths:
+  /lint-reports:
+    post:
+      tags: [Analysis]
+      operationId: createLintReport
+      summary: Check documents and report the findings
+      description: |
+        Checks the documents in `targets` as one project and returns the
+        report. Nothing is stored, so the report has no URL and the status is
+        200, whether or not there are findings; see `summary` for the counts.
+
+        Facts about the project that are neither in the documents nor in
+        `files`, `directories`, `missing` and `listed` are unknown. Checks that
+        need them are reported in `skipped`.
+      security:
+        - BearerAuth: [madrguard.lint-reports.write]
+      parameters:
+        - $ref: '#/components/parameters/XFlowID'
+        - name: Accept
+          in: header
+          description: |
+            Selects the report format: `application/json` (default) or
+            `application/sarif+json`.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LintRequest'
+      responses:
+        '200':
+          description: The report
+          headers:
+            X-Flow-ID:
+              $ref: '#/components/headers/XFlowID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LintReport'
+            application/sarif+json:
+              schema:
+                $ref: '#/components/schemas/SarifLog'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /parsed-documents:
+    post:
+      tags: [Analysis]
+      operationId: createParsedDocument
+      summary: Extract the content of an ADR
+      description: |
+        Parses one document into a model that does not depend on its format:
+        title, status, options with pros and cons, outcome and so on. No rules
+        run and nothing is stored.
+      security:
+        - BearerAuth: [madrguard.documents.write]
+      parameters:
+        - $ref: '#/components/parameters/XFlowID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParseRequest'
+      responses:
+        '200':
+          description: The content of the document
+          headers:
+            X-Flow-ID:
+              $ref: '#/components/headers/XFlowID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParsedDocument'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /fixed-documents:
+    post:
+      tags: [Analysis]
+      operationId: createFixedDocument
+      summary: Apply fixes to a document
+      description: |
+        Applies fixes from the diagnostics of a lint report to the text they
+        were reported for and returns the new text. Fixes that overlap an
+        applied fix are skipped; check the new text again to get them.
+        Nothing is stored.
+      security:
+        - BearerAuth: [madrguard.documents.write]
+      parameters:
+        - $ref: '#/components/parameters/XFlowID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FixRequest'
+      responses:
+        '200':
+          description: The changed text
+          headers:
+            X-Flow-ID:
+              $ref: '#/components/headers/XFlowID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FixedDocument'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /rules:
+    get:
+      tags: [Rules]
+      operationId: listRules
+      summary: List the rules
+      parameters:
+        - $ref: '#/components/parameters/XFlowID'
+        - name: cursor
+          in: query
+          description: |
+            Position of a page, taken from a link of another page. The value is
+            opaque: do not construct it.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Maximum number of rules on a page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: One page of rules
+          headers:
+            X-Flow-ID:
+              $ref: '#/components/headers/XFlowID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulePage'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /rules/{rule_id}:
+    get:
+      tags: [Rules]
+      operationId: getRule
+      summary: Get one rule
+      parameters:
+        - $ref: '#/components/parameters/XFlowID'
+        - name: rule_id
+          in: path
+          required: true
+          description: Rule ID
+          schema:
+            type: string
+          example: MG101
+      responses:
+        '200':
+          description: The rule
+          headers:
+            X-Flow-ID:
+              $ref: '#/components/headers/XFlowID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /openapi.yaml:
+    get:
+      tags: [Operations]
+      operationId: getSpecification
+      summary: Get this specification
+      security: []
+      responses:
+        '200':
+          description: The OpenAPI specification
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /health/live:
+    get:
+      tags: [Operations]
+      operationId: getLiveness
+      summary: Whether the process responds
+      security: []
+      responses:
+        '200':
+          description: The process responds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /health/ready:
+    get:
+      tags: [Operations]
+      operationId: getReadiness
+      summary: Whether the service can process requests
+      description: |
+        Not ready means that tokens cannot be checked, because the keys of the
+        issuer are not available.
+      security: []
+      responses:
+        '200':
+          description: The service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/Problem'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A JWT of the configured issuer. The scopes are
+
+        * `madrguard.lint-reports.write`: create lint reports
+        * `madrguard.documents.write`: parse documents and apply fixes
+        * `madrguard.rules.read`: read the rules
+
+  parameters:
+    XFlowID:
+      name: X-Flow-ID
+      in: header
+      description: |
+        Identifies the request in logs. The service creates an ID if there is
+        none or if it is malformed.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9/+_=-]{1,128}$'
+
+  headers:
+    XFlowID:
+      description: The ID from the request, or a new one
+      schema:
+        type: string
+
+  responses:
+    Problem:
+      description: An error
+      headers:
+        X-Flow-ID:
+          $ref: '#/components/headers/XFlowID'
+        Retry-After:
+          description: Seconds to wait before another attempt (status 503)
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    Problem:
+      type: object
+      required: [title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+          description: Short summary of the kind of problem
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+        detail:
+          type: string
+          description: Explanation of this occurrence
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: Extensible enum.
+          examples: [ok]
+
+    Severity:
+      type: string
+      enum: [error, warning, info]
+
+    Path:
+      type: string
+      description: |
+        Path relative to the project root with `/` as separator. It must not
+        lead out of the project.
+      examples: [docs/decisions/0001-use-postgresql.md]
+
+    Configuration:
+      description: |
+        The configuration of madrguard: the text of a `madrguard.toml`, or an
+        object with the same structure. Without it, the defaults apply. The
+        keys are described in the
+        [documentation](https://github.com/ungerts/madrguard/blob/main/docs/configuration.md).
+      oneOf:
+        - type: string
+        - type: object
+      examples:
+        - lint:
+            ignore: [MG113]
+
+    Document:
+      type: object
+      required: [path, text]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+        text:
+          type: string
+
+    LintRequest:
+      type: object
+      required: [targets]
+      properties:
+        config:
+          $ref: '#/components/schemas/Configuration'
+        targets:
+          type: array
+          description: The documents to check
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Document'
+        supporting:
+          type: array
+          description: Further documents that links may point to
+          items:
+            $ref: '#/components/schemas/Document'
+        files:
+          type: array
+          description: Files that exist
+          items:
+            $ref: '#/components/schemas/Path'
+        directories:
+          type: array
+          description: Directories that exist
+          items:
+            $ref: '#/components/schemas/Path'
+        missing:
+          type: array
+          description: Paths that are known not to exist
+          items:
+            $ref: '#/components/schemas/Path'
+        listed:
+          type: array
+          description: Directories whose content is completely known
+          items:
+            $ref: '#/components/schemas/Path'
+        today:
+          type: string
+          format: date
+          description: |
+            The current date when looking for due reviews; the current UTC date
+            if absent
+
+    ParseRequest:
+      type: object
+      required: [path, text]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+        text:
+          type: string
+        config:
+          $ref: '#/components/schemas/Configuration'
+
+    FixRequest:
+      type: object
+      required: [text, fixes]
+      properties:
+        text:
+          type: string
+          description: The text the fixes were reported for
+        fixes:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/Fix'
+
+    FixedDocument:
+      type: object
+      required: [text, applied, skipped]
+      properties:
+        text:
+          type: string
+        applied:
+          type: integer
+          description: Number of fixes applied
+        skipped:
+          type: integer
+          description: Number of fixes that overlapped others or did not fit the text
+
+    LintReport:
+      type: object
+      description: The same structure as `madrguard check --format json`
+      required:
+        - schema_version
+        - tool
+        - summary
+        - diagnostics
+        - skipped
+        - failures
+        - documents_checked
+      properties:
+        schema_version:
+          type: integer
+        tool:
+          type: object
+          required: [name, version]
+          properties:
+            name:
+              type: string
+            version:
+              type: string
+        summary:
+          $ref: '#/components/schemas/LintSummary'
+        diagnostics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Diagnostic'
+        skipped:
+          type: array
+          description: Checks that could not be performed
+          items:
+            $ref: '#/components/schemas/SkippedCheck'
+        failures:
+          type: array
+          description: Documents that could not be analyzed
+          items:
+            $ref: '#/components/schemas/Failure'
+        documents_checked:
+          type: integer
+
+    LintSummary:
+      type: object
+      required:
+        - errors
+        - warnings
+        - infos
+        - fixable
+        - skipped
+        - failures
+        - fixes_applied
+        - fail_on
+      properties:
+        errors:
+          type: integer
+        warnings:
+          type: integer
+        infos:
+          type: integer
+        fixable:
+          type: integer
+          description: Number of diagnostics with a fix
+        skipped:
+          type: integer
+        failures:
+          type: integer
+        fixes_applied:
+          type: integer
+          description: Always 0, because the service does not change documents while checking
+        fail_on:
+          $ref: '#/components/schemas/Severity'
+          description: The severity from which on the project counts as failed (`lint.fail_on`)
+
+    Diagnostic:
+      type: object
+      required: [rule_id, rule_name, severity, message, location]
+      properties:
+        rule_id:
+          type: string
+          examples: [MG101]
+        rule_name:
+          type: string
+          examples: [missing-title]
+        severity:
+          $ref: '#/components/schemas/Severity'
+        message:
+          type: string
+        location:
+          $ref: '#/components/schemas/Location'
+        related:
+          type: array
+          items:
+            type: object
+            required: [location, message]
+            properties:
+              location:
+                $ref: '#/components/schemas/Location'
+              message:
+                type: string
+        explanation:
+          type: string
+        help:
+          type: string
+        fix:
+          $ref: '#/components/schemas/Fix'
+
+    SkippedCheck:
+      type: object
+      required: [rule_id, rule_name, location, reason]
+      properties:
+        rule_id:
+          type: string
+        rule_name:
+          type: string
+        location:
+          $ref: '#/components/schemas/Location'
+        reason:
+          type: string
+
+    Failure:
+      type: object
+      required: [message]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+        message:
+          type: string
+
+    Location:
+      type: object
+      required: [path]
+      properties:
+        path:
+          $ref: '#/components/schemas/Path'
+        span:
+          $ref: '#/components/schemas/Span'
+        start:
+          $ref: '#/components/schemas/Position'
+        end:
+          $ref: '#/components/schemas/Position'
+
+    Span:
+      type: object
+      description: Byte offsets in the UTF-8 encoding of the text
+      required: [start, end]
+      properties:
+        start:
+          type: integer
+          minimum: 0
+        end:
+          type: integer
+          minimum: 0
+          description: Exclusive; not less than `start`
+
+    Position:
+      type: object
+      description: Line and column, counted from 1; columns count Unicode scalar values
+      required: [line, column]
+      properties:
+        line:
+          type: integer
+          minimum: 1
+        column:
+          type: integer
+          minimum: 1
+
+    Fix:
+      type: object
+      required: [description, edits]
+      properties:
+        description:
+          type: string
+        edits:
+          type: array
+          description: Edits that belong together
+          maxItems: 10000
+          items:
+            type: object
+            required: [span, replacement]
+            properties:
+              span:
+                $ref: '#/components/schemas/Span'
+              replacement:
+                type: string
+
+    SarifLog:
+      type: object
+      description: |
+        A SARIF 2.1.0 log with one run, as `madrguard check --format sarif`
+        writes it. Paths are relative to `%SRCROOT%`.
+      required: [version, runs]
+      properties:
+        version:
+          type: string
+          const: 2.1.0
+        runs:
+          type: array
+          items:
+            type: object
+
+    RulePage:
+      type: object
+      required: [self, first, items]
+      properties:
+        self:
+          type: string
+          format: uri-reference
+        first:
+          type: string
+          format: uri-reference
+        prev:
+          type: string
+          format: uri-reference
+          description: Absent on the first page
+        next:
+          type: string
+          format: uri-reference
+          description: Absent on the last page
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+
+    Rule:
+      type: object
+      description: An entry of `madrguard rules --format json`
+      required:
+        - id
+        - name
+        - category
+        - default_severity
+        - formats
+        - summary
+        - description
+        - rationale
+        - valid_example
+        - invalid_example
+        - madrlint
+        - fixable
+        - requires_network
+        - options
+        - scope
+      properties:
+        id:
+          type: string
+          examples: [MG101]
+        name:
+          type: string
+          examples: [missing-title]
+        category:
+          type: string
+          description: Extensible enum.
+          examples: [structure, metadata, links, style, organization, semantic]
+        default_severity:
+          $ref: '#/components/schemas/Severity'
+        formats:
+          type: array
+          description: The formats the rule applies to; `any` stands for all
+          items:
+            type: string
+            description: Extensible enum.
+            examples: [any, madr, yadr]
+        summary:
+          type: string
+        description:
+          type: string
+        rationale:
+          type: string
+        valid_example:
+          type: string
+        invalid_example:
+          type: string
+        madrlint:
+          type: array
+          description: IDs of the equivalent checks of madrlint
+          items:
+            type: string
+        fixable:
+          type: boolean
+        requires_network:
+          type: boolean
+          description: Whether the rule needs external links to be opened, which the service never does
+        options:
+          type: array
+          description: Settings that influence the rule
+          items:
+            type: object
+            required: [key, description]
+            properties:
+              key:
+                type: string
+              description:
+                type: string
+        scope:
+          type: string
+          description: |
+            Whether the rule looks at one document or at the whole project.
+            Extensible enum.
+          examples: [document, workspace]
+
+    ParsedDocument:
+      type: object
+      required: [complete, adr]
+      properties:
+        complete:
+          type: boolean
+          description: False if the document could not be read, for example for invalid YAML
+        chosen_option:
+          type: [integer, 'null']
+          description: Index of the chosen option in `adr.considered_options.options`
+        adr:
+          $ref: '#/components/schemas/Adr'
+
+    Adr:
+      type: object
+      description: |
+        The content of an ADR. Elements that the document does not contain are
+        `null` or empty.
+      required: [format, metadata, decision_drivers, unlisted_options, references]
+      properties:
+        format:
+          type: string
+          description: Extensible enum.
+          examples: [madr, yadr]
+        id:
+          description: The number in the file name
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [number, digits]
+              properties:
+                number:
+                  type: integer
+                digits:
+                  type: string
+                  description: The number as written, with leading zeros
+        title:
+          $ref: '#/components/schemas/OptionalText'
+        metadata:
+          type: object
+          required: [decision_makers, consulted, informed, tags]
+          properties:
+            status:
+              $ref: '#/components/schemas/OptionalText'
+            date:
+              $ref: '#/components/schemas/OptionalText'
+            review_date:
+              $ref: '#/components/schemas/OptionalText'
+            last_reviewed:
+              $ref: '#/components/schemas/OptionalText'
+            decision_makers:
+              $ref: '#/components/schemas/Texts'
+            consulted:
+              $ref: '#/components/schemas/Texts'
+            informed:
+              $ref: '#/components/schemas/Texts'
+            decision_type:
+              $ref: '#/components/schemas/OptionalText'
+            tags:
+              $ref: '#/components/schemas/Texts'
+        context:
+          $ref: '#/components/schemas/OptionalText'
+        decision_drivers:
+          $ref: '#/components/schemas/Texts'
+        considered_options:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [span, options]
+              properties:
+                span:
+                  $ref: '#/components/schemas/Span'
+                options:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AdrOption'
+        unlisted_options:
+          type: array
+          description: Options with pros and cons that are not among the considered options
+          items:
+            $ref: '#/components/schemas/AdrOption'
+        outcome:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Outcome'
+        more_information:
+          $ref: '#/components/schemas/OptionalText'
+        references:
+          type: array
+          items:
+            type: object
+            required: [target, span]
+            properties:
+              target:
+                type: object
+                required: [kind]
+                properties:
+                  kind:
+                    type: string
+                    description: |
+                      `adr` and `local` come with a `path`, `external` with a
+                      `url`. Extensible enum.
+                    examples: [adr, local, external]
+                  path:
+                    $ref: '#/components/schemas/Path'
+                  url:
+                    type: string
+              span:
+                $ref: '#/components/schemas/Span'
+
+    Outcome:
+      type: object
+      required: [span, text, consequences]
+      properties:
+        span:
+          $ref: '#/components/schemas/Span'
+        text:
+          type: string
+        chosen:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [title, statement]
+              properties:
+                title:
+                  $ref: '#/components/schemas/Text'
+                statement:
+                  $ref: '#/components/schemas/Text'
+                justification:
+                  $ref: '#/components/schemas/OptionalText'
+        consequences:
+          type: array
+          items:
+            $ref: '#/components/schemas/Argument'
+        confirmation:
+          $ref: '#/components/schemas/OptionalText'
+
+    AdrOption:
+      type: object
+      required: [title, arguments]
+      properties:
+        title:
+          $ref: '#/components/schemas/Text'
+        description:
+          $ref: '#/components/schemas/OptionalText'
+        arguments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Argument'
+
+    Argument:
+      type: object
+      required: [kind, text]
+      properties:
+        kind:
+          type: string
+          description: Extensible enum.
+          examples: [positive, neutral, negative, unspecified]
+        text:
+          $ref: '#/components/schemas/Text'
+
+    Text:
+      type: object
+      description: A text and where it was found
+      required: [value, span]
+      properties:
+        value:
+          type: string
+        span:
+          $ref: '#/components/schemas/Span'
+
+    OptionalText:
+      oneOf:
+        - type: 'null'
+        - $ref: '#/components/schemas/Text'
+
+    Texts:
+      type: array
+      items:
+        $ref: '#/components/schemas/Text'

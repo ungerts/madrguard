@@ -12,6 +12,15 @@ use saphyr_parser::{Event, Parser, ScalarStyle};
 
 use crate::source::{LineIndex, Span};
 
+/// Maximum nesting of sequences and mappings. The tree is walked and dropped
+/// recursively, so unlimited nesting would let a small document exhaust the
+/// stack, which aborts the process of every front end.
+const MAX_DEPTH: usize = 100;
+
+/// Maximum total size in bytes of the texts recorded for aliases. Without a
+/// limit, many aliases to one long text would take quadratic memory.
+const MAX_ALIAS_TEXT: usize = 1024 * 1024;
+
 /// How a scalar was written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScalarKind {
@@ -247,22 +256,30 @@ pub fn parse(text: &str, base: usize) -> YamlDocument {
             .flatten()
     };
 
+    let mut alias_text = 0usize;
+    let failure = |message: &str, offset: usize, documents: usize| YamlDocument {
+        root: None,
+        error: Some(YamlError {
+            message: message.to_owned(),
+            span: Span::empty(offset),
+        }),
+        multiple_documents: documents > 1,
+    };
+
     for item in Parser::new_from_str(text) {
         let (event, span) = match item {
             Ok(pair) => pair,
             Err(err) => {
-                let offset = to_offset(*err.marker());
-                return YamlDocument {
-                    root: None,
-                    error: Some(YamlError {
-                        message: err.info().to_owned(),
-                        span: Span::empty(offset),
-                    }),
-                    multiple_documents: documents > 1,
-                };
+                return failure(err.info(), to_offset(*err.marker()), documents);
             }
         };
         let span = Span::new(to_offset(span.start), to_offset(span.end));
+        if matches!(event, Event::SequenceStart(..) | Event::MappingStart(..))
+            && stack.len() >= MAX_DEPTH
+        {
+            let message = format!("nested more than {MAX_DEPTH} levels deep");
+            return failure(&message, span.start, documents);
+        }
         let completed = match event {
             Event::DocumentStart(_) => {
                 documents += 1;
@@ -292,6 +309,13 @@ pub fn parse(text: &str, base: usize) -> YamlDocument {
                 })
             }
             Event::Alias(id) => {
+                alias_text += anchors
+                    .get(&id)
+                    .and_then(|(_, value)| value.as_ref())
+                    .map_or(0, String::len);
+                if alias_text > MAX_ALIAS_TEXT {
+                    return failure("aliases repeat too much text", span.start, documents);
+                }
                 let (name, value) = anchors.get(&id).cloned().unwrap_or_default();
                 let name = if name.is_empty() {
                     text.get(span.start - base..span.end - base)
@@ -453,6 +477,34 @@ mod tests {
     fn unknown_alias_is_a_syntax_error() {
         let doc = parse("a: *missing\n", 0);
         assert!(doc.error.is_some());
+    }
+
+    #[test]
+    fn limits_nesting() {
+        let nested = |depth: usize| parse(&format!("{}x\n", "- ".repeat(depth)), 0);
+        assert!(nested(MAX_DEPTH).error.is_none());
+        for text in [
+            "- ".repeat(100_000),
+            "? ".repeat(100_000),
+            "[".repeat(100_000),
+        ] {
+            let doc = parse(&text, 0);
+            assert!(doc.error.is_some() && doc.root.is_none());
+        }
+        let error = nested(MAX_DEPTH + 1).error.expect("error");
+        assert!(error.message.contains("levels deep"));
+        assert_eq!(error.span.start, 2 * MAX_DEPTH);
+    }
+
+    #[test]
+    fn limits_text_repeated_by_aliases() {
+        let list = |aliases: usize| {
+            let text = "x".repeat(1024);
+            parse(&format!("- &a {text}\n{}", "- *a\n".repeat(aliases)), 0)
+        };
+        assert!(list(1024).error.is_none());
+        let error = list(1025).error.expect("error");
+        assert!(error.message.contains("aliases"));
     }
 
     #[test]

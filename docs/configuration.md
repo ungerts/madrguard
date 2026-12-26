@@ -136,3 +136,71 @@ missing-required-metadata = "error"
 
 The severity is set per rule, not per field. Use literal strings (`'\d+'`) for
 patterns with backslashes.
+
+## Web service
+
+`madrguard serve` has a configuration of its own, separate from
+`madrguard.toml`: a TOML file given with `--config`, environment variables, or
+both. Variables take precedence. How documents are checked is part of each
+request (`config`) and not configured here.
+
+Unknown keys and invalid values are rejected with exit code 2, as are unknown
+variables that start with `MADRGUARD_SERVER_AUTH_`.
+
+### `[server]`
+
+The environment variables are `MADRGUARD_SERVER_` and the key in upper case,
+such as `MADRGUARD_SERVER_LISTEN`.
+
+| Key | Default | Description |
+|---|---|---|
+| `listen` | `"127.0.0.1:8080"` | IP address and port. |
+| `public_url` | none | URL under which clients reach the service, including a path that a proxy adds. Without it, links in responses are relative to the host. |
+| `max_body_bytes` | `1048576` | Maximum size of a request body (status 413). |
+| `request_timeout_seconds` | `30` | Maximum duration of a request (status 503). |
+| `max_concurrent_requests` | `64` | Maximum number of analysis requests in progress; more are rejected with status 503. |
+| `max_concurrent_analyses` | `0` | Maximum number of analyses at the same time; `0` stands for the number of processors. |
+
+An analysis that has started cannot be interrupted. It counts towards
+`max_concurrent_analyses` until it ends, even if its request has timed out.
+
+### `[auth]`
+
+With this section, every operation except the specification and the health
+checks requires a JWT as bearer token. Without it, the service only listens on
+a loopback address, unless `--insecure-no-auth` is given. The environment
+variables start with `MADRGUARD_SERVER_AUTH_`, such as
+`MADRGUARD_SERVER_AUTH_ISSUER`; lists are separated by commas.
+
+| Key | Default | Description |
+|---|---|---|
+| `issuer` | required | Exact value of the claim `iss`. |
+| `audience` | required | Accepted value of the claim `aud`, or a list of them. |
+| `jwks_url` | from discovery | URL of the issuer's keys. Without it, they are found through `<issuer>/.well-known/openid-configuration`. |
+| `algorithms` | `["RS256", "ES256"]` | Accepted algorithms: `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`, `ES256`, `ES384`, `EdDSA`. |
+| `leeway_seconds` | `60` | Tolerance for differing clocks in `exp` and `nbf`. |
+| `scope_claim` | `"scope"` | Claim with the scopes: a list separated by spaces, or an array. Some issuers use `scp`. |
+| `jwks_cache_seconds` | `900` | How long keys are used before they are fetched again. |
+| `jwks_max_stale_seconds` | `3600` | How much longer they are used if the issuer cannot be reached. |
+| `jwks_refresh_interval_seconds` | `30` | Minimum time between two attempts to fetch keys because of an unknown key or after a failure. |
+| `jwks_timeout_seconds` | `5` | Maximum duration of a request to the issuer. |
+
+A token must contain `exp`, `iss` and `aud`, and the scope of the operation:
+
+| Scope | Operations |
+|---|---|
+| `madrguard.lint-reports.write` | `POST /lint-reports` |
+| `madrguard.documents.write` | `POST /parsed-documents`, `POST /fixed-documents` |
+| `madrguard.rules.read` | `GET /rules`, `GET /rules/{rule_id}` |
+
+Keys are fetched over HTTPS only, except from the same machine, and redirects
+are not followed. A key that the issuer withdraws stays valid until
+`jwks_cache_seconds` have passed, or longer during an outage. A token signed
+with a new key is accepted as soon as the key has been fetched, which happens
+at most every `jwks_refresh_interval_seconds`. While no keys are available,
+requests with a token are answered with status 503, and `/health/ready`
+reports the same.
+
+The log on standard error has one line for each request with its
+`X-Flow-ID` and the client the token was issued to (`azp` or `client_id`). It
+contains neither tokens nor documents.

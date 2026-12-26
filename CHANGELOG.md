@@ -5,6 +5,38 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Language server for editors: `madrguard lsp` shows findings while an ADR is
+  written and offers the automatic fixes, one by one or all at once
+  (`source.fixAll.madrguard`). It takes unsaved texts into account, uses the
+  project's `madrguard.toml` and never checks external links. The README shows
+  the setup for Neovim and Helix.
+- Web service: `madrguard serve` checks and parses documents and applies fixes
+  over HTTP, following the Zalando RESTful API Guidelines
+  (`crates/madrguard-server/openapi.yaml`). Reports are shaped like `--format
+  json` or SARIF. Bearer tokens (JWT) are checked with the cached keys of a
+  configurable issuer.
+- `input` in `madrguard-core` contains the request structures that the
+  WebAssembly bindings and the web service share.
+- `diagnostics::select_edits` in `madrguard-core` returns the edits that
+  `apply_fixes` applies.
+
+### Changed
+
+- Project and file discovery moved from `madrguard-cli` to the new crate
+  `madrguard-fs`. The behavior of the CLI is unchanged.
+- YAML nested more than 100 levels deep, and YAML whose aliases repeat more than
+  1 MiB of text, are reported as syntax errors.
+
+### Fixed
+
+- Deeply nested YAML no longer crashes madrguard by exhausting the stack.
+- Documents with very long lines or deeply nested lists and images no longer
+  take quadratic time.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

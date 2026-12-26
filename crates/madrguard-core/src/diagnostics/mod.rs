@@ -11,7 +11,7 @@
 
 mod fix;
 
-pub use fix::{Fix, FixResult, TextEdit, apply_fixes};
+pub use fix::{Fix, FixResult, SelectedEdits, TextEdit, apply_fixes, select_edits};
 
 use std::fmt;
 use std::str::FromStr;

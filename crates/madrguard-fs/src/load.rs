@@ -3,22 +3,25 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use madrguard_core::config::FileMatcher;
 use madrguard_core::diagnostics::OperationalFailure;
 use madrguard_core::workspace::{EntryKind, Existence};
 use madrguard_core::{Config, RelPath, Requirements, SourceDocument, Workspace};
 
-use crate::CliError;
+use crate::FsError;
 use crate::project::{to_abs, to_rel};
 
 /// What to analyze.
 #[derive(Debug, Default)]
 pub struct Inputs {
-    /// Lint targets on disk.
+    /// Lint targets, on disk or in `buffers`.
     pub files: BTreeMap<RelPath, PathBuf>,
-    /// A document read from stdin with its logical path.
-    pub stdin: Option<(RelPath, String)>,
+    /// Texts held in memory, such as standard input or the unsaved contents
+    /// of an editor. They take precedence over the files on disk, both as
+    /// lint targets (when listed in `files`) and as link targets.
+    pub buffers: BTreeMap<RelPath, Arc<str>>,
     /// Directory arguments; ADR directories below them are listed completely
     /// for organization rules.
     pub directories: Vec<RelPath>,
@@ -33,16 +36,22 @@ pub struct Inputs {
 ///
 /// # Errors
 ///
-/// Returns [`CliError::Usage`] for missing paths or paths outside the root.
-pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Inputs, CliError> {
-    let include = FileMatcher::new(&config.files.include, "files.include")
-        .map_err(|e| CliError::Config(e.to_string()))?;
-    let exclude = FileMatcher::new(&config.files.exclude, "files.exclude")
-        .map_err(|e| CliError::Config(e.to_string()))?;
+/// Returns [`FsError::Path`] for missing paths or paths outside the root.
+pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Inputs, FsError> {
+    let include =
+        FileMatcher::new(&config.files.include, "files.include").map_err(|e| FsError::Config {
+            path: None,
+            message: e.to_string(),
+        })?;
+    let exclude =
+        FileMatcher::new(&config.files.exclude, "files.exclude").map_err(|e| FsError::Config {
+            path: None,
+            message: e.to_string(),
+        })?;
     let mut inputs = Inputs::default();
     for path in paths {
         let rel = to_rel(root, path).ok_or_else(|| {
-            CliError::Usage(format!(
+            FsError::Path(format!(
                 "`{}` is outside the project root `{}`; use --root to choose another root",
                 path.display(),
                 root.display()
@@ -60,7 +69,7 @@ pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Input
                 .build();
             for entry in walker {
                 let entry = entry
-                    .map_err(|e| CliError::Io(format!("cannot walk `{}`: {e}", path.display())))?;
+                    .map_err(|e| FsError::Io(format!("cannot walk `{}`: {e}", path.display())))?;
                 if !entry.file_type().is_some_and(|t| t.is_file()) {
                     continue;
                 }
@@ -75,7 +84,7 @@ pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Input
                 }
             }
         } else {
-            return Err(CliError::Usage(format!(
+            return Err(FsError::Path(format!(
                 "`{}` does not exist",
                 path.display()
             )));
@@ -90,7 +99,11 @@ pub fn build_workspace(inputs: &Inputs) -> (Workspace, Vec<OperationalFailure>) 
     let mut workspace = Workspace::new();
     let mut failures = Vec::new();
     for (rel, path) in &inputs.files {
-        match read_text(path) {
+        let text = match inputs.buffers.get(rel) {
+            Some(text) => Ok(Arc::clone(text)),
+            None => read_text(path),
+        };
+        match text {
             Ok(text) => workspace.add_target(SourceDocument::new(rel.clone(), text)),
             Err(message) => {
                 workspace.add_file(rel.clone());
@@ -101,15 +114,14 @@ pub fn build_workspace(inputs: &Inputs) -> (Workspace, Vec<OperationalFailure>) 
             }
         }
     }
-    if let Some((rel, text)) = &inputs.stdin {
-        workspace.add_target(SourceDocument::new(rel.clone(), text.as_str()));
-    }
     (workspace, failures)
 }
 
-fn read_text(path: &Path) -> Result<String, String> {
+fn read_text(path: &Path) -> Result<Arc<str>, String> {
     let bytes = fs::read(path).map_err(|e| format!("cannot read file: {e}"))?;
-    String::from_utf8(bytes).map_err(|_| "file is not valid UTF-8".to_owned())
+    String::from_utf8(bytes)
+        .map(Arc::from)
+        .map_err(|_| "file is not valid UTF-8".to_owned())
 }
 
 /// Case-sensitive file system lookups with cached directory listings.
@@ -204,6 +216,13 @@ pub fn satisfy(
         {
             continue;
         }
+        if let Some(text) = inputs.buffers.get(path) {
+            if !workspace.has_document(path) {
+                workspace
+                    .add_supporting_document(SourceDocument::new(path.clone(), Arc::clone(text)));
+            }
+            continue;
+        }
         match fs_cache.exists_exact(path) {
             Some(EntryKind::File) => {
                 if requirements.documents.contains(path) && !workspace.has_document(path) {
@@ -225,6 +244,40 @@ pub fn satisfy(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buffers_take_precedence_over_the_disk() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let p = |s: &str| RelPath::new(s).expect("path");
+        let write = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            fs::write(&path, text).expect("write");
+            path
+        };
+        let mut inputs = Inputs::default();
+        inputs.files.insert(p("a.md"), write("a.md", "disk"));
+        inputs.files.insert(p("b.md"), write("b.md", "disk"));
+        write("c.md", "disk");
+        for name in ["a.md", "c.md", "unsaved.md"] {
+            inputs.buffers.insert(p(name), "buffer".into());
+        }
+
+        let (mut workspace, failures) = build_workspace(&inputs);
+        assert!(failures.is_empty());
+        let requirements = Requirements {
+            documents: [p("c.md"), p("unsaved.md")].into(),
+            ..Requirements::default()
+        };
+        let mut cache = FsCache::new(dir.path());
+        satisfy(&mut workspace, &requirements, &inputs, &mut cache);
+
+        let text = |name: &str| workspace.source(&p(name)).map(SourceDocument::text);
+        assert_eq!(text("a.md"), Some("buffer"));
+        assert_eq!(text("b.md"), Some("disk"));
+        assert_eq!(text("c.md"), Some("buffer"));
+        assert_eq!(text("unsaved.md"), Some("buffer"));
+        assert!(!workspace.is_target(&p("c.md")));
+    }
 
     #[test]
     fn exact_case_lookup() {

@@ -24,6 +24,15 @@ Exit codes:
   2  invalid invocation, configuration error, an input that could not be analyzed,
      or no ADR file found to check (see --allow-empty)";
 
+const SERVE_HELP: &str = "\
+Examples:
+  madrguard serve
+  madrguard serve --config server.toml
+
+Every setting can also be given as an environment variable, such as
+MADRGUARD_SERVER_LISTEN or MADRGUARD_SERVER_AUTH_ISSUER. Without a configured
+token issuer, the service only listens on a loopback address.";
+
 /// madrguard: a linter for Architectural Decision Records (MADR).
 #[derive(Debug, Parser)]
 #[command(name = "madrguard", version, about, long_about = None, propagate_version = true)]
@@ -46,6 +55,11 @@ pub enum Command {
         after_help = "Examples:\n  madrguard explain MG108\n  madrguard explain missing-justification"
     )]
     Explain(ExplainArgs),
+    /// Run the language server for editors, over stdin and stdout.
+    Lsp(LspArgs),
+    /// Run the web service.
+    #[command(after_help = SERVE_HELP)]
+    Serve(ServeArgs),
 }
 
 /// Output formats of `check`.
@@ -164,6 +178,27 @@ pub struct RulesArgs {
 pub struct ExplainArgs {
     /// Rule ID (such as MG101) or name (such as missing-title).
     pub rule: String,
+}
+
+/// Arguments of `lsp`.
+#[derive(Debug, Args)]
+pub struct LspArgs {
+    /// Communicate over stdin and stdout. This is the default and the only
+    /// transport; the option exists because some editors always pass it.
+    #[arg(long)]
+    pub stdio: bool,
+}
+
+/// Arguments of `serve`.
+#[derive(Debug, Args)]
+pub struct ServeArgs {
+    /// Configuration file of the service (not a `madrguard.toml`).
+    #[arg(long, value_name = "FILE")]
+    pub config: Option<PathBuf>,
+
+    /// Accept requests from other machines without checking tokens.
+    #[arg(long)]
+    pub insecure_no_auth: bool,
 }
 
 fn parse_severity(value: &str) -> Result<Severity, String> {

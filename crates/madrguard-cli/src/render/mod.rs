@@ -18,7 +18,7 @@ use std::path::Path;
 use madrguard_core::{RelPath, Report, Severity, Workspace};
 
 use crate::cli::CheckFormat;
-use crate::project::to_abs;
+use madrguard_fs::project::to_abs;
 
 /// Information renderers need besides the report.
 #[derive(Debug)]

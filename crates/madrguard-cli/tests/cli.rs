@@ -1047,3 +1047,113 @@ fn crlf_and_unicode_documents() {
         .assert()
         .code(0);
 }
+
+/// Frames messages as the Language Server Protocol does.
+fn lsp_input(messages: &[serde_json::Value]) -> Vec<u8> {
+    messages
+        .iter()
+        .map(ToString::to_string)
+        .flat_map(|m| format!("Content-Length: {}\r\n\r\n{m}", m.len()).into_bytes())
+        .collect()
+}
+
+#[test]
+fn language_server_runs_over_stdio() {
+    let dir = project(&[]);
+    let message = |method: &str| serde_json::json!({ "jsonrpc": "2.0", "method": method });
+    let mut initialize = message("initialize");
+    initialize["id"] = 1.into();
+    initialize["params"] = serde_json::json!({ "capabilities": {} });
+    let mut initialized = message("initialized");
+    initialized["params"] = serde_json::json!({});
+    let mut shutdown = message("shutdown");
+    shutdown["id"] = 2.into();
+    let exit = message("exit");
+
+    // stdout must contain nothing but messages.
+    let session = lsp_input(&[
+        initialize.clone(),
+        initialized.clone(),
+        shutdown,
+        exit.clone(),
+    ]);
+    madrguard(dir.path())
+        .args(["lsp", "--stdio"])
+        .write_stdin(session)
+        .assert()
+        .code(0)
+        .stdout(
+            predicate::str::starts_with("Content-Length: ")
+                .and(predicate::str::contains("\"name\":\"madrguard\""))
+                .and(predicate::str::contains("\"id\":2")),
+        )
+        .stderr("");
+
+    // Ending without `shutdown` is an error by the protocol.
+    madrguard(dir.path())
+        .arg("lsp")
+        .write_stdin(lsp_input(&[initialize, initialized, exit]))
+        .assert()
+        .code(1);
+}
+
+#[test]
+fn web_service_answers_requests() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpStream;
+    use std::process::{Child, Command, Stdio};
+
+    struct KillOnDrop(Child);
+    impl Drop for KillOnDrop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let dir = project(&[("server.toml", "[server]\nlisten = \"127.0.0.1:0\"\n")]);
+    let mut child = KillOnDrop(
+        Command::new(assert_cmd::cargo::cargo_bin!("madrguard"))
+            .current_dir(dir.path())
+            .args(["serve", "--config", "server.toml"])
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("start"),
+    );
+    let mut lines = BufReader::new(child.0.stderr.take().expect("stderr")).lines();
+    let address = lines
+        .by_ref()
+        .map(|line| line.expect("line"))
+        .find_map(|line| Some(line.split_once("listening on http://")?.1.to_owned()))
+        .expect("address");
+    let warning = lines.next().expect("warning").expect("line");
+    assert!(warning.contains("authentication is disabled"), "{warning}");
+
+    let mut stream = TcpStream::connect(address).expect("connect");
+    stream
+        .write_all(b"GET /rules/MG101 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        .expect("write");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).expect("read");
+    assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
+    assert!(response.contains("\"name\":\"missing-title\""));
+}
+
+#[test]
+fn web_service_refuses_unsafe_and_invalid_configuration() {
+    let dir = project(&[
+        ("open.toml", "[server]\nlisten = \"0.0.0.0:0\"\n"),
+        ("invalid.toml", "[servr]\n"),
+    ]);
+    for (config, message) in [
+        ("open.toml", "without authentication"),
+        ("invalid.toml", "servr"),
+        ("missing.toml", "cannot read"),
+    ] {
+        madrguard(dir.path())
+            .args(["serve", "--config", config])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains(message));
+    }
+}

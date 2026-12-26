@@ -6,24 +6,22 @@
 //! and maps results to exit codes.
 
 pub mod cli;
-pub mod load;
 pub mod network;
-pub mod project;
 pub mod render;
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 use madrguard_core::{
     CalendarDate, Linter, RelPath, Report, ResourceResults, Severity, Workspace, apply_fixes,
 };
+use madrguard_fs::{FsError, current_date, load, project};
 use thiserror::Error;
 
-use cli::{CheckArgs, CheckFormat, Cli, Command, RulesFormat};
+use cli::{CheckArgs, CheckFormat, Cli, Command, RulesFormat, ServeArgs};
 use network::{HttpChecker, UrlChecker};
 use render::RenderContext;
 
@@ -50,6 +48,16 @@ pub enum CliError {
     /// I/O failure.
     #[error("{0}")]
     Io(String),
+}
+
+impl From<FsError> for CliError {
+    fn from(error: FsError) -> Self {
+        match error {
+            FsError::Path(message) => CliError::Usage(message),
+            FsError::Config { message, .. } => CliError::Config(message),
+            FsError::Io(message) => CliError::Io(message),
+        }
+    }
 }
 
 /// Runs the application with the process environment and returns the exit code.
@@ -115,7 +123,32 @@ pub fn run<C: UrlChecker>(
             ))),
         },
         Command::Check(args) => check(&args, cwd, make_checker),
+        Command::Lsp(_) => match madrguard_lsp::run_stdio() {
+            Ok(madrguard_lsp::Exit::AfterShutdown) => Ok(exit::SUCCESS),
+            Ok(madrguard_lsp::Exit::WithoutShutdown) => Ok(exit::VIOLATIONS),
+            Err(e) => Err(CliError::Io(format!("language server: {e}"))),
+        },
+        Command::Serve(args) => serve(&args, cwd),
     }
+}
+
+fn serve(args: &ServeArgs, cwd: &Path) -> Result<u8, CliError> {
+    let text = match &args.config {
+        Some(path) => {
+            let path = project::absolute(cwd, path);
+            fs::read_to_string(&path)
+                .map_err(|e| CliError::Io(format!("cannot read `{}`: {e}", path.display())))?
+        }
+        None => String::new(),
+    };
+    // Variables that are not valid Unicode cannot be meant for the service.
+    let env = std::env::vars_os()
+        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)));
+    let config = madrguard_server::ServerConfig::load(&text, env)
+        .map_err(|e| CliError::Config(format!("invalid configuration of the web service: {e}")))?;
+    madrguard_server::run(&config, args.insecure_no_auth)
+        .map_err(|e| CliError::Io(format!("web service: {e}")))?;
+    Ok(exit::SUCCESS)
 }
 
 fn check<C: UrlChecker>(
@@ -183,9 +216,11 @@ fn check<C: UrlChecker>(
         io::stdin()
             .read_to_string(&mut text)
             .map_err(|e| CliError::Io(format!("cannot read stdin: {e}")))?;
-        inputs.stdin = Some((logical, text));
+        let path = project::to_abs(&project.root, &logical);
+        inputs.files.insert(logical.clone(), path);
+        inputs.buffers.insert(logical, text.into());
     }
-    if inputs.files.is_empty() && inputs.stdin.is_none() {
+    if inputs.files.is_empty() {
         // Checking nothing must not look like a passing check, for example
         // when `files.include` does not match the given directory.
         if !args.allow_empty {
@@ -271,12 +306,6 @@ pub fn exit_code(report: &Report, fail_on: Severity) -> u8 {
     } else {
         exit::SUCCESS
     }
-}
-
-/// The current UTC date, or `None` if the system clock is not usable.
-fn current_date() -> Option<CalendarDate> {
-    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
-    CalendarDate::from_unix_days(u32::try_from(elapsed.as_secs() / 86_400).ok()?)
 }
 
 fn analyze<C: UrlChecker>(
