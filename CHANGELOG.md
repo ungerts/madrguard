@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deeply nested YAML no longer crashes madrguard by exhausting the stack.
 - Documents with very long lines or deeply nested lists and images no longer
   take quadratic time.
+- Documents that list and discuss very many options no longer take quadratic
+  time.
 
 ## [0.3.0] - 2026-12-23
 
