@@ -10,15 +10,18 @@ decision-makers: Tobias Unger
 
 [ADR 0019](0019-provide-restful-web-service.md) made the web service a
 subcommand of the CLI, so that one program covers everything. As a result,
-every installation of the linter contains an HTTP server. Running a network
-service is an operational decision that involves tokens, TLS, limits and
-updates; checking files is not. Should the service stay part of the CLI? The
-subcommand has not been released yet, so it can still move without breaking
-anyone.
+every installation of the linter contains an HTTP server, also on CI runners,
+and anyone who can run the linter can open a network port with it, on purpose or
+by accident. Running a network service is an operational decision that involves
+tokens, TLS, limits and updates; checking files is not. Should the service stay
+part of the CLI? The subcommand has not been released yet, so it can still move
+without breaking anyone.
 
 ## Decision Drivers
 
-* Whoever installs a linter should not receive a network service with it.
+* Most important: nobody can open a network port with the CLI, neither
+  deliberately nor by accident. This matters especially in CI, where the linter
+  runs unattended on machines with access to source code and credentials.
 * CLI and service can be approved, installed and updated independently.
 * The CLI contains only dependencies that checking files needs.
 * What is released is what is documented and tested, without build variants.
@@ -31,10 +34,11 @@ anyone.
 
 ## Decision Outcome
 
-Chosen option: "A separate executable `madrguard-server`", because the
-separation of a local tool from a network service outweighs the convenience of
-a single artifact. The additional artifacts are built by the same workflows,
-while a server in every CLI would concern every user of the linter.
+Chosen option: "A separate executable `madrguard-server`", because a CLI
+without the service cannot open a network port, whatever its arguments are, and
+this outweighs the convenience of a single artifact. The additional artifacts
+are built by the same workflows, while a server in every CLI would concern every
+user of the linter.
 
 * The program is a binary target of the crate `madrguard-server`. It takes
   `--config` and `--insecure-no-auth`; configuration file, environment
@@ -42,6 +46,9 @@ while a server in every CLI would concern every user of the linter.
 * Only the program reads a file, namely its configuration, before the service
   starts. The library has no access to the file system, so requests cannot lead
   to file access.
+* The CLI opens no listening port. Its only network access is through the
+  outgoing requests of the opt-in external link check
+  ([ADR 0009](0009-external-link-validation-strategy.md)).
 * `madrguard-cli` and `madrguard-server` do not depend on each other. Both use
   `madrguard-core`.
 * Each program has its own release archives and its own container image. They
@@ -72,6 +79,8 @@ These parts of ADR 0019 remain in force:
 
 ### Consequences
 
+* Good, because the CLI can be allowed on developer machines and CI runners
+  without also allowing a network service.
 * Good, because the CLI contains no HTTP server and loses the dependencies
   `axum` and `jsonwebtoken`. `tower-http` remains, because the HTTP client
   `reqwest` uses it for the external link check.
