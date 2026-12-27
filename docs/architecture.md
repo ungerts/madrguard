@@ -542,7 +542,7 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `load` (fs) | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
 | `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
-| `output` | Rejects an output file that is one of the run's own inputs |
+| `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report file |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
 The `check` command:
@@ -554,7 +554,9 @@ The `check` command:
    `--stdin-filename`. Finding no file is an error unless `--allow-empty`.
    An `--output` file that is a checked document, a document read for link
    checks or the active configuration is an error, also with `--force`; files
-   are compared by identity, which covers symbolic and hard links.
+   are compared by identity, which covers symbolic and hard links. An existing
+   file without `--force`, a directory and a file in a missing directory are
+   rejected here as well, and checked again when the report is written.
 3. With `--fix`, runs the analysis without network checks, writes fixes to
    lint targets, rediscovers and repeats until nothing changes (at most ten
    passes).

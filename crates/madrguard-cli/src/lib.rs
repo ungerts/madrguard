@@ -221,14 +221,16 @@ fn check<C: UrlChecker>(
     }
 
     // Before the first side effect: fixes, network access, the report itself.
-    if let Some(path) = &args.output {
+    let output_file = args.output.as_ref().map(|p| project::absolute(cwd, p));
+    if let Some(target) = &output_file {
         output::reject_input_as_target(
-            &project::absolute(cwd, path),
+            target,
             &project,
             &inputs,
             &linter,
             uses_stdin && stdin_path.is_none(),
         )?;
+        output::check_target(target, args.force)?;
     }
 
     let checker = make_checker(config.links.clone());
@@ -271,8 +273,8 @@ fn check<C: UrlChecker>(
         fixes_applied,
     };
     let output = render::renderer(args.format).render(&report, &ctx);
-    match &args.output {
-        Some(path) => write_file(&project::absolute(cwd, path), &output, args.force)?,
+    match &output_file {
+        Some(target) => output::write(target, &output, args.force)?,
         None => write_stdout(&output)?,
     }
     if args.format == CheckFormat::Gitlab {
@@ -373,15 +375,4 @@ fn write_stdout(text: &str) -> Result<(), CliError> {
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
         Err(e) => Err(CliError::Io(format!("cannot write to stdout: {e}"))),
     }
-}
-
-fn write_file(path: &Path, text: &str, force: bool) -> Result<(), CliError> {
-    if path.exists() && !force {
-        return Err(CliError::Usage(format!(
-            "output file `{}` already exists; pass --force to overwrite it",
-            path.display()
-        )));
-    }
-    fs::write(path, text)
-        .map_err(|e| CliError::Io(format!("cannot write `{}`: {e}", path.display())))
 }
