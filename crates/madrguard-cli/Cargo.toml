@@ -23,6 +23,7 @@ madrguard-core.workspace = true
 madrguard-fs.workspace = true
 madrguard-lsp.workspace = true
 clap.workspace = true
+same-file.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

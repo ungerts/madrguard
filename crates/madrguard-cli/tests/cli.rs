@@ -620,6 +620,148 @@ fn output_file_requires_force_to_overwrite() {
     assert!(report.contains("\"schema_version\": 1"));
 }
 
+/// Runs `check adr` with the given report target, with and without `--force`,
+/// and expects a rejection that leaves `protected` untouched. Fixes and link
+/// checks are requested, so the test also covers the order of side effects.
+fn assert_output_rejected(dir: &Path, target: &str, protected: &str) {
+    let adr = dir.join("adr/0001-x.md");
+    let adr_before = fs::read(&adr).expect("read");
+    let before = fs::read(dir.join(protected)).expect("read");
+    for force in [&[][..], &["--force"]] {
+        madrguard(dir)
+            .args(["check", "adr", "-f", "json", "--fix", "--check-links"])
+            .args(["-o", target])
+            .args(force)
+            .assert()
+            .code(2)
+            .stdout("")
+            .stderr(
+                predicate::str::contains("--force does not lift this protection")
+                    .and(predicate::str::contains("Checking").not()),
+            );
+        assert_eq!(fs::read(dir.join(protected)).expect("read"), before);
+        assert_eq!(fs::read(&adr).expect("read"), adr_before, "fixes applied");
+    }
+}
+
+/// A project whose ADR has a fixable finding and an external link.
+fn project_with_side_effects() -> TempDir {
+    let text = VALID.replace("* PostgreSQL", "- PostgreSQL")
+        + "\nSee [local](http://127.0.0.1:9/adr) and [other](../notes/other.md#other).\n";
+    project(&[
+        ("adr/0001-x.md", &text),
+        ("notes/other.md", "# Other\n"),
+        ("madrguard.toml", "[lint]\nignore = [\"MG502\"]\n"),
+    ])
+}
+
+#[test]
+fn output_never_replaces_inputs_or_the_configuration() {
+    let dir = project_with_side_effects();
+    let absolute = dir.path().join("adr/0001-x.md");
+    for target in [
+        "adr/0001-x.md",
+        "./adr/../adr/0001-x.md",
+        absolute.to_str().expect("UTF-8"),
+    ] {
+        assert_output_rejected(dir.path(), target, "adr/0001-x.md");
+    }
+    assert_output_rejected(dir.path(), "madrguard.toml", "madrguard.toml");
+    assert_output_rejected(dir.path(), "adr/../madrguard.toml", "madrguard.toml");
+    // Only read to check the link to its heading.
+    assert_output_rejected(dir.path(), "notes/other.md", "notes/other.md");
+}
+
+#[test]
+fn output_never_replaces_an_explicitly_given_configuration() {
+    let dir = project(&[("adr/0001-x.md", VALID), ("shared/lint.toml", "")]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--config", "shared/lint.toml"])
+        .args(["--root", ".", "-o", "shared/lint.toml", "--force"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("active configuration"));
+    let config = fs::read_to_string(dir.path().join("shared/lint.toml")).expect("read");
+    assert_eq!(config, "");
+}
+
+/// Case-insensitive file systems are the default on Windows and macOS. On a
+/// case-sensitive one the other spelling is a different, new file.
+#[test]
+fn output_protection_recognizes_other_letter_case() {
+    let dir = project_with_side_effects();
+    if !dir.path().join("ADR/0001-X.MD").exists() {
+        if cfg!(windows) {
+            panic!("expected a case-insensitive file system");
+        }
+        eprintln!("not tested: this file system is case-sensitive");
+        return;
+    }
+    assert_output_rejected(dir.path(), "ADR/0001-X.MD", "adr/0001-x.md");
+    assert_output_rejected(dir.path(), "MadrGuard.TOML", "madrguard.toml");
+}
+
+#[test]
+fn output_protection_recognizes_hard_links() {
+    let dir = project_with_side_effects();
+    for (original, link) in [
+        ("adr/0001-x.md", "adr-link.json"),
+        ("madrguard.toml", "config-link.json"),
+    ] {
+        fs::hard_link(dir.path().join(original), dir.path().join(link)).expect("hard link");
+        assert_output_rejected(dir.path(), link, original);
+    }
+}
+
+#[test]
+fn output_protection_recognizes_symbolic_links() {
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file as symlink;
+
+    let dir = project_with_side_effects();
+    for (original, link) in [
+        ("adr/0001-x.md", "adr-link.json"),
+        ("madrguard.toml", "config-link.json"),
+    ] {
+        if let Err(e) = symlink(dir.path().join(original), dir.path().join(link)) {
+            // Windows requires a privilege or the developer mode.
+            if cfg!(unix) {
+                panic!("cannot create a symbolic link: {e}");
+            }
+            eprintln!("not tested: this system cannot create symbolic links: {e}");
+            return;
+        }
+        assert_output_rejected(dir.path(), link, original);
+    }
+    // The input is the link, the target its original.
+    madrguard(dir.path())
+        .args(["check", "adr-link.json", "--force", "-o", "adr/0001-x.md"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("checked documents"));
+}
+
+#[test]
+fn output_protection_covers_the_document_named_for_stdin() {
+    let dir = project(&[("adr/0001-x.md", VALID), ("stdin.md", "old report")]);
+    let run = |args: &[&str]| {
+        madrguard(dir.path())
+            .args(["check", "-", "--force"])
+            .args(args)
+            .write_stdin(VALID)
+            .assert()
+    };
+    run(&["--stdin-filename", "adr/0001-x.md", "-o", "adr/0001-x.md"]).code(2);
+    let adr = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
+    assert_eq!(adr, VALID);
+    // Without a name, the placeholder `stdin.md` does not stand for a file.
+    run(&["-o", "stdin.md"]).stderr("");
+    let report = fs::read_to_string(dir.path().join("stdin.md")).expect("read");
+    assert_ne!(report, "old report");
+}
+
 #[test]
 fn fix_is_safe_and_idempotent() {
     let text = "---\nstatus: accepted   \n---\n\n# Use X \n\n## Context and Problem Statement\n\nWhy.\n\n## Considered Options\n\n- X\n+ Y\n\n## Decision Outcome\n\nChosen option: \"X\", because y.\n";

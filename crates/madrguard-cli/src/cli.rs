@@ -132,7 +132,9 @@ pub struct CheckArgs {
     #[arg(long, short = 'o', value_name = "FILE")]
     pub output: Option<PathBuf>,
 
-    /// Overwrite the output file if it exists.
+    /// Overwrite the output file if it exists. Checked documents, documents
+    /// read for link checks and the active configuration file are never
+    /// overwritten.
     #[arg(long, requires = "output")]
     pub force: bool,
 
