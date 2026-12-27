@@ -1,0 +1,116 @@
+name: Checks
+
+# The checks that every commit has to pass. `ci.yml` runs them for `main` and
+# for pull requests; `release.yml` and `container.yml` publish nothing unless
+# they pass for the tagged commit. A check added here applies to all of them.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check; the commit that started the workflow by default
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  lint:
+    name: Format and Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace
+      - run: cargo build --locked --workspace --release
+      - name: Lint own ADRs
+        run: cargo run --locked --release -p madrguard-cli -- check docs/decisions
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo doc --locked --workspace --no-deps
+
+  wasm:
+    name: WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - run: cargo check --locked -p madrguard-core --target wasm32-unknown-unknown
+      - name: Run binding tests in Node.js
+        run: wasm-pack test --node crates/madrguard-wasm --locked
+      - name: Build packages
+        run: |
+          for target in web nodejs; do
+            wasm-pack build crates/madrguard-wasm --release --target "$target" \
+              --out-dir "../../target/wasm-pkg/$target" -- --locked
+          done
+      - name: Smoke-test the Node.js package
+        run: node crates/madrguard-wasm/examples/node/check.cjs --sarif target/wasm-example.sarif --gitlab target/wasm-example-gitlab.json docs/decisions/*.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madrguard-wasm-web
+          path: target/wasm-pkg/web
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madrguard-wasm-nodejs
+          path: target/wasm-pkg/nodejs
+          if-no-files-found: error
+
+  msrv:
+    name: Minimum supported Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@1.88
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked --workspace --all-targets

@@ -1,7 +1,8 @@
 name: Release
 
 # Builds the madrguard binary for each platform when a version tag is pushed
-# and publishes them as a GitHub release. Nothing is published to crates.io.
+# and publishes them as a GitHub release if all checks pass for the tagged
+# commit. Nothing is published to crates.io.
 
 on:
   push:
@@ -14,15 +15,18 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check:
-    name: Check tag and tests
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+
+  tag:
+    name: Check tag
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - name: Tag must match the workspace version
         id: version
         run: |
@@ -37,11 +41,10 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - run: cargo test --locked --workspace
 
   build:
     name: Build (${{ matrix.target }})
-    needs: check
+    needs: tag
     strategy:
       fail-fast: false
       matrix:
@@ -93,13 +96,13 @@ jobs:
           Compress-Archive -Path $env:ARCHIVE -DestinationPath "$env:ARCHIVE.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.target }}
+          name: release-${{ matrix.target }}
           path: ${{ env.ARCHIVE }}.*
           if-no-files-found: error
 
   release:
     name: Publish GitHub release
-    needs: [check, build]
+    needs: [tag, checks, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -107,6 +110,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          # The checks upload artifacts too; they are not part of the release.
+          pattern: release-*
           path: dist
           merge-multiple: true
       - name: Checksums
@@ -114,7 +119,7 @@ jobs:
         run: sha256sum * > SHA256SUMS
       - name: Release notes from CHANGELOG.md
         env:
-          VERSION: ${{ needs.check.outputs.version }}
+          VERSION: ${{ needs.tag.outputs.version }}
         run: |
           awk -v v="$VERSION" '
             $0 ~ "^## \\[" v "\\]" { found = 1; next }
@@ -125,7 +130,7 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.check.outputs.version }}
+          VERSION: ${{ needs.tag.outputs.version }}
         run: |
           prerelease=()
           case "$VERSION" in
