@@ -136,7 +136,7 @@ core depends on none of the other crates
 | `madrguard-fs` | core, `ignore`, `thiserror` | printing, network access, analysis logic |
 | `madrguard-lsp` | core, fs, `lsp-server`, `lsp-types`, `serde`, `serde_json`, `thiserror` | network access, writing to stdout, analysis logic |
 | `madrguard-server` | core, `clap` (program only), `axum`, `tower-http`, `tokio`, `jsonwebtoken`, `reqwest`, `serde`, `serde_json`, `toml`, `uuid`, `thiserror` | file system access except for reading the configuration file in `main.rs`, requests to addresses taken from documents, analysis logic |
-| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `tokio`, `serde`, `serde_json`, `thiserror` | HTTP server, analysis logic |
+| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `same-file`, `tokio`, `serde`, `serde_json`, `thiserror` | HTTP server, analysis logic |
 | `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | file system or network access, analysis logic |
 
 The core's WebAssembly compatibility is a decision of its own
@@ -542,6 +542,7 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `load` (fs) | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
 | `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
+| `output` | Rejects an output file that is one of the run's own inputs |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
 The `check` command:
@@ -551,6 +552,9 @@ The `check` command:
    `Linter::new`.
 2. Discovers lint targets, or reads one document from stdin under
    `--stdin-filename`. Finding no file is an error unless `--allow-empty`.
+   An `--output` file that is a checked document, a document read for link
+   checks or the active configuration is an error, also with `--force`; files
+   are compared by identity, which covers symbolic and hard links.
 3. With `--fix`, runs the analysis without network checks, writes fixes to
    lint targets, rediscovers and repeats until nothing changes (at most ten
    passes).

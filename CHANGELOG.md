@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `check --output FILE --force` no longer replaces its own input. If FILE is a
+  checked document, a document read for link checks or the active
+  configuration file, the run ends with exit code 2 before anything is
+  written. Other spellings of the path, symbolic links and hard links are
+  recognized.
 - Deeply nested YAML no longer crashes madrguard by exhausting the stack.
 - Documents with very long lines or deeply nested lists and images no longer
   take quadratic time.

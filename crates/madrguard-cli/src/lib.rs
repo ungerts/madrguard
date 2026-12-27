@@ -7,6 +7,7 @@
 
 pub mod cli;
 pub mod network;
+mod output;
 pub mod render;
 
 use std::collections::BTreeMap;
@@ -217,6 +218,17 @@ fn check<C: UrlChecker>(
         if !args.quiet {
             eprintln!("warning: no ADR files found to check");
         }
+    }
+
+    // Before the first side effect: fixes, network access, the report itself.
+    if let Some(path) = &args.output {
+        output::reject_input_as_target(
+            &project::absolute(cwd, path),
+            &project,
+            &inputs,
+            &linter,
+            uses_stdin && stdin_path.is_none(),
+        )?;
     }
 
     let checker = make_checker(config.links.clone());
