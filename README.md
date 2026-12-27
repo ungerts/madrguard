@@ -99,6 +99,12 @@ docs/decisions/0004-use-rest.md:16:1: warning[MG108] the chosen option `REST` ha
 Found 1 problem (0 errors, 1 warning, 0 info) in 4 documents checked.
 ```
 
+`--output` replaces an existing file only with `--force`, and never a checked
+ADR or the active configuration. A target that cannot be used is rejected
+before fixes are applied and links are checked. Shell redirects such as
+`> report.json` are not protected: the shell empties the file before madrguard
+starts.
+
 ### Editors
 
 `madrguard lsp` is a language server. Editors with support for the Language

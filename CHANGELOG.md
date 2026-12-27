@@ -40,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configuration file, the run ends with exit code 2 before anything is
   written. Other spellings of the path, symbolic links and hard links are
   recognized.
+- `check --output FILE` rejects a target that cannot be used before it applies
+  fixes or checks links: an existing file without `--force`, a directory, or a
+  file in a missing directory. Previously, the run ended with exit code 2 only
+  after `--fix` had changed the ADRs.
 - Deeply nested YAML no longer crashes madrguard by exhausting the stack.
 - Documents with very long lines or deeply nested lists and images no longer
   take quadratic time.

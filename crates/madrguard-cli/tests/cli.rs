@@ -763,6 +763,58 @@ fn output_protection_covers_the_document_named_for_stdin() {
 }
 
 #[test]
+fn unusable_output_is_rejected_before_fixes_and_link_checks() {
+    let (base, handle) = serve(2);
+    let text = VALID.replace("* PostgreSQL", "- PostgreSQL") + &format!("\nSee <{base}/ok>.\n");
+    let dir = project(&[
+        ("adr/0001-x.md", &text),
+        ("reports/old.json", "old"),
+        (
+            "madrguard.toml",
+            "[links]\nallow_private_hosts = true\nmax_retries = 0\n",
+        ),
+    ]);
+    let check = |args: &[&str]| {
+        madrguard(dir.path())
+            .args(["check", "adr", "-f", "json", "--fix", "--check-links"])
+            .args(args)
+            .assert()
+    };
+    let adr = || fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
+
+    for (args, message) in [
+        (&["-o", "reports/old.json"][..], "already exists"),
+        (&["-o", "reports"], "is a directory"),
+        (&["-o", "reports", "--force"], "is a directory"),
+        (&["-o", "missing/new.json"], "does not exist"),
+        (&["-o", "missing/new.json", "--force"], "does not exist"),
+        (&["-o", "reports/old.json/new.json"], "is not a directory"),
+    ] {
+        check(args)
+            .code(2)
+            .stdout("")
+            .stderr(predicate::str::contains(message).and(predicate::str::contains("\n").count(1)));
+        assert_eq!(adr(), text, "fixes applied with {args:?}");
+    }
+    let old = fs::read_to_string(dir.path().join("reports/old.json")).expect("read");
+    assert_eq!(old, "old");
+    assert!(!dir.path().join("missing").exists());
+
+    // The server answers in order, so its first request shows that the
+    // rejected runs sent none. The same run with a usable target sends one.
+    let mut stream =
+        std::net::TcpStream::connect(base.trim_start_matches("http://")).expect("connect");
+    stream
+        .write_all(b"GET /marker HTTP/1.1\r\n\r\n")
+        .expect("send");
+    check(&["-o", "reports/new.json"]).code(0);
+    assert_ne!(adr(), text);
+    assert!(dir.path().join("reports/new.json").exists());
+    let requests = handle.join().expect("server");
+    assert_eq!(requests, ["GET /marker HTTP/1.1", "HEAD /ok HTTP/1.1"]);
+}
+
+#[test]
 fn fix_is_safe_and_idempotent() {
     let text = "---\nstatus: accepted   \n---\n\n# Use X \n\n## Context and Problem Statement\n\nWhy.\n\n## Considered Options\n\n- X\n+ Y\n\n## Decision Outcome\n\nChosen option: \"X\", because y.\n";
     let dir = project(&[("adr/0001-use-x.md", text)]);
@@ -1023,10 +1075,12 @@ fn rule_reference_documentation_is_up_to_date() {
 }
 
 /// A minimal HTTP server on 127.0.0.1 answering 200 for `/ok` and 404 otherwise.
-fn serve(requests: usize) -> (String, std::thread::JoinHandle<()>) {
+/// It ends after the given number of requests and returns their request lines.
+fn serve(requests: usize) -> (String, std::thread::JoinHandle<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let base = format!("http://{}", listener.local_addr().expect("addr"));
     let handle = std::thread::spawn(move || {
+        let mut lines = Vec::new();
         for stream in listener.incoming().take(requests) {
             let Ok(mut stream) = stream else { continue };
             let mut line = String::new();
@@ -1040,7 +1094,9 @@ fn serve(requests: usize) -> (String, std::thread::JoinHandle<()>) {
                 stream,
                 "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             );
+            lines.push(line.trim_end().to_owned());
         }
+        lines
     });
     (base, handle)
 }
