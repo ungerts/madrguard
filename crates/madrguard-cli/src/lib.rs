@@ -21,7 +21,7 @@ use madrguard_core::{
 use madrguard_fs::{FsError, current_date, load, project};
 use thiserror::Error;
 
-use cli::{CheckArgs, CheckFormat, Cli, Command, RulesFormat, ServeArgs};
+use cli::{CheckArgs, CheckFormat, Cli, Command, RulesFormat};
 use network::{HttpChecker, UrlChecker};
 use render::RenderContext;
 
@@ -128,27 +128,7 @@ pub fn run<C: UrlChecker>(
             Ok(madrguard_lsp::Exit::WithoutShutdown) => Ok(exit::VIOLATIONS),
             Err(e) => Err(CliError::Io(format!("language server: {e}"))),
         },
-        Command::Serve(args) => serve(&args, cwd),
     }
-}
-
-fn serve(args: &ServeArgs, cwd: &Path) -> Result<u8, CliError> {
-    let text = match &args.config {
-        Some(path) => {
-            let path = project::absolute(cwd, path);
-            fs::read_to_string(&path)
-                .map_err(|e| CliError::Io(format!("cannot read `{}`: {e}", path.display())))?
-        }
-        None => String::new(),
-    };
-    // Variables that are not valid Unicode cannot be meant for the service.
-    let env = std::env::vars_os()
-        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)));
-    let config = madrguard_server::ServerConfig::load(&text, env)
-        .map_err(|e| CliError::Config(format!("invalid configuration of the web service: {e}")))?;
-    madrguard_server::run(&config, args.insecure_no_auth)
-        .map_err(|e| CliError::Io(format!("web service: {e}")))?;
-    Ok(exit::SUCCESS)
 }
 
 fn check<C: UrlChecker>(

@@ -10,9 +10,18 @@ keywords.workspace = true
 categories = ["development-tools", "web-programming::http-server"]
 publish = false
 
+[[bin]]
+name = "madrguard-server"
+path = "src/main.rs"
+
+[lib]
+name = "madrguard_server"
+path = "src/lib.rs"
+
 [dependencies]
 madrguard-core.workspace = true
 axum.workspace = true
+clap.workspace = true
 jsonwebtoken.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -24,10 +33,13 @@ tower-http.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+assert_cmd.workspace = true
 aws-lc-rs.workspace = true
 futures-core.workspace = true
 jsonschema.workspace = true
+predicates.workspace = true
 serde_yaml_ng.workspace = true
+tempfile.workspace = true
 tower.workspace = true
 
 [lints]

@@ -1230,7 +1230,6 @@ dependencies = [
  "madrguard-core",
  "madrguard-fs",
  "madrguard-lsp",
- "madrguard-server",
  "predicates",
  "reqwest",
  "serde",
@@ -1282,16 +1281,20 @@ dependencies = [
 name = "madrguard-server"
 version = "0.3.0"
 dependencies = [
+ "assert_cmd",
  "aws-lc-rs",
  "axum",
+ "clap",
  "futures-core",
  "jsonschema",
  "jsonwebtoken",
  "madrguard-core",
+ "predicates",
  "reqwest",
  "serde",
  "serde_json",
  "serde_yaml_ng",
+ "tempfile",
  "thiserror",
  "tokio",
  "toml",

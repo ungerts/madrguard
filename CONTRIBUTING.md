@@ -94,17 +94,20 @@ defined once, in `.github/workflows/checks.yml`, which the CI workflow and both
 publishing workflows call. Add new checks there.
 
 The release workflow also checks that the tag matches the workspace version and
-that the changelog has a section for it. It builds the binary for Linux
-(x86_64), Windows (x86_64) and macOS (aarch64, x86_64), and creates the release
-with the archives, a `SHA256SUMS` file and the changelog section as notes.
+that the changelog has a section for it. It builds `madrguard` and
+`madrguard-server` for Linux (x86_64), Windows (x86_64) and macOS (aarch64,
+x86_64), and creates the release with an archive for each program and platform,
+a `SHA256SUMS` file and the changelog section as notes.
 Versions `0.x` and versions with a suffix (`1.0.0-rc.1`) are marked as
 pre-releases.
 
 The same tag starts `.github/workflows/container.yml`. After the checks, it
-builds the image from the `Dockerfile` for `linux/amd64` and `linux/arm64`,
-tests it, and pushes it to `ghcr.io/ungerts/madrguard` with the tags
-`<version>`, `<major>.<minor>` and `latest` (no `latest` for versions with a
-suffix).
+builds the images of both programs from the `Dockerfile` for `linux/amd64` and
+`linux/arm64`, tests them, and pushes them to `ghcr.io/ungerts/madrguard` and
+`ghcr.io/ungerts/madrguard-server` with the tags `<version>`,
+`<major>.<minor>` and `latest` (no `latest` for versions with a suffix). GitHub
+creates a new package as private: after the first release with
+`madrguard-server`, make its package public in the package settings.
 
 The container workflow can also be started by hand for an existing tag. The
 checks always run on the code of that tag; `--ref` selects which definition of
@@ -118,4 +121,8 @@ the checks is used:
   `main`. `v0.1.0` and `v0.2.0` fail them, so their images cannot be rebuilt
   this way.
 
-Build the image locally with `docker build -t madrguard .`.
+For tags that predate the web service (`v0.3.0` and earlier), only the image of
+the CLI is built.
+
+Build the images locally with `docker build -t madrguard .` and
+`docker build --target madrguard-server -t madrguard-server .`.

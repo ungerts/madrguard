@@ -1,8 +1,9 @@
 name: Release
 
-# Builds the madrguard binary for each platform when a version tag is pushed
-# and publishes them as a GitHub release if all checks pass for the tagged
-# commit. Nothing is published to crates.io.
+# Builds the programs madrguard (CLI) and madrguard-server (web service) for
+# each platform when a version tag is pushed and publishes them, in separate
+# archives, as a GitHub release if all checks pass for the tagged commit.
+# Nothing is published to crates.io.
 
 on:
   push:
@@ -31,7 +32,8 @@ jobs:
         id: version
         run: |
           version=$(cargo metadata --locked --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "madrguard-cli") | .version')
+            | jq -r '[.packages[] | select(.name == "madrguard-cli" or .name == "madrguard-server") | .version]
+                | unique | join(", ")')
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match workspace version $version"
             exit 1
@@ -63,7 +65,7 @@ jobs:
             native: false
     runs-on: ${{ matrix.os }}
     env:
-      ARCHIVE: madrguard-${{ github.ref_name }}-${{ matrix.target }}
+      ARCHIVE_SUFFIX: ${{ github.ref_name }}-${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -72,32 +74,48 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      # Separate builds: a common one would unify the features of dependencies.
       - run: cargo build --locked --release -p madrguard-cli --target ${{ matrix.target }}
+      - run: cargo build --locked --release -p madrguard-server --target ${{ matrix.target }}
       - name: Smoke test
         if: matrix.native
         shell: bash
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
         run: |
           bin=target/${{ matrix.target }}/release/madrguard
           "$bin" --version
           "$bin" check docs/decisions
+          "$bin-server" --version | grep -Fx "madrguard-server $VERSION"
+          MADRGUARD_SERVER_LISTEN=127.0.0.1:18080 "$bin-server" &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:18080/health/ready
       - name: Package (Unix)
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          mkdir "$ARCHIVE"
-          cp target/${{ matrix.target }}/release/madrguard README.md LICENSE CHANGELOG.md "$ARCHIVE/"
-          tar -czf "$ARCHIVE.tar.gz" "$ARCHIVE"
+          for program in madrguard madrguard-server; do
+            archive="$program-$ARCHIVE_SUFFIX"
+            mkdir "$archive"
+            cp "target/${{ matrix.target }}/release/$program" README.md LICENSE CHANGELOG.md "$archive/"
+            tar -czf "$archive.tar.gz" "$archive"
+          done
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory $env:ARCHIVE | Out-Null
-          Copy-Item target/${{ matrix.target }}/release/madrguard.exe, README.md, LICENSE, CHANGELOG.md $env:ARCHIVE
-          Compress-Archive -Path $env:ARCHIVE -DestinationPath "$env:ARCHIVE.zip"
+          foreach ($program in 'madrguard', 'madrguard-server') {
+            $archive = "$program-$env:ARCHIVE_SUFFIX"
+            New-Item -ItemType Directory $archive | Out-Null
+            Copy-Item "target/${{ matrix.target }}/release/$program.exe", README.md, LICENSE, CHANGELOG.md $archive
+            Compress-Archive -Path $archive -DestinationPath "$archive.zip"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
-          path: ${{ env.ARCHIVE }}.*
+          path: |
+            madrguard-${{ env.ARCHIVE_SUFFIX }}.*
+            madrguard-server-${{ env.ARCHIVE_SUFFIX }}.*
           if-no-files-found: error
 
   release:

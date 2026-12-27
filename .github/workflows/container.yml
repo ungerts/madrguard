@@ -1,9 +1,10 @@
 name: Container
 
-# Builds the madrguard container image for linux/amd64 and linux/arm64 and
-# pushes it to the GitHub Container Registry (ghcr.io) when a version tag is
-# pushed. It can also be started by hand for an existing tag. Either way, the
-# image is built only if all checks pass for the tagged commit.
+# Builds the container images of the CLI (madrguard) and of the web service
+# (madrguard-server) for linux/amd64 and linux/arm64 and pushes them to the
+# GitHub Container Registry (ghcr.io) when a version tag is pushed. It can also
+# be started by hand for an existing tag. Either way, the images are built only
+# if all checks pass for the tagged commit.
 
 on:
   push:
@@ -24,6 +25,7 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       tags: ${{ steps.meta.outputs.tags }}
+      images: ${{ steps.meta.outputs.images }}
       revision: ${{ steps.meta.outputs.revision }}
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -41,16 +43,20 @@ jobs:
           fi
           # Fails here if unknown; an empty value would check the default branch.
           revision=$(git rev-parse HEAD)
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          minor="${version%.*}"
-          tags="$image:$version,$image:$minor"
+          tags="$version ${version%.*}"
           case "$version" in
             *-*) ;;                      # no moving tags for pre-release suffixes
-            *) tags="$tags,$image:latest" ;;
+            *) tags="$tags latest" ;;
           esac
+          images='["madrguard","madrguard-server"]'
+          if [ ! -e crates/madrguard-server ]; then
+            echo "::notice::$TAG predates the web service; only the image of the CLI is built"
+            images='["madrguard"]'
+          fi
           {
             echo "version=$version"
             echo "tags=$tags"
+            echo "images=$images"
             echo "revision=$revision"
           } >> "$GITHUB_OUTPUT"
 
@@ -62,12 +68,21 @@ jobs:
       ref: ${{ needs.tag.outputs.revision }}
 
   image:
-    name: Build and push image
+    name: Build and push image (${{ matrix.image }})
     needs: [tag, checks]
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.tag.outputs.images) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    env:
+      # Dockerfiles of tags that predate the web service have no named target;
+      # their only image is the CLI, which is the default one.
+      TARGET: ${{ matrix.image != 'madrguard' && matrix.image || '' }}
+      VERSION: ${{ needs.tag.outputs.version }}
     steps:
       # The checked commit, even if the tag has been moved in the meantime.
       - uses: actions/checkout@v4
@@ -82,6 +97,18 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/$f?ref=$GITHUB_SHA" \
               -H "Accept: application/vnd.github.raw" > "$f"
           done
+      - name: Full image names
+        id: names
+        env:
+          IMAGE: ${{ matrix.image }}
+          TAGS: ${{ needs.tag.outputs.tags }}
+        run: |
+          name="ghcr.io/${GITHUB_REPOSITORY,,}${IMAGE#madrguard}"
+          {
+            echo "tags<<EOF"
+            for tag in $TAGS; do echo "$name:$tag"; done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -93,27 +120,45 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          target: ${{ env.TARGET }}
           platforms: linux/amd64
           build-args: VERSION=${{ needs.tag.outputs.version }}
           load: true
-          tags: madrguard:smoke
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Smoke test
+          tags: ${{ matrix.image }}:smoke
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+      - name: Smoke test (CLI)
+        if: matrix.image == 'madrguard'
         run: |
-          docker run --rm madrguard:smoke --version | grep -Fx "madrguard ${{ needs.tag.outputs.version }}"
+          docker run --rm madrguard:smoke --version | grep -Fx "madrguard $VERSION"
           docker run --rm -v "$PWD:/work:ro" madrguard:smoke check docs/decisions
+      - name: Smoke test (web service)
+        if: matrix.image == 'madrguard-server'
+        run: |
+          docker run --rm madrguard-server:smoke --version | grep -Fx "madrguard-server $VERSION"
+          printf '[server]\nlisten = "0.0.0.0:8080"\n' > "$RUNNER_TEMP/server.toml"
+          options=(-v "$RUNNER_TEMP/server.toml:/work/server.toml:ro" -p 127.0.0.1:8080:8080)
+          # Without authentication it must refuse to listen on all addresses.
+          code=0
+          timeout 30 docker run --rm "${options[@]}" madrguard-server:smoke --config server.toml || code=$?
+          test "$code" -eq 2
+          docker run -d --name smoke "${options[@]}" madrguard-server:smoke \
+            --config server.toml --insecure-no-auth
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/health/ready
+          curl -fsS http://127.0.0.1:8080/rules/MG101 | grep -F '"missing-title"'
+          docker rm -f smoke
       - name: Build and push (linux/amd64, linux/arm64)
         uses: docker/build-push-action@v6
         with:
           context: .
+          target: ${{ env.TARGET }}
           platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ needs.tag.outputs.version }}
           push: true
-          tags: ${{ needs.tag.outputs.tags }}
+          tags: ${{ steps.names.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.tag.outputs.revision }}
             org.opencontainers.image.version=${{ needs.tag.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max

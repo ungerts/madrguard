@@ -14,8 +14,9 @@ Decision Records.
 * `crates/madrguard-cli`: the `madrguard` binary; rendering, network, output.
 * `crates/madrguard-lsp`: language server, started by `madrguard lsp`; no
   network, and stdout belongs to the protocol (log to stderr).
-* `crates/madrguard-server`: web service, started by `madrguard serve`; no file
-  system access, and its only outgoing requests fetch the token issuer's keys.
+* `crates/madrguard-server`: web service and its program `madrguard-server`,
+  independent of the CLI. Only `src/main.rs` reads a file, the configuration;
+  the only outgoing requests fetch the token issuer's keys.
   Change `openapi.yaml` first; tests validate responses against it.
 * `crates/madrguard-wasm`: `wasm-bindgen` bindings over the core; no I/O,
   plain JavaScript values in and out, reports in the CLI's JSON shape
@@ -58,8 +59,8 @@ Decision Records.
    |---|---|
    | Wording of a diagnostic message | 0017 |
    | Dates or the current time | 0015 |
-   | Parsers, limits, untrusted documents | 0019 |
-   | Anything that may access the network | 0009, 0018, 0019 |
+   | Parsers, limits, untrusted documents | 0020 |
+   | Anything that may access the network | 0009, 0018, 0020 |
    | Positions, spans, columns | 0007, 0014, 0018 |
    | New dependencies | 0002, 0003, 0008; crate table in `docs/architecture.md` |
 

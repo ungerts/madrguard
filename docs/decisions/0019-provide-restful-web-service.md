@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR-0020
 date: 2026-12-25
 decision-makers: Tobias Unger
 ---
@@ -97,3 +97,7 @@ process.
   links are checked.
 * [ADR 0018](0018-provide-language-server.md) made the same choice for the
   language server.
+
+Superseded by
+[ADR 0020](0020-provide-web-service-as-separate-executable.md), which provides
+the service as a separate executable and keeps the other parts of this decision.

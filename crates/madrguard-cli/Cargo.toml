@@ -22,7 +22,6 @@ path = "src/lib.rs"
 madrguard-core.workspace = true
 madrguard-fs.workspace = true
 madrguard-lsp.workspace = true
-madrguard-server.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
