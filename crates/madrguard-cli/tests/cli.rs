@@ -1098,62 +1098,16 @@ fn language_server_runs_over_stdio() {
 }
 
 #[test]
-fn web_service_answers_requests() {
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::TcpStream;
-    use std::process::{Child, Command, Stdio};
-
-    struct KillOnDrop(Child);
-    impl Drop for KillOnDrop {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-
-    let dir = project(&[("server.toml", "[server]\nlisten = \"127.0.0.1:0\"\n")]);
-    let mut child = KillOnDrop(
-        Command::new(assert_cmd::cargo::cargo_bin!("madrguard"))
-            .current_dir(dir.path())
-            .args(["serve", "--config", "server.toml"])
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("start"),
-    );
-    let mut lines = BufReader::new(child.0.stderr.take().expect("stderr")).lines();
-    let address = lines
-        .by_ref()
-        .map(|line| line.expect("line"))
-        .find_map(|line| Some(line.split_once("listening on http://")?.1.to_owned()))
-        .expect("address");
-    let warning = lines.next().expect("warning").expect("line");
-    assert!(warning.contains("authentication is disabled"), "{warning}");
-
-    let mut stream = TcpStream::connect(address).expect("connect");
-    stream
-        .write_all(b"GET /rules/MG101 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
-        .expect("write");
-    let mut response = String::new();
-    stream.read_to_string(&mut response).expect("read");
-    assert!(response.starts_with("HTTP/1.1 200 OK"), "{response}");
-    assert!(response.contains("\"name\":\"missing-title\""));
-}
-
-#[test]
-fn web_service_refuses_unsafe_and_invalid_configuration() {
-    let dir = project(&[
-        ("open.toml", "[server]\nlisten = \"0.0.0.0:0\"\n"),
-        ("invalid.toml", "[servr]\n"),
-    ]);
-    for (config, message) in [
-        ("open.toml", "without authentication"),
-        ("invalid.toml", "servr"),
-        ("missing.toml", "cannot read"),
-    ] {
-        madrguard(dir.path())
-            .args(["serve", "--config", config])
-            .assert()
-            .code(2)
-            .stderr(predicate::str::contains(message));
-    }
+fn web_service_is_not_part_of_the_cli() {
+    let dir = project(&[]);
+    madrguard(dir.path())
+        .arg("--help")
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("\n  serve ").not());
+    madrguard(dir.path())
+        .arg("serve")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("unrecognized subcommand"));
 }

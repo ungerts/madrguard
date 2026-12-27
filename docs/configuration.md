@@ -139,10 +139,11 @@ patterns with backslashes.
 
 ## Web service
 
-`madrguard serve` has a configuration of its own, separate from
+The web service `madrguard-server` has a configuration of its own, separate from
 `madrguard.toml`: a TOML file given with `--config`, environment variables, or
 both. Variables take precedence. How documents are checked is part of each
-request (`config`) and not configured here.
+request (`config`) and not configured here. See also
+[Operating the web service](web-service.md).
 
 Unknown keys and invalid values are rejected with exit code 2, as are unknown
 variables that start with `MADRGUARD_SERVER_AUTH_`.

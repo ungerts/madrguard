@@ -14,11 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`source.fixAll.madrguard`). It takes unsaved texts into account, uses the
   project's `madrguard.toml` and never checks external links. The README shows
   the setup for Neovim and Helix.
-- Web service: `madrguard serve` checks and parses documents and applies fixes
-  over HTTP, following the Zalando RESTful API Guidelines
+- Web service: the separate program `madrguard-server` checks and parses
+  documents and applies fixes over HTTP, following the Zalando RESTful API Guidelines
   (`crates/madrguard-server/openapi.yaml`). Reports are shaped like `--format
   json` or SARIF. Bearer tokens (JWT) are checked with the cached keys of a
-  configurable issuer.
+  configurable issuer. It has its own release archives and its own container
+  image, `ghcr.io/ungerts/madrguard-server`; the CLI contains no HTTP server.
+  `docs/web-service.md` explains how to operate it.
 - `input` in `madrguard-core` contains the request structures that the
   WebAssembly bindings and the web service share.
 - `diagnostics::select_edits` in `madrguard-core` returns the edits that

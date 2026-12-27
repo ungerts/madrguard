@@ -24,7 +24,9 @@ The [playground](#playground) runs the linter in the browser.
 Prebuilt binaries for Linux (x86_64), Windows (x86_64) and macOS (Apple
 silicon and Intel) are attached to each
 [GitHub release](https://github.com/ungerts/madrguard/releases), together with
-a `SHA256SUMS` file. Unpack the archive and put `madrguard` on your `PATH`.
+a `SHA256SUMS` file. Unpack the archive and put `madrguard` on your `PATH`. The
+archives named `madrguard-server-…` contain the [web service](#web-service),
+which checking files does not need.
 
 Or build it from a clone of this repository:
 
@@ -135,11 +137,14 @@ after changing `madrguard.toml`.
 
 ### Web service
 
-`madrguard serve` offers the analysis over HTTP. It listens on
+`madrguard-server` offers the analysis over HTTP. It is a program of its own
+with its own release archives and container image; the CLI contains no server.
+To build it from a clone, run
+`cargo install --locked --path crates/madrguard-server`. It listens on
 `127.0.0.1:8080` unless configured otherwise:
 
 ```shell
-madrguard serve
+madrguard-server
 curl -s http://127.0.0.1:8080/lint-reports -H "Content-Type: application/json" \
   -d '{"targets":[{"path":"docs/decisions/0001-use-x.md","text":"# Use X\n"}]}'
 ```
@@ -168,14 +173,15 @@ audience = "madrguard"
 ```
 
 ```shell
-madrguard serve --config server.toml
+madrguard-server --config server.toml
 docker run --rm -p 8080:8080 -v "$PWD/server.toml:/work/server.toml:ro" \
-  ghcr.io/ungerts/madrguard:latest serve --config server.toml
+  ghcr.io/ungerts/madrguard-server:latest --config server.toml
 ```
 
 The [configuration reference](docs/configuration.md#web-service) describes all
 settings, the scopes that tokens need, and how keys are cached. The service
-does not speak TLS; run it behind a reverse proxy.
+does not speak TLS and does not limit the rate of requests; read
+[Operating the web service](docs/web-service.md) before you offer it to others.
 
 ### Playground
 

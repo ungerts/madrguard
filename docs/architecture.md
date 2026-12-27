@@ -82,6 +82,7 @@ flowchart TB
 
     subgraph server["madrguard-server (web service)"]
         direction TB
+        serverbin["Program: arguments, config file<br/>clap"]
         serverapi["Operations, limits<br/>axum"]
         serverauth["Tokens and key cache<br/>jsonwebtoken, reqwest"]
     end
@@ -109,9 +110,8 @@ flowchart TB
     rustlib --> core
     jsapp --> wasm
     editor --> cli
-    httpclient --> cli
+    httpclient --> server
     cli --> lsp
-    cli --> server
     cli --> fsys
     cli --> core
     lsp --> fsys
@@ -123,8 +123,10 @@ flowchart TB
 
 Arrows are crate dependencies (or use, for consumers). Editors start the
 language server through the CLI (`madrguard lsp`), hence `madrguard-cli →
-madrguard-lsp`; the web service works the same way (`madrguard serve`). The CLI
-and the language server read the disk through `madrguard-fs`. The
+madrguard-lsp`. The web service is a program of its own, `madrguard-server`; it
+and the CLI do not depend on each other
+([ADR 0020](decisions/0020-provide-web-service-as-separate-executable.md)). The
+CLI and the language server read the disk through `madrguard-fs`. The
 core depends on none of the other crates
 ([ADR 0002](decisions/0002-use-cargo-workspace.md)).
 
@@ -133,8 +135,8 @@ core depends on none of the other crates
 | `madrguard-core` | `pulldown-cmark`, `saphyr-parser`, `serde`, `thiserror`, `toml`, `globset`, `regex` | `std::fs`, `std::net`, printing, process exit, async runtimes, terminal or HTTP crates, JavaScript bindings |
 | `madrguard-fs` | core, `ignore`, `thiserror` | printing, network access, analysis logic |
 | `madrguard-lsp` | core, fs, `lsp-server`, `lsp-types`, `serde`, `serde_json`, `thiserror` | network access, writing to stdout, analysis logic |
-| `madrguard-server` | core, `axum`, `tower-http`, `tokio`, `jsonwebtoken`, `reqwest`, `serde`, `serde_json`, `toml`, `uuid`, `thiserror` | file system access, requests to addresses taken from documents, analysis logic |
-| `madrguard-cli` | core, fs, lsp, server, `clap`, `reqwest`, `tokio`, `serde`, `serde_json`, `thiserror` | analysis logic |
+| `madrguard-server` | core, `clap` (program only), `axum`, `tower-http`, `tokio`, `jsonwebtoken`, `reqwest`, `serde`, `serde_json`, `toml`, `uuid`, `thiserror` | file system access except for reading the configuration file in `main.rs`, requests to addresses taken from documents, analysis logic |
+| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `tokio`, `serde`, `serde_json`, `thiserror` | HTTP server, analysis logic |
 | `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | file system or network access, analysis logic |
 
 The core's WebAssembly compatibility is a decision of its own
@@ -589,13 +591,16 @@ it on stdin and stdout.
 ## Web service adapter
 
 `madrguard-server` offers the core over HTTP
-([ADR 0019](decisions/0019-provide-restful-web-service.md)). `madrguard serve`
-runs it. The API is specified in `crates/madrguard-server/openapi.yaml`, and
-tests validate the responses against it.
+([ADR 0020](decisions/0020-provide-web-service-as-separate-executable.md)). The
+crate contains a library with the service and the program `madrguard-server`
+that runs it. The API is specified in `crates/madrguard-server/openapi.yaml`,
+and tests validate the responses against it. [Operating the web
+service](web-service.md) describes what operators have to take care of.
 
 | Module | Responsibility |
 |---|---|
-| `config` | TOML file and environment variables, validation |
+| `main` (program) | Arguments, reading the configuration file, exit code; the only file access |
+| `config` | TOML text and environment variables, validation |
 | `app` | Routes, limits, flow IDs, request log |
 | `api` | The operations: request to `Workspace`, report to response |
 | `auth` | Bearer tokens, scopes |

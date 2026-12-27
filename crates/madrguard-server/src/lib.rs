@@ -7,7 +7,9 @@
 //! the keys that `jwks` fetches and caches.
 //!
 //! The service reads no files and opens no links of documents. Its only
-//! outgoing requests fetch the keys of the configured token issuer.
+//! outgoing requests fetch the keys of the configured token issuer. The
+//! `madrguard-server` program (`main.rs`) reads the configuration file before
+//! the service starts.
 
 mod api;
 mod app;
