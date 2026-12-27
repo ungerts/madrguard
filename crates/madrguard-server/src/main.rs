@@ -55,6 +55,10 @@ fn run(cli: &Cli) -> Result<(), String> {
     madrguard_server::run(&config, cli.insecure_no_auth).map_err(|e| e.to_string())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program reads its configuration file before the service starts (ADR 0020)"
+)]
 fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| {
         // The absolute path shows which directory a relative one refers to.

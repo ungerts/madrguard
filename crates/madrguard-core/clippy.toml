@@ -1,0 +1,100 @@
+# APIs that this crate must not use, checked by `cargo clippy`. Explanation:
+# "How the boundaries are enforced" in docs/architecture.md. Every entry needs a
+# line in crates/madrguard-cli/tests/forbidden_apis/violations.rs. Clippy does
+# not fail for a misspelled path; the test `forbidden_apis` does.
+# `allow-invalid` is only for paths that do not exist on every platform.
+
+disallowed-types = [
+    # File system
+    { path = "std::fs::DirBuilder", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::File", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::FileTimes", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::OpenOptions", reason = "the core performs no I/O (ADR 0003)" },
+    # Network
+    { path = "std::net::TcpListener", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::net::TcpStream", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::net::UdpSocket", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::os::unix::net::UnixDatagram", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    { path = "std::os::unix::net::UnixListener", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    { path = "std::os::unix::net::UnixStream", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    # Clock
+    { path = "std::time::Instant", reason = "the caller supplies the current date (ADR 0015)" },
+    { path = "std::time::SystemTime", reason = "the caller supplies the current date (ADR 0015)" },
+    # Processes
+    { path = "std::process::Command", reason = "the core never starts or ends a process (ADR 0003)" },
+]
+
+disallowed-methods = [
+    # File system
+    { path = "std::fs::canonicalize", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::copy", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::create_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::create_dir_all", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::exists", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::hard_link", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::metadata", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::read", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::read_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::read_link", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::read_to_string", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::remove_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::remove_dir_all", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::remove_file", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::rename", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::set_permissions", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::soft_link", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::symlink_metadata", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::fs::write", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::canonicalize", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::exists", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::is_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::is_file", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::is_symlink", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::metadata", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::read_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::read_link", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::symlink_metadata", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::Path::try_exists", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::os::unix::fs::chown", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    { path = "std::os::unix::fs::chroot", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    { path = "std::os::unix::fs::lchown", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    { path = "std::os::unix::fs::symlink", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    { path = "std::os::windows::fs::symlink_dir", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    { path = "std::os::windows::fs::symlink_file", reason = "the core performs no I/O (ADR 0003)", allow-invalid = true },
+    # Network
+    { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "the core performs no I/O (ADR 0003)" },
+    # Clock
+    { path = "std::time::SystemTime::elapsed", reason = "the caller supplies the current date (ADR 0015)" },
+    # Environment
+    { path = "std::env::args", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::args_os", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::current_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::current_exe", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::home_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::remove_var", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::set_current_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::set_var", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::temp_dir", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::var", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::var_os", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::vars", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::env::vars_os", reason = "the core performs no I/O (ADR 0003)" },
+    { path = "std::path::absolute", reason = "the core performs no I/O (ADR 0003)" },
+    # Processes
+    { path = "std::process::abort", reason = "the core never starts or ends a process (ADR 0003)" },
+    { path = "std::process::exit", reason = "the core never starts or ends a process (ADR 0003)" },
+    { path = "std::process::id", reason = "the core never starts or ends a process (ADR 0003)" },
+    # Standard streams
+    { path = "std::io::stdin", reason = "the core prints nothing (ADR 0003)" },
+    { path = "std::io::stdout", reason = "the core prints nothing (ADR 0003)" },
+    { path = "std::io::stderr", reason = "the core prints nothing (ADR 0003)" },
+]
+
+disallowed-macros = [
+    # Standard streams
+    { path = "std::print", reason = "the core prints nothing (ADR 0003)" },
+    { path = "std::println", reason = "the core prints nothing (ADR 0003)" },
+    { path = "std::dbg", reason = "the core prints nothing (ADR 0003)" },
+    { path = "std::eprint", reason = "the core prints nothing (ADR 0003)" },
+    { path = "std::eprintln", reason = "the core prints nothing (ADR 0003)" },
+]

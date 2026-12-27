@@ -34,6 +34,7 @@ reqwest.workspace = true
 assert_cmd.workspace = true
 predicates.workspace = true
 tempfile.workspace = true
+toml.workspace = true
 insta.workspace = true
 jsonschema.workspace = true
 

@@ -446,13 +446,13 @@ fn large_project() {
     let start = std::time::Instant::now();
     client.open(&uri, &text);
     client.diagnostics(&uri);
-    println!("open: {:?}", start.elapsed());
+    eprintln!("open: {:?}", start.elapsed());
     for version in 2..7 {
         client.change(&uri, version, &(text.clone() + "\nMore.\n"));
         let start = std::time::Instant::now();
         // Forces the analysis without the pause.
         client.actions(&uri, 0, None);
-        println!("change: {:?}", start.elapsed());
+        eprintln!("change: {:?}", start.elapsed());
     }
     client.stop();
     assert!(Path::new(&project.path("adr")).is_dir());

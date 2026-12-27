@@ -1,0 +1,52 @@
+# APIs that this crate must not use, checked by `cargo clippy`. Explanation:
+# "How the boundaries are enforced" in docs/architecture.md. Every entry needs a
+# line in crates/madrguard-cli/tests/forbidden_apis/violations.rs. Clippy does
+# not fail for a misspelled path; the test `forbidden_apis` does.
+# `allow-invalid` is only for paths that do not exist on every platform.
+
+disallowed-types = [
+    # File system
+    { path = "std::fs::DirBuilder", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::File", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::FileTimes", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::OpenOptions", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+]
+
+disallowed-methods = [
+    # File system
+    { path = "std::fs::canonicalize", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::copy", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::create_dir", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::create_dir_all", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::exists", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::hard_link", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::metadata", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::read", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::read_dir", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::read_link", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::read_to_string", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::remove_dir", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::remove_dir_all", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::remove_file", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::rename", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::set_permissions", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::soft_link", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::symlink_metadata", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::fs::write", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::canonicalize", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::exists", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::is_dir", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::is_file", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::is_symlink", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::metadata", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::read_dir", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::read_link", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::symlink_metadata", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::path::Path::try_exists", reason = "only main.rs reads a file, the configuration (ADR 0020)" },
+    { path = "std::os::unix::fs::chown", reason = "only main.rs reads a file, the configuration (ADR 0020)", allow-invalid = true },
+    { path = "std::os::unix::fs::chroot", reason = "only main.rs reads a file, the configuration (ADR 0020)", allow-invalid = true },
+    { path = "std::os::unix::fs::lchown", reason = "only main.rs reads a file, the configuration (ADR 0020)", allow-invalid = true },
+    { path = "std::os::unix::fs::symlink", reason = "only main.rs reads a file, the configuration (ADR 0020)", allow-invalid = true },
+    { path = "std::os::windows::fs::symlink_dir", reason = "only main.rs reads a file, the configuration (ADR 0020)", allow-invalid = true },
+    { path = "std::os::windows::fs::symlink_file", reason = "only main.rs reads a file, the configuration (ADR 0020)", allow-invalid = true },
+]

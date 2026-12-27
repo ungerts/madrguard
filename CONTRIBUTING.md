@@ -11,6 +11,10 @@ wasm-pack test --node crates/madrguard-wasm                      # needs: cargo 
 cargo run -p madrguard-cli -- check docs/decisions               # lint our own ADRs
 ```
 
+The tests need Clippy (`rustup component add clippy`): one of them checks the
+APIs that `clippy.toml` forbids in each crate. See [How the boundaries are
+enforced](docs/architecture.md#how-the-boundaries-are-enforced).
+
 Tests never access public websites. Network behavior is tested with fake
 checkers and a local HTTP server.
 

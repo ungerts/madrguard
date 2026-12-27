@@ -35,6 +35,9 @@ Decision Records.
   `ctx.yadr()` and use `YADR_ONLY`.
 * Do not expose parser types (`pulldown-cmark`, `saphyr-parser`) in public
   APIs.
+* `clippy.toml` in each crate is the source for the APIs that the crate must not
+  use. Fix a violation in the code. Before changing an entry or adding an
+  exception, read "How the boundaries are enforced" in `docs/architecture.md`.
 * Tests must not access public websites.
 * Diagnostics, docs and comments are in English.
 * Before creating or changing any `AGENTS.md`, read and follow
