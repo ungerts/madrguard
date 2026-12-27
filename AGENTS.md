@@ -6,8 +6,9 @@ Decision Records.
 ## Layout
 
 * `crates/madrguard-core`: analysis engine. **No I/O**: no `std::fs`,
-  `std::net`, printing, process exit, async runtimes, or terminal/HTTP
-  crates. Must compile for `wasm32-unknown-unknown`.
+  `std::net`, clock, printing, process exit, async runtimes, or terminal/HTTP
+  crates. Must compile for `wasm32-unknown-unknown`, which does not detect
+  forbidden I/O.
 * `crates/madrguard-fs`: project and file discovery on disk, shared by the CLI
   and the language server; no printing, no network.
 * `crates/madrguard-cli`: the `madrguard` binary; rendering, network, output.
@@ -35,20 +36,83 @@ Decision Records.
   APIs.
 * Tests must not access public websites.
 * Diagnostics, docs and comments are in English.
+* Before creating or changing any `AGENTS.md`, read and follow
+  `.claude/skills/maintain-agents-md/SKILL.md`, including its validation.
+
+## Finding context
+
+1. If the task names an issue, read it first: `gh issue view <n>`, then
+   `gh issue view <n> --comments`, which prints only the comments. Check its
+   blocking issues. Read the parent epic only if the scope is unclear.
+2. Search the open issues for the command, crate, option or rule that the task
+   changes, for example `gh issue list --limit 100 --search "madrguard lsp"`,
+   and for planned replacements with `gh issue list --search "supersedes ADR"`.
+   Read every hit that changes, moves or removes the same part.
+3. Before changing behavior, structure or dependencies, read the relevant ADRs
+   in `docs/decisions/`. Choose by file name and by the issue's links, which
+   may be incomplete. ADRs are short: read the chosen ones in full. Skip those
+   that clearly cannot affect your solution; if in doubt, read them.
+4. Some ADRs apply although their titles do not suggest it:
+
+   | Change | ADRs |
+   |---|---|
+   | Wording of a diagnostic message | 0017 |
+   | Dates or the current time | 0015 |
+   | Parsers, limits, untrusted documents | 0019 |
+   | Anything that may access the network | 0009, 0018, 0019 |
+   | Positions, spans, columns | 0007, 0014, 0018 |
+   | New dependencies | 0002, 0003, 0008; crate table in `docs/architecture.md` |
+
+5. Start when you can name the places to change, their callers, the binding
+   constraints and the test that proves the result. Repeat step 3 when the
+   change reaches another area.
+
+Search these files, never read them in full: `Cargo.lock`, `docs/rules/README.md`
+(generated from the rules), `reports/`, `crates/madrguard-cli/tests/schemas/`.
+In `docs/architecture.md`, read only the section you need.
+
+`accepted` ADRs are binding. For `superseded by`, follow the successor. Do not
+silently contradict `proposed`; check whether an open issue replaces it. An
+issue does not override an accepted ADR unless it plans to supersede it. Line
+numbers in issues may be outdated: locate the symbol. Existing code, comments
+or tests that contradict an ADR are not a pattern to follow; report them.
+
+## Architecture decisions
+
+If a task needs an architecture decision, for example because it contradicts an
+ADR or a planned change, or because its issue is labeled `needs-decision` and
+the maintainer has not answered the question, stop before you implement it. A
+recommendation in an issue is not an answer. End with a report that names the
+conflict, its sources and the options. This is a complete result: do not
+implement one side of the conflict.
 
 ## Before finishing
+
+While you work, test only the crate you change (`cargo test -p <crate>`). Before
+you finish, run this once, unless only documentation changed:
 
 ```shell
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md
-cargo run -p madrguard-cli -- check docs/decisions
-cargo check -p madrguard-core --target wasm32-unknown-unknown
-wasm-pack test --node crates/madrguard-wasm
 ```
 
-On Windows, run `wasm-pack test` from a path without `\u` (for example a
-`subst` drive); the wasm-bindgen test runner breaks on `C:\Users\…`.
+Also run what applies:
 
-Do not commit, push or publish without explicit permission.
+| Changed | Command |
+|---|---|
+| Rule metadata or the rule list | `cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md` |
+| `docs/decisions`, or rules, parsers, configuration | `cargo run -p madrguard-cli -- check docs/decisions` |
+| `madrguard-core` or its dependencies | `cargo check -p madrguard-core --target wasm32-unknown-unknown` |
+| `madrguard-wasm`, or the core's `input` or `output` | `wasm-pack test --node crates/madrguard-wasm` |
+
+On Windows, write the rule reference from Git Bash; Windows PowerShell adds a
+byte order mark, which fails a test. Run `wasm-pack test` from a path without
+`\u` (for example a `subst` drive); the wasm-bindgen test runner breaks on
+`C:\Users\…`.
+
+Never weaken a test, lint or snapshot to make a check pass. Compare the diff
+with the acceptance criteria and the ADRs you read. Report which checks passed,
+failed or were not run, and unrelated problems you found but did not fix.
+
+Do not commit, push, publish or change issues without explicit permission.
