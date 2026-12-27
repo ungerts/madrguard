@@ -36,6 +36,8 @@ Decision Records.
   APIs.
 * Tests must not access public websites.
 * Diagnostics, docs and comments are in English.
+* Before creating or changing any `AGENTS.md`, read and follow
+  `.claude/skills/maintain-agents-md/SKILL.md`, including its validation.
 
 ## Finding context
 
