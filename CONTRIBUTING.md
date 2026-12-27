@@ -12,7 +12,10 @@ cargo run -p madrguard-cli -- check docs/decisions               # lint our own 
 ```
 
 The tests need Clippy (`rustup component add clippy`): one of them checks the
-APIs that `clippy.toml` forbids in each crate. See [How the boundaries are
+APIs that `clippy.toml` forbids in each crate. Another test,
+`crates/madrguard-cli/tests/dependencies.rs`, lists the permitted dependencies;
+a new one needs an entry there and in the crate table in `docs/architecture.md`,
+and a justification in the pull request. See [How the boundaries are
 enforced](docs/architecture.md#how-the-boundaries-are-enforced).
 
 Tests never access public websites. Network behavior is tested with fake
