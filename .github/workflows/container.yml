@@ -2,7 +2,8 @@ name: Container
 
 # Builds the madrguard container image for linux/amd64 and linux/arm64 and
 # pushes it to the GitHub Container Registry (ghcr.io) when a version tag is
-# pushed. It can also be started by hand for an existing tag.
+# pushed. It can also be started by hand for an existing tag. Either way, the
+# image is built only if all checks pass for the tagged commit.
 
 on:
   push:
@@ -10,34 +11,26 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag to build, for example v0.1.0
+        description: Existing version tag to build, for example v0.4.0
         required: true
 
 permissions:
   contents: read
 
 jobs:
-  image:
-    name: Build and push image
+  tag:
+    name: Check tag
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tags: ${{ steps.meta.outputs.tags }}
+      revision: ${{ steps.meta.outputs.revision }}
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ env.TAG }}
-      - name: Use this workflow's Dockerfile for tags that predate it
-        if: hashFiles('Dockerfile') == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for f in Dockerfile .dockerignore; do
-            gh api "repos/$GITHUB_REPOSITORY/contents/$f?ref=$GITHUB_SHA" \
-              -H "Accept: application/vnd.github.raw" > "$f"
-          done
       - name: Tag must match the workspace version
         id: meta
         run: |
@@ -46,6 +39,8 @@ jobs:
             echo "::error::tag $TAG does not match workspace version $version"
             exit 1
           fi
+          # Fails here if unknown; an empty value would check the default branch.
+          revision=$(git rev-parse HEAD)
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           minor="${version%.*}"
           tags="$image:$version,$image:$minor"
@@ -55,10 +50,38 @@ jobs:
           esac
           {
             echo "version=$version"
-            echo "image=$image"
             echo "tags=$tags"
-            echo "revision=$(git rev-parse HEAD)"
+            echo "revision=$revision"
           } >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: tag
+    uses: ./.github/workflows/checks.yml
+    with:
+      ref: ${{ needs.tag.outputs.revision }}
+
+  image:
+    name: Build and push image
+    needs: [tag, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # The checked commit, even if the tag has been moved in the meantime.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tag.outputs.revision }}
+      - name: Use this workflow's Dockerfile for tags that predate it
+        if: hashFiles('Dockerfile') == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in Dockerfile .dockerignore; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/$f?ref=$GITHUB_SHA" \
+              -H "Accept: application/vnd.github.raw" > "$f"
+          done
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -71,26 +94,26 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: VERSION=${{ needs.tag.outputs.version }}
           load: true
           tags: madrguard:smoke
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke test
         run: |
-          docker run --rm madrguard:smoke --version | grep -Fx "madrguard ${{ steps.meta.outputs.version }}"
+          docker run --rm madrguard:smoke --version | grep -Fx "madrguard ${{ needs.tag.outputs.version }}"
           docker run --rm -v "$PWD:/work:ro" madrguard:smoke check docs/decisions
       - name: Build and push (linux/amd64, linux/arm64)
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: VERSION=${{ needs.tag.outputs.version }}
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ needs.tag.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
-            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.tag.outputs.revision }}
+            org.opencontainers.image.version=${{ needs.tag.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

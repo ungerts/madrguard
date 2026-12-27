@@ -89,16 +89,33 @@ is pushed. They are published on GitHub only, not on crates.io.
 4. Tag and push: `git tag -a v<version> -m "madrguard <version>"` and
    `git push origin v<version>`.
 
-The workflow checks that the tag matches the workspace version and that the
-changelog has a section for it, then runs the tests. It builds the binary for
-Linux (x86_64), Windows (x86_64) and macOS (aarch64, x86_64), and creates the
-release with the archives, a `SHA256SUMS` file and the changelog section as
-notes. Versions `0.x` and versions with a suffix (`1.0.0-rc.1`) are marked as
+Nothing is published unless all checks pass for the tagged commit. They are
+defined once, in `.github/workflows/checks.yml`, which the CI workflow and both
+publishing workflows call. Add new checks there.
+
+The release workflow also checks that the tag matches the workspace version and
+that the changelog has a section for it. It builds the binary for Linux
+(x86_64), Windows (x86_64) and macOS (aarch64, x86_64), and creates the release
+with the archives, a `SHA256SUMS` file and the changelog section as notes.
+Versions `0.x` and versions with a suffix (`1.0.0-rc.1`) are marked as
 pre-releases.
 
-The same tag starts `.github/workflows/container.yml`. It builds the image
-from the `Dockerfile` for `linux/amd64` and `linux/arm64`, tests it, and pushes
-it to `ghcr.io/ungerts/madrguard` with the tags `<version>`, `<major>.<minor>`
-and `latest` (no `latest` for versions with a suffix). It can be started by
-hand for an existing tag (`gh workflow run container.yml -f tag=v<version>`).
+The same tag starts `.github/workflows/container.yml`. After the checks, it
+builds the image from the `Dockerfile` for `linux/amd64` and `linux/arm64`,
+tests it, and pushes it to `ghcr.io/ungerts/madrguard` with the tags
+`<version>`, `<major>.<minor>` and `latest` (no `latest` for versions with a
+suffix).
+
+The container workflow can also be started by hand for an existing tag. The
+checks always run on the code of that tag; `--ref` selects which definition of
+the checks is used:
+
+* `gh workflow run container.yml --ref v<version> -f tag=v<version>` uses the
+  checks as they were in that version. Prefer this for older tags, which may
+  fail checks added later. Do not use it for `v0.3.0` and earlier: their
+  workflow publishes without running the checks.
+* `gh workflow run container.yml -f tag=v<version>` uses the current checks from
+  `main`. `v0.1.0` and `v0.2.0` fail them, so their images cannot be rebuilt
+  this way.
+
 Build the image locally with `docker build -t madrguard .`.
