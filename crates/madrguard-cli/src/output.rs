@@ -239,6 +239,10 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("tempdir");
         let socket = dir.path().join("socket");
+        #[expect(
+            clippy::disallowed_types,
+            reason = "the simplest way to create a socket file, which is no usable target"
+        )]
         let _listener = std::os::unix::net::UnixListener::bind(&socket).expect("bind");
         assert!(message(check_target(&socket, true)).contains("is a socket"));
     }

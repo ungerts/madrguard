@@ -145,6 +145,36 @@ The core's WebAssembly compatibility is a decision of its own
 from `pulldown-cmark` and `saphyr-parser` never appear in public APIs, so the
 parsers can be replaced without breaking callers.
 
+### How the boundaries are enforced
+
+`clippy.toml` in the directory of each crate lists the APIs that the crate must
+not use, with the reason for each. `cargo clippy --workspace --all-targets --
+-D warnings` rejects their use, also in tests.
+
+| Crate | Rejected by Clippy | Left to review |
+|---|---|---|
+| `madrguard-core` | File system, network, clock, environment, processes, stdin, stdout, stderr | Async runtimes, terminal and HTTP crates, JavaScript bindings (dependencies) |
+| `madrguard-fs` | Network, listening sockets, stdout, stderr | Analysis logic |
+| `madrguard-lsp` | Network, listening sockets, stdout (stderr is for logging) | Analysis logic |
+| `madrguard-server` | File system | Requests to addresses taken from documents, analysis logic |
+| `madrguard-cli` | Listening sockets, so that it cannot open a port ([ADR 0020](decisions/0020-provide-web-service-as-separate-executable.md)) | HTTP server crates (dependencies), analysis logic |
+| `madrguard-wasm` | File system, network | Access through JavaScript functions, analysis logic |
+
+* Clippy sees only the code of this workspace. What a dependency does, for
+  example open a file or a port, is a matter of choosing dependencies.
+* Clippy does not fail for a misspelled path in `clippy.toml`. The test
+  `crates/madrguard-cli/tests/forbidden_apis.rs` does: it runs Clippy with each
+  configuration on `forbidden_apis/violations.rs`, where every forbidden API
+  is used once. An entry without effect, a missing entry and a crate without
+  rules fail.
+* To forbid another API, add it to `clippy.toml` and to `violations.rs`. An API
+  that does not exist on every platform also needs `allow-invalid = true` and
+  the marker of its platform.
+* An exception is an `#[expect(clippy::disallowed_methods, reason = "...")]` on
+  the smallest item that needs it, never on a crate or module. In shipped code,
+  there is one: the function in `main.rs` of `madrguard-server` that reads the
+  configuration file.
+
 Where facts about files and links come from is each host's business. The CLI
 answers from the local disk and, if asked, the network; a JavaScript host
 answers from virtual files, editor buffers or its own link checker. The core

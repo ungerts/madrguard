@@ -46,6 +46,8 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy # for the test `forbidden_apis`
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --workspace
       - run: cargo build --locked --workspace --release

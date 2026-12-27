@@ -1,0 +1,19 @@
+# APIs that this crate must not use, checked by `cargo clippy`. Explanation:
+# "How the boundaries are enforced" in docs/architecture.md. Every entry needs a
+# line in crates/madrguard-cli/tests/forbidden_apis/violations.rs. Clippy does
+# not fail for a misspelled path; the test `forbidden_apis` does.
+# `allow-invalid` is only for paths that do not exist on every platform.
+
+disallowed-types = [
+    # Listening sockets
+    { path = "std::net::TcpListener", reason = "the CLI is no server and opens no port (ADR 0020)" },
+    { path = "std::net::UdpSocket", reason = "the CLI is no server and opens no port (ADR 0020)" },
+    { path = "std::os::unix::net::UnixDatagram", reason = "the CLI is no server and opens no port (ADR 0020)", allow-invalid = true },
+    { path = "std::os::unix::net::UnixListener", reason = "the CLI is no server and opens no port (ADR 0020)", allow-invalid = true },
+    { path = "tokio::net::TcpListener", reason = "the CLI is no server and opens no port (ADR 0020)" },
+    { path = "tokio::net::TcpSocket", reason = "the CLI is no server and opens no port (ADR 0020)" },
+    { path = "tokio::net::UdpSocket", reason = "the CLI is no server and opens no port (ADR 0020)" },
+    { path = "tokio::net::UnixDatagram", reason = "the CLI is no server and opens no port (ADR 0020)", allow-invalid = true },
+    { path = "tokio::net::UnixListener", reason = "the CLI is no server and opens no port (ADR 0020)", allow-invalid = true },
+    { path = "tokio::net::UnixSocket", reason = "the CLI is no server and opens no port (ADR 0020)", allow-invalid = true },
+]

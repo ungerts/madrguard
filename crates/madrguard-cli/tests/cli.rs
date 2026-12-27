@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
 use std::path::Path;
 
 use assert_cmd::Command;
@@ -1076,8 +1075,12 @@ fn rule_reference_documentation_is_up_to_date() {
 
 /// A minimal HTTP server on 127.0.0.1 answering 200 for `/ok` and 404 otherwise.
 /// It ends after the given number of requests and returns their request lines.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the link check needs a local server to talk to; only this test helper listens"
+)]
 fn serve(requests: usize) -> (String, std::thread::JoinHandle<Vec<String>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let base = format!("http://{}", listener.local_addr().expect("addr"));
     let handle = std::thread::spawn(move || {
         let mut lines = Vec::new();

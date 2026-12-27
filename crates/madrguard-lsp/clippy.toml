@@ -1,0 +1,38 @@
+# APIs that this crate must not use, checked by `cargo clippy`. Explanation:
+# "How the boundaries are enforced" in docs/architecture.md. Every entry needs a
+# line in crates/madrguard-cli/tests/forbidden_apis/violations.rs. Clippy does
+# not fail for a misspelled path; the test `forbidden_apis` does.
+# `allow-invalid` is only for paths that do not exist on every platform.
+
+disallowed-types = [
+    # Network
+    { path = "std::net::TcpListener", reason = "the language server never accesses the network (ADR 0018)" },
+    { path = "std::net::TcpStream", reason = "the language server never accesses the network (ADR 0018)" },
+    { path = "std::net::UdpSocket", reason = "the language server never accesses the network (ADR 0018)" },
+    { path = "std::os::unix::net::UnixDatagram", reason = "the language server never accesses the network (ADR 0018)", allow-invalid = true },
+    { path = "std::os::unix::net::UnixListener", reason = "the language server never accesses the network (ADR 0018)", allow-invalid = true },
+    { path = "std::os::unix::net::UnixStream", reason = "the language server never accesses the network (ADR 0018)", allow-invalid = true },
+    # Listening sockets
+    { path = "tokio::net::TcpListener", reason = "the language server uses stdin and stdout and opens no port (ADR 0020)" },
+    { path = "tokio::net::TcpSocket", reason = "the language server uses stdin and stdout and opens no port (ADR 0020)" },
+    { path = "tokio::net::UdpSocket", reason = "the language server uses stdin and stdout and opens no port (ADR 0020)" },
+    { path = "tokio::net::UnixDatagram", reason = "the language server uses stdin and stdout and opens no port (ADR 0020)", allow-invalid = true },
+    { path = "tokio::net::UnixListener", reason = "the language server uses stdin and stdout and opens no port (ADR 0020)", allow-invalid = true },
+    { path = "tokio::net::UnixSocket", reason = "the language server uses stdin and stdout and opens no port (ADR 0020)", allow-invalid = true },
+]
+
+disallowed-methods = [
+    # Network
+    { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "the language server never accesses the network (ADR 0018)" },
+    # Listening sockets
+    { path = "lsp_server::Connection::connect", reason = "the language server uses stdin and stdout and opens no port (ADR 0020)" },
+    { path = "lsp_server::Connection::listen", reason = "the language server uses stdin and stdout and opens no port (ADR 0020)" },
+    # Standard output
+    { path = "std::io::stdout", reason = "stdout belongs to the protocol, log to stderr (docs/architecture.md)" },
+]
+
+disallowed-macros = [
+    # Standard output
+    { path = "std::print", reason = "stdout belongs to the protocol, log to stderr (docs/architecture.md)" },
+    { path = "std::println", reason = "stdout belongs to the protocol, log to stderr (docs/architecture.md)" },
+]
