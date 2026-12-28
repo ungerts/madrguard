@@ -861,8 +861,8 @@ function Get-FirstHeadingAnchor([string]$Text) {
 
 function Invoke-StdinCheck([string]$Text, [string]$LogicalPath, [string]$Root) {
     $bytes = $Utf8.GetBytes($Text)
-    # A relative --stdin-filename is resolved against the working directory, not
-    # against --root, so the absolute path is passed.
+    # madrguard up to 0.3.0 resolves a relative --stdin-filename against the
+    # working directory, not against --root, so the absolute path is passed.
     $abs = Join-Path $Root ($LogicalPath -replace '/', '\')
     $r = Invoke-Madrguard -Arguments @('check', '-', '--stdin-filename', $abs, '--config', $DefaultConfig, '--root', $Root, '-f', 'json') -StdinBytes $bytes
     $j = $null; try { $j = ConvertFrom-JsonText $r.Stdout } catch { }

@@ -24,6 +24,10 @@ only replaces the root: paths with different configuration files remain an error
 while paths without any are accepted, also from several Git repositories. Paths
 outside the root are always an error.
 
+Path arguments, `--root`, `--config` and `--output` are relative to the current
+directory. A relative `--stdin-filename` refers to `--root` if that is given, and
+to the current directory otherwise, also with `--config` alone.
+
 If the given paths contain no ADR file to check (for example because
 `files.include` does not match them), madrguard exits with code 2 instead of
 reporting success. Pass `--allow-empty` to accept an empty set of files.

@@ -169,11 +169,12 @@ fn check<C: UrlChecker>(
         ));
     }
 
-    let stdin_path = args
-        .stdin_filename
-        .as_ref()
-        .map(|p| project::absolute(cwd, p));
     let (config, root) = (args.config.as_deref(), args.root.as_deref());
+    let stdin_path = args.stdin_filename.as_ref().map(|name| match root {
+        // The result must not depend on the current directory.
+        Some(root) => project::absolute(&project::absolute(cwd, root), name),
+        None => project::absolute(cwd, name),
+    });
     // Before the first side effect: all paths have to belong to one project.
     let (project, paths) = if uses_stdin {
         let start = stdin_path.as_deref().unwrap_or(cwd);
@@ -202,8 +203,9 @@ fn check<C: UrlChecker>(
     let mut inputs = load::discover(&project.root, &paths, &config)?;
     if uses_stdin {
         let logical = match &stdin_path {
-            Some(path) => project::to_rel(&project.root, path).ok_or_else(|| {
-                CliError::Usage("--stdin-filename lies outside the project root".into())
+            Some(path) => project::to_rel(&project.root, path).ok_or_else(|| match root {
+                Some(_) => project::outside_root(path, &project.root).into(),
+                None => CliError::Usage("--stdin-filename lies outside the project root".into()),
             })?,
             None => RelPath::new("stdin.md").map_err(|e| CliError::Usage(e.to_string()))?,
         };

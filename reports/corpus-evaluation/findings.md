@@ -8,7 +8,8 @@ MG-EVAL-009. Each of those findings now ends with a **Fix** paragraph. The corpu
 mutation, differential and regression phases were re-run on the fixed revision. All
 other findings are still open and are described as observed at `4347f0e`; their
 reproduction steps still apply at `5bfe868`. The reproduction steps for the fixed
-findings describe the baseline behaviour.
+findings describe the baseline behaviour. MG-EVAL-014 was fixed later, without a new
+evaluation run.
 
 Severity levels:
 
@@ -55,7 +56,7 @@ The `regression-fixtures` directory holds the minimal inputs.
 | MG-EVAL-011 | P3 | `Chosen options:` (plural) is not recognized | core | MG106 | Reproduced |
 | MG-EVAL-012 | P3 | Organization rules number files that already fail MG501 | core: workspace | MG502 | Observed |
 | MG-EVAL-013 | P3 | Human output says "All checks passed" when an input could not be analyzed | CLI rendering | - | Verified |
-| MG-EVAL-014 | P3 | A relative `--stdin-filename` is resolved against the working directory, not `--root` | CLI: `lib.rs` | - | Root cause verified |
+| MG-EVAL-014 | P3 | A relative `--stdin-filename` is resolved against the working directory, not `--root` | CLI: `lib.rs` | - | **Fixed** (issue #16) |
 | MG-EVAL-015 | P3 | `--config` from another directory silently sets the project root to the configuration directory | CLI: `project.rs` | - | Verified, documented behaviour |
 | MG-EVAL-016 | P3 | Images in the ADR directory (MADR reference layout) are reported by MG505 | core: MG505 | MG505 | Observed |
 | MG-EVAL-017 | P3 | MG110 repeats for every template-named sub-heading in multi-decision documents | core | MG110 | Observed |
@@ -380,7 +381,7 @@ The `regression-fixtures` directory holds the minimal inputs.
 * **Expected:** no "All checks passed" line when failures > 0.
 * **Regression test:** snapshot test of the human summary with one failure.
 
-## MG-EVAL-014: Relative `--stdin-filename` is resolved against the working directory
+## MG-EVAL-014: Relative `--stdin-filename` is resolved against the working directory (fixed)
 
 * **Severity:** P3
 * **Reproduction:**
@@ -394,6 +395,11 @@ The `regression-fixtures` directory holds the minimal inputs.
   given, or document the behaviour.
 * **Regression test:** a CLI test that runs from a temporary working directory with
   `--root` set and a relative `--stdin-filename`.
+* **Fix (issue #16):** with `--root`, a relative name refers to that root, whatever the
+  working directory. Without `--root`, it still refers to the working directory. The
+  message for a name outside an explicit root names the root and the resolved path. This
+  is a change of behaviour and is listed in `CHANGELOG.md`.
+* **Verification:** CLI test `stdin_names_are_relative_to_an_explicit_root`.
 
 ## MG-EVAL-015: `--config` from another directory sets the root to that directory
 
