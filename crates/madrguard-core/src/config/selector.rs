@@ -1,6 +1,6 @@
 //! Rule selectors and file glob matching.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
@@ -44,6 +44,62 @@ pub fn resolve_rules(config: &Config) -> Result<Vec<(&'static Rule, Severity)>, 
             (rule, severity)
         })
         .collect())
+}
+
+/// An entry of `lint.select` without effect: `lint.ignore` disables every rule
+/// that it matches.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CancelledSelector {
+    /// Index of the entry in `lint.select`.
+    pub select: usize,
+    /// Indexes of the responsible entries in `lint.ignore`, ascending. An entry
+    /// is left out if another one disables the same rules and more: with
+    /// `ignore = ["MG113", "MG"]`, only `MG` is responsible.
+    pub ignored_by: Vec<usize>,
+}
+
+/// Finds the entries of `lint.select` that `lint.ignore` cancels completely.
+///
+/// If [`resolve_rules`] returns no rule, these are all entries; `lint.select`
+/// is empty if there are none.
+///
+/// # Errors
+///
+/// Returns [`ConfigError::UnknownRule`] for selectors matching no rule.
+pub fn cancelled_selectors(config: &Config) -> Result<Vec<CancelledSelector>, ConfigError> {
+    let ids = |selector: &String, key| -> Result<BTreeSet<&'static str>, ConfigError> {
+        Ok(matching(selector, key)?.iter().map(|r| r.meta.id).collect())
+    };
+    let ignored = config
+        .lint
+        .ignore
+        .iter()
+        .map(|selector| ids(selector, "lint.ignore"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut cancelled = Vec::new();
+    for (select, selector) in config.lint.select.iter().enumerate() {
+        let selected = ids(selector, "lint.select")?;
+        // What each entry of `lint.ignore` takes away from this selector.
+        let removed: Vec<BTreeSet<_>> = ignored.iter().map(|ids| &selected & ids).collect();
+        if !selected
+            .iter()
+            .all(|id| removed.iter().any(|ids| ids.contains(id)))
+        {
+            continue;
+        }
+        let covered = |ids| {
+            removed
+                .iter()
+                .any(|other| other != ids && other.is_superset(ids))
+        };
+        cancelled.push(CancelledSelector {
+            select,
+            ignored_by: (0..removed.len())
+                .filter(|&i| !removed[i].is_empty() && !covered(&removed[i]))
+                .collect(),
+        });
+    }
+    Ok(cancelled)
 }
 
 fn matching(selector: &str, key: &str) -> Result<Vec<&'static Rule>, ConfigError> {
@@ -177,6 +233,48 @@ mod tests {
         config.lint.select = vec!["MG3".into()];
         config.lint.ignore = vec!["broken-external-link".into()];
         assert_eq!(ids(&config), vec!["MG301", "MG302", "MG303", "MG304"]);
+    }
+
+    /// The cancelled entries of `select` with the entries of `ignore`
+    /// responsible for them.
+    fn cancelled(select: &[&str], ignore: &[&str]) -> Vec<(usize, Vec<usize>)> {
+        let mut config = Config::default();
+        config.lint.select = select.iter().map(|s| (*s).to_owned()).collect();
+        config.lint.ignore = ignore.iter().map(|s| (*s).to_owned()).collect();
+        let cancelled = cancelled_selectors(&config).expect("valid");
+        assert!(
+            cancelled.len() == select.len() || !ids(&config).is_empty(),
+            "no rule is active, but not all selectors are cancelled"
+        );
+        cancelled
+            .into_iter()
+            .map(|c| (c.select, c.ignored_by))
+            .collect()
+    }
+
+    #[test]
+    fn cancelled_selectors_name_the_responsible_ignores() {
+        assert_eq!(cancelled(&["MG401"], &["MG401"]), [(0, vec![0])]);
+        assert_eq!(cancelled(&["mg401"], &["list-marker"]), [(0, vec![0])]);
+        // Each of them alone would suffice.
+        assert_eq!(cancelled(&["MG401"], &["MG401", "MG4"]), [(0, vec![0, 1])]);
+        // Unrelated and covered entries are not responsible.
+        assert_eq!(cancelled(&["MG401"], &["MG1", "MG4"]), [(0, vec![1])]);
+        assert_eq!(cancelled(&["MG"], &["MG113", "MG"]), [(0, vec![1])]);
+        // Only together do they cancel the prefix.
+        assert_eq!(cancelled(&["MG4"], &["MG401", "MG402"]), [(0, vec![0, 1])]);
+        assert_eq!(
+            cancelled(&["MG1", "MG401"], &["MG4", "MG1"]),
+            [(0, vec![1]), (1, vec![0])]
+        );
+    }
+
+    #[test]
+    fn partly_ignored_selectors_are_not_cancelled() {
+        assert_eq!(cancelled(&["MG"], &[]), []);
+        assert_eq!(cancelled(&[], &["MG"]), []);
+        assert_eq!(cancelled(&["MG1", "MG2"], &["MG113", "MG3"]), []);
+        assert_eq!(cancelled(&["MG", "MG401"], &["MG401"]), [(1, vec![0])]);
     }
 
     #[test]

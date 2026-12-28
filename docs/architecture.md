@@ -652,6 +652,7 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `load` (fs) | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
 | `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
+| `selection` | Rejects a run without any active rule and names the origin of the conflict; warns about entries of `--select` without effect |
 | `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report file |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
@@ -659,7 +660,8 @@ The `check` command:
 
 1. Loads the project configuration and applies CLI overrides (`--select`,
    `--ignore`, `--fail-on`, `--check-links`), then validates it through
-   `Linter::new`.
+   `Linter::new`. A configuration without any active rule is valid for the core
+   but an error here, also with `--allow-empty`.
 2. Discovers lint targets, or reads one document from stdin under
    `--stdin-filename`. Finding no file is an error unless `--allow-empty`.
    An `--output` file that is a checked document, a document read for link

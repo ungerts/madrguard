@@ -211,7 +211,7 @@ Then open <http://localhost:8000/>. See the
 |---|---|
 | `0` | No findings at or above the failure threshold (`--fail-on`, default `warning`) |
 | `1` | Findings at or above the failure threshold |
-| `2` | Invalid invocation, invalid configuration, or an input that could not be analyzed (unreadable file, unsupported format) |
+| `2` | Invalid invocation, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), or an input that could not be analyzed (unreadable file, unsupported format) |
 
 Malformed ADR content (broken YAML, missing sections) is reported as
 findings, not as an operational error.
