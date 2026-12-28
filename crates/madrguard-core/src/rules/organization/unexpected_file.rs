@@ -1,4 +1,4 @@
-use super::adr_directories;
+use super::listed_adr_directories;
 use crate::diagnostics::Severity;
 use crate::rules::{
     Category, Check, Finding, Formats, Needs, Rule, RuleMeta, RuleOption, Sink, WorkspaceContext,
@@ -12,7 +12,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: Formats::Any,
         summary: "ADR directories must contain only ADRs",
-        description: "Reports files in an ADR directory that are not ADR files (Markdown, or YAML when YADR is enabled in `files.formats`) and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. Only directories whose complete listing is known are checked. This replaces madrlint's `.madrlintignore` file with a configuration setting.",
+        description: "Reports files in an ADR directory that are not ADR files (Markdown, or YAML when YADR is enabled in `files.formats`) and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. A directory whose complete listing is unknown, such as that of a single checked file, is reported as a skipped check. This replaces madrlint's `.madrlintignore` file with a configuration setting.",
         rationale: "The directory listing serves as an overview of all decisions.",
         valid_example: "decisions/\n├── 0001-use-postgresql.md\n└── images/\n    └── overview.png",
         invalid_example: "decisions/\n├── 0001-use-postgresql.md\n└── overview.png",
@@ -29,7 +29,7 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
-    for dir in adr_directories(ctx).into_iter().filter(|d| d.complete) {
+    for dir in listed_adr_directories(ctx, sink) {
         for file in dir.files.iter().filter(|f| !dir.is_adr_file(f)) {
             sink.report(
                 Finding::new(
@@ -49,7 +49,7 @@ fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::{listed, paths, run};
+    use super::super::test_support::{assert_skips_only_unknown_listings, listed, paths, run};
     use crate::config::Config;
 
     #[test]
@@ -90,5 +90,10 @@ mod tests {
         let mut config = Config::default();
         config.organization.ignore = vec!["*.png".into()];
         assert_eq!(paths(&run("MG505", &ws, config)), vec!["adr/notes.txt"]);
+    }
+
+    #[test]
+    fn only_unknown_listings_are_skipped() {
+        assert_skips_only_unknown_listings("MG505");
     }
 }

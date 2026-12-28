@@ -170,6 +170,30 @@ async fn lint_report_has_the_shape_of_the_cli() {
 }
 
 #[tokio::test]
+async fn unknown_directory_listings_are_reported_as_skipped() {
+    let app = open_service();
+    let listing_skips = |report: Value| -> Vec<Value> {
+        let skipped = report["skipped"].as_array().expect("array").clone();
+        let listing = |s: &Value| s["location"]["path"] == "docs/decisions";
+        skipped.into_iter().filter(listing).collect()
+    };
+    let mut request = lint_request();
+    let response = send(&app, post("/lint-reports", &request)).await;
+    assert_eq!(response.status, StatusCode::OK);
+    let skipped = listing_skips(response.json());
+    let ids: Vec<_> = skipped.iter().map(|s| &s["rule_id"]).collect();
+    assert_eq!(ids, ["MG503", "MG504", "MG505"]);
+    assert_eq!(
+        skipped[0]["reason"],
+        "the complete listing of directory `docs/decisions` is unknown"
+    );
+
+    request["listed"] = json!(["docs/decisions"]);
+    let response = send(&app, post("/lint-reports", &request)).await;
+    assert_eq!(listing_skips(response.json()), Vec::<Value>::new());
+}
+
+#[tokio::test]
 async fn lint_report_is_available_as_sarif() {
     let app = open_service();
     let request = |accept: &str| {

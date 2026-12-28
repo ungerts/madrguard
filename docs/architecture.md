@@ -563,7 +563,7 @@ flowchart TB
     listed --> ignore["Remove organization.ignore matches"]
     unlisted --> ignore
     ignore --> full["Listed: all organization rules"]
-    ignore --> partial["Not listed: filename and<br/>duplicate-number checks on targets"]
+    ignore --> partial["Not listed: filename and<br/>duplicate-number checks on targets;<br/>SkippedCheck for MG503 to MG505"]
 ```
 
 Organization rules (MG5xx) work on ADR directories: the parent directories of
@@ -572,14 +572,15 @@ rules see all its files, including files excluded from linting by
 `files.exclude` and files of other types; excluding a document from linting
 does not remove it from the inventory, so its number still counts. Only
 `organization.ignore` removes files from these rules. Numbering start,
-numbering gaps and unexpected files (MG503 to MG505) need a complete listing
-and do not run for unlisted directories; invalid file names and duplicate
-numbers (MG501, MG502) fall back to the lint targets.
+numbering gaps and unexpected files (MG503 to MG505) need a complete listing.
+If it is unknown, each of these rules records one skipped check per directory;
+a listing that is known but contains no ADRs is not skipped. Invalid file names
+and duplicate numbers (MG501, MG502) fall back to the lint targets.
 
 The CLI requests listings only for directories below a directory argument.
 `madrguard check docs/decisions` therefore checks numbering and unexpected
-files, while `madrguard check docs/decisions/0007-x.md` does not: a single
-file says nothing about its neighbors.
+files, while `madrguard check docs/decisions/0007-x.md` reports these checks as
+skipped: a single file says nothing about its neighbors.
 
 ## Core modules
 

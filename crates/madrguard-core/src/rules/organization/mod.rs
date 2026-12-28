@@ -8,6 +8,10 @@
 //! were selected for document linting: files excluded from linting, and
 //! files that are not ADR files at all, are still part of the inventory.
 //! Only `organization.ignore` removes files from these rules.
+//!
+//! If the listing of an ADR directory is unknown, the rules that need it
+//! record one skipped check per directory ([`listed_adr_directories`]). A
+//! listing that is known but contains nothing relevant is not skipped.
 
 pub(crate) mod duplicate_number;
 pub(crate) mod invalid_filename;
@@ -20,7 +24,7 @@ use std::collections::BTreeMap;
 use crate::config::{FileMatcher, FilesConfig};
 use crate::model::AdrId;
 use crate::resources::Requirements;
-use crate::rules::WorkspaceContext;
+use crate::rules::{Sink, WorkspaceContext};
 use crate::source::RelPath;
 use crate::workspace::EntryKind;
 
@@ -113,6 +117,24 @@ pub(super) fn adr_directories(ctx: &WorkspaceContext<'_>) -> Vec<AdrDirectory> {
         .collect()
 }
 
+/// The ADR directories whose complete listing is known. Each of the others is
+/// recorded as a skipped check: absent files are unknown, not missing.
+pub(super) fn listed_adr_directories(
+    ctx: &WorkspaceContext<'_>,
+    sink: &mut Sink,
+) -> Vec<AdrDirectory> {
+    let (listed, unlisted): (Vec<_>, Vec<_>) =
+        adr_directories(ctx).into_iter().partition(|d| d.complete);
+    for dir in unlisted {
+        let reason = format!(
+            "the complete listing of directory `{}` is unknown",
+            dir.path
+        );
+        sink.skip(dir.path, None, reason);
+    }
+    listed
+}
+
 /// Requests complete listings of all ADR directories.
 pub(super) fn need_listings(ctx: &WorkspaceContext<'_>, requirements: &mut Requirements) {
     for dir in directory_paths(ctx) {
@@ -126,6 +148,7 @@ pub(super) fn need_listings(ctx: &WorkspaceContext<'_>, requirements: &mut Requi
 pub(super) mod test_support {
     use crate::config::Config;
     use crate::diagnostics::Diagnostic;
+    use crate::engine::Linter;
     use crate::resources::ResourceResults;
     use crate::rules::testing::{path, run_workspace};
     use crate::source::SourceDocument;
@@ -153,6 +176,73 @@ pub(super) mod test_support {
 
     pub fn run(rule: &str, ws: &Workspace, config: Config) -> Vec<Diagnostic> {
         run_workspace(rule, ws, config, &ResourceResults::disabled())
+    }
+
+    /// A workspace of Markdown targets without any directory listing.
+    pub fn unlisted(files: &[&str]) -> Workspace {
+        let mut ws = Workspace::new();
+        for f in files {
+            ws.add_target(SourceDocument::new(path(f), "# T\n"));
+        }
+        ws
+    }
+
+    /// The directory and reason of each check that `rule` skips.
+    pub fn skips(rule: &str, ws: &Workspace, mut config: Config) -> Vec<(String, String)> {
+        config.lint.select = vec![rule.to_owned()];
+        let linter = Linter::new(config).expect("valid test configuration");
+        let report = linter.check_workspace(ws, &ResourceResults::disabled());
+        report
+            .skipped
+            .into_iter()
+            .map(|s| {
+                assert_eq!(s.rule_id, rule);
+                (s.location.path.as_str().to_owned(), s.reason)
+            })
+            .collect()
+    }
+
+    /// Checks how a rule that needs complete listings treats unknown, known
+    /// and known but irrelevant ones.
+    pub fn assert_skips_only_unknown_listings(rule: &str) {
+        let reason = |dir: &str| format!("the complete listing of directory `{dir}` is unknown");
+
+        // One skip per directory, not per document; the root is a directory.
+        let ws = unlisted(&["0007-r.md", "a/0007-x.md", "a/0009-y.md", "b/0007-z.md"]);
+        assert!(run(rule, &ws, Config::default()).is_empty());
+        assert_eq!(
+            skips(rule, &ws, Config::default()),
+            [("", "."), ("a", "a"), ("b", "b")].map(|(path, dir)| (path.to_owned(), reason(dir)))
+        );
+
+        // Only the unknown listing is skipped if another one is known.
+        let mut ws = unlisted(&["a/0001-x.md", "b/0001-z.md"]);
+        ws.mark_listed(path("a"));
+        assert_eq!(
+            skips(rule, &ws, Config::default()),
+            [("b".to_owned(), reason("b"))]
+        );
+
+        // Known listings, also without any numbered ADR.
+        for files in [&["0001-a.md", "0003-b.md", "x.txt"][..], &["README.md"]] {
+            assert_eq!(skips(rule, &listed(files), Config::default()), []);
+        }
+
+        // A known, empty listing: every file is ignored.
+        let mut config = Config::default();
+        config.organization.ignore = vec!["**".to_owned()];
+        assert_eq!(skips(rule, &listed(&["0002-a.md"]), config), []);
+
+        // Directories without targets in an enabled format are not ADR
+        // directories, so the rule does not apply.
+        let mut ws = Workspace::new();
+        ws.add_target(SourceDocument::new(path("a/0001-x.yaml"), "title: T\n"));
+        assert_eq!(skips(rule, &ws, Config::default()), []);
+
+        // An ignored rule does not run, so it skips nothing.
+        let mut config = Config::default();
+        config.lint.ignore = vec![rule.to_owned()];
+        assert_eq!(skips(rule, &unlisted(&["a/0001-x.md"]), config), []);
     }
 
     pub fn paths(diagnostics: &[Diagnostic]) -> Vec<String> {

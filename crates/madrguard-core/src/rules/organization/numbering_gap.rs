@@ -1,4 +1,4 @@
-use super::adr_directories;
+use super::listed_adr_directories;
 use crate::diagnostics::Severity;
 use crate::rules::{
     Category, Check, Finding, Formats, Needs, Rule, RuleMeta, RuleOption, Sink, WorkspaceContext,
@@ -12,7 +12,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: Formats::Any,
         summary: "ADR numbers must not have gaps",
-        description: "Reports each gap in the numbering of an ADR directory, at the first file after the gap. Disabled when `organization.require_contiguous_numbers` is false. Only directories whose complete listing is known are checked.",
+        description: "Reports each gap in the numbering of an ADR directory, at the first file after the gap. Disabled when `organization.require_contiguous_numbers` is false. A directory whose complete listing is unknown, such as that of a single checked file, is reported as a skipped check.",
         rationale: "A gap raises the question whether a decision got lost.",
         valid_example: "decisions/\n├── 0001-use-postgresql.md\n└── 0002-use-rest.md",
         invalid_example: "decisions/\n├── 0001-use-postgresql.md\n└── 0004-use-rest.md",
@@ -33,7 +33,7 @@ fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
         return;
     }
     let width = ctx.config.organization.number_width;
-    for dir in adr_directories(ctx).into_iter().filter(|d| d.complete) {
+    for dir in listed_adr_directories(ctx, sink) {
         let numbered = dir.numbered();
         for pair in numbered.windows(2) {
             let (previous, next) = (pair[0].0.number, pair[1].0.number);
@@ -58,7 +58,9 @@ fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::{listed, run};
+    use super::super::test_support::{
+        assert_skips_only_unknown_listings, listed, run, skips, unlisted,
+    };
     use crate::config::Config;
 
     #[test]
@@ -94,6 +96,19 @@ mod tests {
     fn can_be_disabled() {
         let mut config = Config::default();
         config.organization.require_contiguous_numbers = false;
-        assert!(run("MG504", &listed(&["0001-a.md", "0005-b.md"]), config).is_empty());
+        assert!(
+            run(
+                "MG504",
+                &listed(&["0001-a.md", "0005-b.md"]),
+                config.clone()
+            )
+            .is_empty()
+        );
+        assert_eq!(skips("MG504", &unlisted(&["adr/0001-a.md"]), config), []);
+    }
+
+    #[test]
+    fn only_unknown_listings_are_skipped() {
+        assert_skips_only_unknown_listings("MG504");
     }
 }

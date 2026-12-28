@@ -563,7 +563,7 @@ function draw() {
     $("results").innerHTML += report.failures.map((f) => `<div class="empty">${esc(f.message)}</div>`).join("");
   }
   $("skipsum").textContent = `Skipped checks (${report.skipped.length})`;
-  $("skipped").innerHTML = report.skipped.map((k) => `<li><code>${esc(k.rule_id)}</code> ${esc(k.reason)} · ${where(k.location)}</li>`).join("");
+  $("skipped").innerHTML = report.skipped.map((k) => `<li><code>${esc(k.rule_id)}</code> ${esc(k.reason)}${k.location.start ? ` · ${where(k.location)}` : ""}</li>`).join("");
   $("download").disabled = $("copy").disabled = false;
   $("fixall").hidden = s.fixable === 0;
   $("fixall").textContent = `Apply all fixes (${s.fixable})`;
