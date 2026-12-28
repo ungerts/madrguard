@@ -89,13 +89,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep the old report, access control lists and, on Windows, attributes such as
   "hidden" are not carried over, and on Windows, a report that is open in another
   program is an error. The README lists the exceptions.
-- If the report file cannot be written after `--fix`, the error message states
-  how many fixes were already applied.
+- If a run with `--fix` ends with exit code 2 after it changed an ADR or failed
+  to, a message on stderr names every ADR that was fixed, partly fixed or not
+  fixed, with the reason, and inputs that could not be analyzed. This includes
+  errors while the report is written. Previously, only the first ADR that could
+  not be written was named.
+- An ADR that cannot be written no longer stops `check --fix`: the other ADRs are
+  fixed, and the report is written as usual. The exit code is 2, whatever the
+  findings.
 - `check --fix` replaces an ADR completely or not at all. Previously, a full disk
   or an interruption could leave a truncated ADR. If an ADR was changed, deleted
   or replaced by something else since it was analyzed, it is no longer
-  overwritten or created again; the run ends with exit code 2, and the message
-  states how many fixes were already applied. An ADR that is checked through
+  overwritten or created again, and the run ends with exit code 2. An ADR that is checked through
   several paths, such as symbolic links, is fixed and counted once.
 - Deeply nested YAML no longer crashes madrguard by exhausting the stack.
 - Documents with very long lines or deeply nested lists and images no longer

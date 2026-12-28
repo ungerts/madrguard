@@ -25,6 +25,7 @@ use madrguard_fs::{FsError, current_date, load, project};
 use thiserror::Error;
 
 use cli::{CheckArgs, CheckFormat, Cli, Command, RulesFormat};
+use fix::Fixes;
 use network::{HttpChecker, UrlChecker};
 use render::RenderContext;
 
@@ -56,13 +57,9 @@ pub enum CliError {
 }
 
 impl CliError {
-    /// Adds how many fixes a run with `--fix` had applied before the error.
-    fn after_fixes(self, applied: usize) -> Self {
-        let add = |message: String| match applied {
-            0 => format!("{message}; no fixes were applied"),
-            1 => format!("{message}; 1 fix was already applied"),
-            n => format!("{message}; {n} fixes were already applied"),
-        };
+    /// Adds what a run with `--fix` had changed before the error.
+    fn after_fixes(self, fixes: &Fixes) -> Self {
+        let add = |message: String| fixes.append_to(&message);
         match self {
             CliError::Usage(message) => CliError::Usage(add(message)),
             CliError::Config(message) => CliError::Config(add(message)),
@@ -252,29 +249,18 @@ fn check<C: UrlChecker>(
 
     let checker = make_checker(config.links.clone());
     let today = args.today.or_else(current_date);
-    // With --fix: apply fixes and re-analyze until nothing changes (fixes may
-    // be skipped when they overlap), with a bound against oscillation. The
-    // network is only consulted in the final pass.
-    const MAX_FIX_PASSES: usize = 10;
-    let mut fixes_applied = 0;
+    // The network is only consulted in the final analysis.
+    let mut fixes = Fixes::new(&project.root);
     if args.fix {
-        for _ in 0..MAX_FIX_PASSES {
+        let analyze = |inputs: &load::Inputs| {
             let (workspace, analysis) =
-                analyze::<C>(&linter, &project.root, &inputs, today, None, true);
-            let before = fixes_applied;
-            fix::apply_all(
-                &project.root,
-                &workspace,
-                &analysis.report,
-                &mut fixes_applied,
-            )
-            .map_err(|e| CliError::Io(e.to_string()).after_fixes(fixes_applied))?;
-            if fixes_applied == before {
-                break;
-            }
-            inputs = load::discover(&project.root, &paths, &config)
-                .map_err(|e| CliError::from(e).after_fixes(fixes_applied))?;
-        }
+                analyze::<C>(&linter, &project.root, inputs, today, None, true);
+            (workspace, analysis.report)
+        };
+        let rediscover = || load::discover(&project.root, &paths, &config);
+        fixes
+            .apply_all(&mut inputs, analyze, rediscover)
+            .map_err(|e| CliError::from(e).after_fixes(&fixes))?;
     }
     let (workspace, analysis) = analyze(
         &linter,
@@ -285,6 +271,7 @@ fn check<C: UrlChecker>(
         args.quiet,
     );
     let report = &analysis.report;
+    fixes.record_not_analyzed(report);
 
     let project_dir = project::dir_in_repository(&project.root);
     let ctx = RenderContext {
@@ -295,20 +282,19 @@ fn check<C: UrlChecker>(
         fail_on: config.lint.fail_on,
         quiet: args.quiet,
         verbose: args.verbose,
-        fixes_applied,
+        fixes_applied: fixes.applied(),
+        fixes_failed: fixes.failed() > 0,
         all_skipped: analysis.all_skipped(),
     };
     let output = render::renderer(args.format).render(report, &ctx);
-    match &output_file {
-        Some(target) => {
-            let written = output::write(target, &output, args.force);
-            if args.fix {
-                written.map_err(|e| e.after_fixes(fixes_applied))?;
-            } else {
-                written?;
-            }
-        }
-        None => write_stdout(&output)?,
+    let written = match &output_file {
+        Some(target) => output::write(target, &output, args.force),
+        None => write_stdout(&output),
+    };
+    if args.fix {
+        written.map_err(|e| e.after_fixes(&fixes))?;
+    } else {
+        written?;
     }
     if args.format == CheckFormat::Gitlab {
         // The format cannot express failures; do not let them go unnoticed.
@@ -325,7 +311,28 @@ fn check<C: UrlChecker>(
         eprintln!("error: {}", explain_all_skipped(&analysis));
     }
 
-    Ok(exit_code(&analysis, config.lint.fail_on))
+    let code = if fixes.failed() > 0 {
+        exit::ERROR
+    } else {
+        exit_code(&analysis, config.lint.fail_on)
+    };
+    if code == exit::ERROR && (fixes.failed() > 0 || fixes.applied() > 0) {
+        // On stderr for every format: none of them names the changed files.
+        let cause = explain_incomplete_fixes(&fixes, report.failures.len());
+        eprintln!("error: {}", fixes.append_to(&cause));
+    }
+    Ok(code)
+}
+
+/// Why a run with `--fix` failed although its report was written.
+fn explain_incomplete_fixes(fixes: &Fixes, not_analyzed: usize) -> String {
+    match (fixes.failed(), not_analyzed) {
+        (0, 0) => "nothing could be checked after fixing".to_owned(),
+        (0, 1) => "1 input could not be analyzed".to_owned(),
+        (0, n) => format!("{n} inputs could not be analyzed"),
+        (1, _) => "1 file could not be fixed".to_owned(),
+        (n, _) => format!("{n} files could not be fixed"),
+    }
 }
 
 /// Names the rules that could not be applied and what they lack.
