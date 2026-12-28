@@ -12,6 +12,8 @@ Decision Records.
 * `crates/madrguard-fs`: project and file discovery on disk, shared by the CLI
   and the language server; no printing, no network.
 * `crates/madrguard-cli`: the `madrguard` binary; rendering, network, output.
+  Write files only through `staged::Staged`; only `output` has exceptions, listed
+  under "Writing the report file" in `docs/architecture.md`.
 * `crates/madrguard-lsp`: language server, started by `madrguard lsp`; no
   network, and stdout belongs to the protocol (log to stderr).
 * `crates/madrguard-server`: web service and its program `madrguard-server`,

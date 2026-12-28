@@ -30,6 +30,9 @@ thiserror.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+winapi-util.workspace = true
+
 [dev-dependencies]
 assert_cmd.workspace = true
 predicates.workspace = true

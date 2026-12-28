@@ -46,6 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   if there are external links to check. Runs in which any check was performed
   keep their exit code, and rules that are not applicable are no error. The
   report formats are unchanged. `docs/configuration.md` lists every case.
+- `check --fix` ends with exit code 2 for ADRs that it can no longer replace
+  safely, and leaves them unchanged: files with several hard links, files in a
+  directory that permits no new files, files mounted individually into a
+  container, and on Windows files that another program has open without sharing
+  their deletion. Access control lists and, on Windows, attributes and alternate
+  data streams of a fixed ADR are not carried over. The README describes the
+  details.
 - Project and file discovery moved from `madrguard-cli` to the new crate
   `madrguard-fs`. The behavior of the CLI is unchanged.
 - YAML nested more than 100 levels deep, and YAML whose aliases repeat more than
@@ -84,6 +91,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   program is an error. The README lists the exceptions.
 - If the report file cannot be written after `--fix`, the error message states
   how many fixes were already applied.
+- `check --fix` replaces an ADR completely or not at all. Previously, a full disk
+  or an interruption could leave a truncated ADR. If an ADR was changed, deleted
+  or replaced by something else since it was analyzed, it is no longer
+  overwritten or created again; the run ends with exit code 2, and the message
+  states how many fixes were already applied. An ADR that is checked through
+  several paths, such as symbolic links, is fixed and counted once.
 - Deeply nested YAML no longer crashes madrguard by exhausting the stack.
 - Documents with very long lines or deeply nested lists and images no longer
   take quadratic time.

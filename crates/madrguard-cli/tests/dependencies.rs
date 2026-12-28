@@ -39,6 +39,7 @@ const RULES: &[Rule] = &[
             "serde_json",
             "thiserror",
             "tokio",
+            "winapi-util",
         ],
         test: &[
             "assert_cmd",

@@ -136,7 +136,7 @@ core depends on none of the other crates
 | `madrguard-fs` | core, `ignore`, `thiserror` | `tempfile` | printing, network access, analysis logic |
 | `madrguard-lsp` | core, fs, `lsp-server`, `lsp-types`, `serde`, `serde_json`, `thiserror` | `tempfile` | network access, writing to stdout, analysis logic |
 | `madrguard-server` | core, `clap` (program only), `axum`, `tower-http`, `tokio`, `jsonwebtoken`, `reqwest`, `serde`, `serde_json`, `toml`, `uuid`, `thiserror` | `assert_cmd`, `aws-lc-rs`, `futures-core`, `jsonschema`, `predicates`, `serde_yaml_ng`, `tempfile`, `tower` | file system access except for reading the configuration file in `main.rs`, requests to addresses taken from documents, analysis logic |
-| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `same-file`, `tokio`, `serde`, `serde_json`, `thiserror` | `assert_cmd`, `insta`, `jsonschema`, `predicates`, `proc-macro2`, `tempfile`, `toml` | HTTP server, analysis logic |
+| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `same-file`, `tokio`, `serde`, `serde_json`, `thiserror`, `winapi-util` (Windows only) | `assert_cmd`, `insta`, `jsonschema`, `predicates`, `proc-macro2`, `tempfile`, `toml` | HTTP server, analysis logic |
 | `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | `serde_json`, `wasm-bindgen-test` | file system or network access, analysis logic |
 
 The columns "Depends on" and "Only in tests" are complete, and a test compares
@@ -664,6 +664,7 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `selection` | Rejects a run without any active rule and names the origin of the conflict; warns about entries of `--select` without effect |
 | `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report file, and decides what happens with targets that cannot be replaced |
 | `staged` | Writes a file completely or not at all: temporary file in the same directory, which then takes the name of the destination |
+| `fix` | Writes the fixes of one pass: compares each document with what was analyzed and replaces it |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
 The `check` command:
@@ -682,7 +683,8 @@ The `check` command:
    rejected here as well, and checked again when the report is written.
 3. With `--fix`, runs the analysis without network checks, writes fixes to
    lint targets, rediscovers and repeats until nothing changes (at most ten
-   passes).
+   passes). The first document that cannot be written ends the run. See
+   [Writing fixes](#writing-fixes).
 4. Runs the final analysis: builds the workspace, satisfies requirements from
    disk, checks URLs if `links.network` is set, calls `Linter::analyze` and
    adds file read failures to the report.
@@ -720,6 +722,38 @@ the new state is there.
   can leave `.madrguard-<16 hexadecimal digits>.tmp` behind, which is neither
   checked as an ADR nor matched by patterns such as `*.json`.
 * An error after `--fix` states how many fixes were already applied.
+
+### Writing fixes
+
+`fix::apply_all` replaces each document through `staged::Staged`, the only way in
+which the CLI writes files, apart from the exceptions for report files in
+`output`. For each document with fixes, it
+
+1. resolves the path to the file on the disk, through symbolic links. The
+   resolved name also keeps its spelling, where letter case makes no difference;
+2. refuses anything that is not a regular file, cannot be opened for writing, has
+   several hard links, or differs from the analyzed bytes;
+3. writes the new content to a temporary file and flushes it to the disk;
+4. repeats steps 1 and 2, and requires the same file;
+5. renames the temporary file to the original.
+
+* After an error, the document is unchanged and the temporary file is removed.
+  Unlike reports, documents are never overwritten in place: a document that
+  cannot be replaced is an error.
+* No operation of the standard library compares and replaces in one step. A change
+  between the comparison in step 4 and the renaming is lost. A program that keeps
+  the old file open continues to write to a file without a name (Unix).
+* The number of hard links comes from the metadata on Unix and from `winapi-util`
+  on Windows, because the function of the standard library is unstable. File
+  systems that do not report it count as having one.
+* If several checked paths lead to one file, only the first one is fixed in a
+  pass. The next pass analyzes the file again.
+* An interruption, also by Ctrl+C, ends the process at once. Every document then
+  has its old or its new content, earlier fixes stay, and a temporary file can
+  remain, as for reports.
+* `Staged` keeps the mode on Unix, and owner and group where permitted. Access
+  control lists, extended attributes, and Windows attributes and alternate data
+  streams are not carried over; the standard library cannot set them all.
 
 ## Language server adapter
 
