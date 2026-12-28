@@ -45,6 +45,7 @@ const RULES: &[Rule] = &[
             "insta",
             "jsonschema",
             "predicates",
+            "proc-macro2",
             "tempfile",
             "toml",
         ],

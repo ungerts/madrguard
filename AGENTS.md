@@ -41,9 +41,9 @@ Decision Records.
 * A new or removed dependency needs a change of `RULES` in
   `crates/madrguard-cli/tests/dependencies.rs` and of the crate table in
   `docs/architecture.md`; justify a new one in the pull request.
-* "Module rules" in `docs/architecture.md` is the source for dependencies
-  between the modules of `madrguard-core`. No test checks them: compare every
-  new `crate::` path with them.
+* `RULES` in `crates/madrguard-cli/tests/module_rules.rs` is the source for
+  dependencies between the modules of `madrguard-core`; "Module rules" in
+  `docs/architecture.md` mirrors it.
 * Fix a violation of these rules in the code. Only the maintainer decides on
   exceptions; never add one on your own.
 * Tests must not access public websites.

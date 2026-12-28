@@ -136,7 +136,7 @@ core depends on none of the other crates
 | `madrguard-fs` | core, `ignore`, `thiserror` | `tempfile` | printing, network access, analysis logic |
 | `madrguard-lsp` | core, fs, `lsp-server`, `lsp-types`, `serde`, `serde_json`, `thiserror` | `tempfile` | network access, writing to stdout, analysis logic |
 | `madrguard-server` | core, `clap` (program only), `axum`, `tower-http`, `tokio`, `jsonwebtoken`, `reqwest`, `serde`, `serde_json`, `toml`, `uuid`, `thiserror` | `assert_cmd`, `aws-lc-rs`, `futures-core`, `jsonschema`, `predicates`, `serde_yaml_ng`, `tempfile`, `tower` | file system access except for reading the configuration file in `main.rs`, requests to addresses taken from documents, analysis logic |
-| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `same-file`, `tokio`, `serde`, `serde_json`, `thiserror` | `assert_cmd`, `insta`, `jsonschema`, `predicates`, `tempfile`, `toml` | HTTP server, analysis logic |
+| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `same-file`, `tokio`, `serde`, `serde_json`, `thiserror` | `assert_cmd`, `insta`, `jsonschema`, `predicates`, `proc-macro2`, `tempfile`, `toml` | HTTP server, analysis logic |
 | `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | `serde_json`, `wasm-bindgen-test` | file system or network access, analysis logic |
 
 The columns "Depends on" and "Only in tests" are complete, and a test compares
@@ -155,9 +155,9 @@ parsers can be replaced without breaking callers.
 [ADR 0021](decisions/0021-enforce-architecture-with-compiler-clippy-and-tests.md)
 names the authoritative source for each kind of rule and defines what counts as
 an architecture change. Dependencies and forbidden APIs are checked
-automatically, as described here. Not checked yet, and left to review, are the
-[module rules of the core](#module-rules) and the rule that parser types stay
-out of public APIs.
+automatically, as described here, and so are the
+[module rules of the core](#module-rules). Not checked, and left to review, is
+the rule that parser types stay out of public APIs.
 
 The test `crates/madrguard-cli/tests/dependencies.rs` contains the rules for
 dependencies and runs with `cargo test --workspace`:
@@ -205,6 +205,26 @@ not use, with the reason for each. `cargo clippy --workspace --all-targets --
   maintainer decides on exceptions, before the merge. In shipped code, there is
   one: the function in `main.rs` of `madrguard-server` that reads the
   configuration file.
+
+The test `crates/madrguard-cli/tests/module_rules.rs` contains the
+[module rules](#module-rules) and runs with `cargo test --workspace`:
+
+* `RULES` lists the modules with permitted dependencies, the module whose
+  submodules are separate, and the permitted cycles. A violation, a rule without
+  effect, a permitted cycle that no longer exists and a difference to the tables
+  below fail.
+* The test reads the source as tokens. Every path in production code counts,
+  also in macro calls and attributes, not only `use`. A path through a re-export
+  counts for the module that it names and for the one that defines the item;
+  through `lib.rs`, only for the latter.
+* Items marked with `#[cfg(test)]` or `#[test]` are test code. Everything else is
+  production code, for example `#[cfg(any(test, feature = "x"))]`.
+* Forms that the test cannot follow fail in production code: glob imports,
+  `macro_rules!`, `include!`, `extern crate`, `#[path]` and items that `lib.rs`
+  itself defines.
+* Left to review is what the source does not show as a path: types that are used
+  without being named, such as the result of a method call, and code that
+  procedural macros generate.
 
 Where facts about files and links come from is each host's business. The CLI
 answers from the local disk and, if asked, the network; a JavaScript host
@@ -595,20 +615,27 @@ them. Fixes never invent content or rename files.
 These rules are binding
 ([ADR 0021](decisions/0021-enforce-architecture-with-compiler-clippy-and-tests.md)).
 They apply to production code, not to tests, and to the top-level modules of
-`madrguard-core`; a module and its own submodules do not count as a cycle. No
-test checks them yet.
+`madrguard-core`; a module and its own submodules do not count as a cycle.
+`RULES` in `crates/madrguard-cli/tests/module_rules.rs` is their source, and a
+test compares the tables below with it; see [How the boundaries are
+enforced](#how-the-boundaries-are-enforced).
 
-* `source` and `date` depend on no other module.
-* `diagnostics` depends only on `source`.
-* Rule categories (the submodules of `rules`, such as `rules::links`) do not
-  import each other.
-* New cycles of any length are forbidden. These four are permitted:
+| Module | May depend on |
+|---|---|
+| `date` | – |
+| `diagnostics` | `source` |
+| `source` | – |
+| Submodules of `rules` | not on each other |
+
+The submodules of `rules`, such as `rules::links`, are the rule categories. A
+module that is not listed may depend on every module, as long as this creates no
+new cycle. New cycles of any length are forbidden. These four are permitted:
 
 | Permitted cycle | Reason for the dependencies |
 |---|---|
-| `config` ↔ `rules` | Selectors need the registry, rules need the configuration |
-| `formats` ↔ `model` | Parsers fill the model, the model names its `InputFormat` |
-| `formats` ↔ `links` | Parsers collect links, link classification uses `InputFormat` |
+| `config` → `rules` → `config` | Selectors need the registry, rules need the configuration |
+| `formats` → `model` → `formats` | Parsers fill the model, the model names its `InputFormat` |
+| `formats` → `links` → `formats` | Parsers collect links, link classification uses `InputFormat` |
 | `formats` → `links` → `model` → `formats` | `links` also creates the references of the model |
 
 ## CLI adapter

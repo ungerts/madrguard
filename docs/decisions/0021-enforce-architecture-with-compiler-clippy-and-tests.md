@@ -47,7 +47,7 @@ compares them, mirror it.
 | Decisions and reasons | ADRs |
 | Permitted dependencies | `RULES` in `crates/madrguard-cli/tests/dependencies.rs`; the crate table in `docs/architecture.md` mirrors it |
 | Forbidden APIs | `clippy.toml` of each crate |
-| Module rules | `docs/architecture.md`, until a check exists |
+| Module rules | `RULES` in `crates/madrguard-cli/tests/module_rules.rs`; `docs/architecture.md` mirrors it |
 | Working rules | `AGENTS.md` |
 
 ### Module rules
@@ -62,8 +62,18 @@ A module and its own submodules do not count as a cycle.
   `formats` ↔ `links`, and `formats` → `links` → `model` → `formats`. New
   cycles of any length are forbidden.
 
-Which tool checks these rules is decided after a trial
-([issue #55](https://github.com/ungerts/madrguard/issues/55)).
+What counts as a dependency:
+
+* Every path in production code counts, not only `use`. Code for tests or a
+  feature, such as `cfg(any(test, feature = "x"))`, is production code.
+* For a re-export, the module that defines the item counts, also through `lib.rs`
+  or `rules`.
+* `macro_rules!` and glob imports are forbidden in the production code of the
+  core, because the check cannot follow them.
+
+A test of our own checks these rules, with `proc-macro2` as tokenizer. In a trial
+([issue #55](https://github.com/ungerts/madrguard/issues/55)), ArchUnitRust 1.0.0
+counted test modules as production code and accepted misspelled names.
 
 ### Changes and exceptions
 
@@ -79,14 +89,16 @@ Which tool checks these rules is decided after a trial
 
 ### Consequences
 
-* Good, because forbidden dependencies and APIs fail locally and in CI.
+* Good, because forbidden dependencies and APIs and violated module rules fail
+  locally and in CI.
 * Good, because a failed check prevents the release of programs and container
   images.
 * Neutral, because the permitted cycles stay; the code does not change.
 * Bad, because pull requests are only a convention: GitHub prevents neither a
   direct push to `main` nor a merge with failed checks. The gate stops the
   release, not the merge.
-* Bad, because module rules depend on review until a check exists.
+* Bad, because the check of the module rules is code of our own to maintain, and
+  does not see types that are used without being named.
 
 ### Confirmation
 
@@ -96,7 +108,7 @@ Which tool checks these rules is decided after a trial
 | Forbidden APIs | Clippy; the test `forbidden_apis` checks its configuration |
 | Releases only with passed checks | `release.yml` and `container.yml` call `checks.yml` before they publish |
 | ADRs | `madrguard check docs/decisions` in CI, for their form; review, for their content |
-| Module rules | Review only, until [issue #55](https://github.com/ungerts/madrguard/issues/55) is done |
+| Module rules | Test `module_rules` |
 | Pull requests, exceptions | Convention and review only |
 
 [How the boundaries are enforced](../architecture.md#how-the-boundaries-are-enforced)
