@@ -92,8 +92,11 @@ is pushed. They are published on GitHub only, not on crates.io.
    (`cargo check`).
 2. Rename `## Unreleased` in `CHANGELOG.md` to `## [<version>] - <date>`, add an
    empty `## Unreleased` above it and a link at the end of the file.
-3. Commit, push to `main` and wait for CI to pass.
-4. Tag and push: `git tag -a v<version> -m "madrguard <version>"` and
+3. Commit on a branch, merge it through a pull request and wait for CI to pass
+   for the merge commit on `main`.
+4. Tag that merge commit and push the tag:
+   `git fetch origin`,
+   `git tag -a v<version> -m "madrguard <version>" <merge commit>` and
    `git push origin v<version>`.
 
 Nothing is published unless all checks pass for the tagged commit. They are
