@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and names the settings that cancel each other out. Previously, it reported
   "All checks passed" although nothing was checked. `--allow-empty` does not
   suppress this error.
+- The human summary of `check` prints "All checks passed" only if every input
+  was analyzed and no check was skipped. Otherwise, it says "No problems found",
+  or "No documents checked" if there was none, also with `--allow-empty`. Exit
+  codes and the other formats are unchanged.
 - `check --output FILE --force` no longer replaces its own input. If FILE is a
   checked document, a document read for link checks or the active
   configuration file, the run ends with exit code 2 before anything is

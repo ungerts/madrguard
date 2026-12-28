@@ -124,12 +124,7 @@ fn summary(out: &mut String, report: &Report, ctx: &RenderContext<'_>) {
         );
     }
     if total == 0 {
-        let _ = writeln!(
-            out,
-            "All checks passed ({} document{} checked).",
-            report.documents_checked,
-            plural(report.documents_checked)
-        );
+        let _ = writeln!(out, "{}", result_without_findings(report));
     } else {
         let _ = writeln!(
             out,
@@ -163,6 +158,24 @@ fn summary(out: &mut String, report: &Report, ctx: &RenderContext<'_>) {
             plural(report.failures.len())
         );
     }
+}
+
+/// The result line of a report without findings. Success is only claimed if
+/// every input was analyzed and no check was skipped.
+fn result_without_findings(report: &Report) -> String {
+    let documents = report.documents_checked;
+    if documents == 0 {
+        return "No documents checked.".to_owned();
+    }
+    let result = if report.failures.is_empty() && report.skipped.is_empty() {
+        "All checks passed"
+    } else {
+        "No problems found"
+    };
+    format!(
+        "{result} ({documents} document{} checked).",
+        plural(documents)
+    )
 }
 
 fn plural(n: usize) -> &'static str {

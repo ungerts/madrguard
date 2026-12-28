@@ -1487,7 +1487,101 @@ fn invalid_utf8_is_an_operational_failure() {
         .args(["check", "adr"])
         .assert()
         .code(2)
-        .stdout(predicate::str::contains("not valid UTF-8"));
+        .stdout(
+            "adr/0001-x.md: failure: file is not valid UTF-8\n\n\
+             No documents checked.\n\
+             1 input could not be analyzed.\n",
+        );
+}
+
+#[test]
+fn summary_does_not_claim_success_for_incomplete_runs() {
+    let with_finding = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[
+        ("clean/0001-x.md", VALID),
+        ("mixed/0001-x.md", VALID),
+        ("findings/0001-x.md", &with_finding),
+    ]);
+    fs::create_dir(dir.path().join("empty")).expect("mkdir");
+    for path in [
+        "mixed/0002-y.md",
+        "findings/0002-y.md",
+        "findings/0003-z.md",
+    ] {
+        fs::write(dir.path().join(path), [0xff]).expect("write");
+    }
+    let check = |args: &[&str], code| {
+        let assert = madrguard(dir.path())
+            .arg("check")
+            .args(args)
+            .write_stdin(VALID)
+            .assert()
+            .code(code);
+        String::from_utf8(assert.get_output().stdout.clone()).expect("utf-8")
+    };
+
+    // Nothing failed and nothing was skipped.
+    assert_eq!(
+        check(&["clean"], 0),
+        "All checks passed (1 document checked).\n"
+    );
+
+    // One input failed, the other one has no findings.
+    let failure = "mixed/0002-y.md: failure: file is not valid UTF-8\n\n";
+    assert_eq!(
+        check(&["mixed"], 2),
+        format!(
+            "{failure}No problems found (1 document checked).\n\
+             1 input could not be analyzed.\n"
+        )
+    );
+
+    // Findings and failures: both numbers.
+    let findings = check(&["findings"], 2);
+    let summary = "\n\nFound 1 problem (0 errors, 1 warning, 0 info) in 1 document checked.\n\
+                   1 fixable with --fix.\n\
+                   2 inputs could not be analyzed.\n";
+    assert!(findings.ends_with(summary), "{findings}");
+
+    // Only skipped checks, for a single file and for standard input.
+    let inputs: [&[&str]; 2] = [
+        &["clean/0001-x.md"],
+        &["-", "--stdin-filename", "clean/0001-x.md"],
+    ];
+    for input in inputs {
+        assert_eq!(
+            check(input, 0),
+            "No problems found (1 document checked).\n\
+             3 checks could not be performed (use --verbose to list them).\n"
+        );
+        let verbose = check(&[input, &["--verbose"]].concat(), 0);
+        assert!(
+            verbose.ends_with(" is unknown\n\nNo problems found (1 document checked).\n"),
+            "{verbose}"
+        );
+    }
+
+    // No file at all.
+    assert_eq!(
+        check(&["empty", "--allow-empty"], 0),
+        "No documents checked.\n"
+    );
+
+    // `--quiet` drops the summary, but not the failures.
+    assert_eq!(check(&["empty", "--allow-empty", "--quiet"], 0), "");
+    assert_eq!(check(&["mixed", "--quiet"], 2), failure);
+
+    // An output file contains the same text, including the failures.
+    assert_eq!(check(&["findings", "--output", "report.txt"], 2), "");
+    let written = fs::read_to_string(dir.path().join("report.txt")).expect("report");
+    assert_eq!(written, findings);
+
+    // After fixes, the result line follows the same rules.
+    let fixed = check(&["findings", "--fix"], 2);
+    let summary = "\n\nFixed 1 problem.\n\
+                   No problems found (1 document checked).\n\
+                   2 inputs could not be analyzed.\n";
+    assert!(fixed.ends_with(summary), "{fixed}");
 }
 
 #[test]
