@@ -6,21 +6,20 @@
 //! and maps results to exit codes.
 
 pub mod cli;
+mod fix;
 pub mod network;
 mod output;
 pub mod render;
 mod selection;
 mod staged;
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::collections::BTreeSet;
 use std::io::{self, Read, Write};
 use std::path::Path;
 
 use clap::Parser;
 use madrguard_core::{
-    Analysis, CalendarDate, Linter, RelPath, Report, ResourceResults, Severity, Workspace,
-    apply_fixes,
+    Analysis, CalendarDate, Linter, RelPath, ResourceResults, Severity, Workspace,
 };
 use madrguard_fs::{FsError, current_date, load, project};
 use thiserror::Error;
@@ -38,7 +37,7 @@ pub mod exit {
     /// Invalid invocation, paths of different projects, configuration error,
     /// no active rule, an input that could not be analyzed, no file to check
     /// (unless `--allow-empty`), applicable checks of which none could be
-    /// performed, or a report that could not be written.
+    /// performed, or a fix or a report that could not be written.
     pub const ERROR: u8 = 2;
 }
 
@@ -262,12 +261,19 @@ fn check<C: UrlChecker>(
         for _ in 0..MAX_FIX_PASSES {
             let (workspace, analysis) =
                 analyze::<C>(&linter, &project.root, &inputs, today, None, true);
-            let applied = apply_all_fixes(&project.root, &workspace, &analysis.report)?;
-            fixes_applied += applied;
-            if applied == 0 {
+            let before = fixes_applied;
+            fix::apply_all(
+                &project.root,
+                &workspace,
+                &analysis.report,
+                &mut fixes_applied,
+            )
+            .map_err(|e| CliError::Io(e.to_string()).after_fixes(fixes_applied))?;
+            if fixes_applied == before {
                 break;
             }
-            inputs = load::discover(&project.root, &paths, &config)?;
+            inputs = load::discover(&project.root, &paths, &config)
+                .map_err(|e| CliError::from(e).after_fixes(fixes_applied))?;
         }
     }
     let (workspace, analysis) = analyze(
@@ -401,32 +407,6 @@ fn analyze<C: UrlChecker>(
     analysis.report.failures.extend(failures);
     analysis.report.normalize();
     (workspace, analysis)
-}
-
-/// Applies all available fixes; returns the number applied.
-fn apply_all_fixes(root: &Path, workspace: &Workspace, report: &Report) -> Result<usize, CliError> {
-    let mut by_file: BTreeMap<&RelPath, Vec<&madrguard_core::Fix>> = BTreeMap::new();
-    for d in &report.diagnostics {
-        if let Some(fix) = &d.fix
-            && workspace.is_target(&d.location.path)
-        {
-            by_file.entry(&d.location.path).or_default().push(fix);
-        }
-    }
-    let mut applied = 0;
-    for (path, fixes) in by_file {
-        let Some(source) = workspace.source(path) else {
-            continue;
-        };
-        let result = apply_fixes(source.text(), fixes);
-        if result.applied > 0 && result.text != source.text() {
-            let file = project::to_abs(root, path);
-            fs::write(&file, result.text)
-                .map_err(|e| CliError::Io(format!("cannot write `{}`: {e}", file.display())))?;
-            applied += result.applied;
-        }
-    }
-    Ok(applied)
 }
 
 fn write_stdout(text: &str) -> Result<(), CliError> {

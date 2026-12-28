@@ -955,6 +955,158 @@ fn fix_is_safe_and_idempotent() {
     );
 }
 
+/// Everything outside the fixed places stays as it is, byte for byte.
+#[test]
+fn fixes_keep_line_endings_byte_order_mark_and_missing_final_newline() {
+    let text = format!("\u{feff}{}", VALID.replace("* MongoDB", "- MongoDB"))
+        .replace('\n', "\r\n")
+        .replace("## Considered Options\r\n", "## Considered Options\n");
+    let text = text.trim_end();
+    let dir = project(&[("adr/0001-x.md", text)]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--fix"])
+        .assert()
+        .stdout(predicate::str::contains("Fixed 1 problem."));
+    let fixed = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
+    assert_eq!(fixed, text.replace("- MongoDB", "* MongoDB"));
+}
+
+#[test]
+fn documents_without_fixes_are_not_written() {
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let leftover = "adr/.madrguard-0123456789abcdef.tmp";
+    let dir = project(&[
+        ("adr/0001-x.md", VALID),
+        ("adr/0002-y.md", &fixable),
+        // Of a killed run; no document and no unexpected file.
+        (leftover, "# A \n\n# B\n"),
+    ]);
+    let clean = dir.path().join("adr/0001-x.md");
+    let long_ago = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    let file = fs::OpenOptions::new().write(true).open(&clean);
+    file.expect("open").set_modified(long_ago).expect("time");
+    let modified = |path: &Path| fs::metadata(path).expect("file").modified().expect("time");
+    let expected = modified(&clean);
+
+    madrguard(dir.path())
+        .args(["check", "adr", "--fix"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("Fixed 1 problem."));
+    assert_eq!(modified(&clean), expected);
+    let kept = fs::read_to_string(dir.path().join(leftover)).expect("read");
+    assert_eq!(kept, "# A \n\n# B\n");
+}
+
+/// Runs `check adr -f json --fix`, which must fail; returns stderr.
+fn failing_fix(dir: &Path) -> String {
+    let assert = madrguard(dir)
+        .args(["check", "adr", "-f", "json", "--fix"])
+        .assert()
+        .code(2)
+        .stdout("");
+    String::from_utf8(assert.get_output().stderr.clone()).expect("UTF-8")
+}
+
+#[test]
+fn a_document_with_hard_links_is_not_fixed() {
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[("adr/0001-x.md", &fixable), ("adr/0002-y.md", &fixable)]);
+    let at = |path: &str| dir.path().join(path);
+    fs::hard_link(at("adr/0002-y.md"), at("shared.md")).expect("hard link");
+    let message = |fixes: &str| {
+        format!(
+            "error: cannot write `{}`: the file has 2 hard links, and replacing it would \
+             separate this one from the others; the existing file is unchanged; edit it by hand, \
+             or replace the hard links with copies or symbolic links; {fixes}\n",
+            dir.path().join("adr").join("0002-y.md").display()
+        )
+    };
+    let first = failing_fix(dir.path());
+    let second = failing_fix(dir.path());
+    // The temporary directory can have another spelling, for example on macOS.
+    let end = |message: String| message.split_once("`: ").expect("path").1.to_owned();
+    assert_eq!(end(first), end(message("1 fix was already applied")));
+    assert_eq!(end(second), end(message("no fixes were applied")));
+
+    let read = |path| fs::read_to_string(at(path)).expect("read");
+    assert_eq!(read("adr/0001-x.md"), VALID);
+    assert_eq!(read("adr/0002-y.md"), fixable);
+    assert_eq!(read("shared.md"), fixable);
+    assert_eq!(entries(&at("adr")), ["0001-x.md", "0002-y.md"]);
+}
+
+#[test]
+fn a_read_only_document_is_not_fixed() {
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[("adr/0001-x.md", &fixable)]);
+    let adr = dir.path().join("adr/0001-x.md");
+    let writable = fs::metadata(&adr).expect("file").permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&adr, read_only).expect("read-only");
+    if fs::OpenOptions::new().write(true).open(&adr).is_ok() {
+        eprintln!("not tested: this user may write protected files");
+        return;
+    }
+    let message = failing_fix(dir.path());
+    let still_read_only = fs::metadata(&adr).expect("file").permissions().readonly();
+    // Windows removes no read-only files.
+    fs::set_permissions(&adr, writable).expect("writable");
+    assert!(
+        message.ends_with("; the existing file is unchanged; no fixes were applied\n"),
+        "{message}"
+    );
+    assert!(still_read_only);
+    assert_eq!(fs::read_to_string(&adr).expect("read"), fixable);
+    assert_eq!(entries(&dir.path().join("adr")), ["0001-x.md"]);
+}
+
+/// Both paths lead to the same file: it is fixed once, and the second path does
+/// not look like a change by somebody else.
+#[cfg(unix)]
+#[test]
+fn a_document_checked_through_two_paths_is_fixed_once() {
+    use std::os::unix::fs::symlink;
+
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[("adr/0001-x.md", &fixable)]);
+    let link = dir.path().join("0001-x.md");
+    symlink("adr/0001-x.md", &link).expect("symbolic link");
+    symlink("adr", dir.path().join("linked")).expect("symbolic link");
+    madrguard(dir.path())
+        .args(["check", "0001-x.md", "adr", "linked/0001-x.md", "--fix"])
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("Fixed 1 problem."));
+    let adr = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
+    assert_eq!(adr, VALID);
+    assert!(link.is_symlink());
+}
+
+/// A limit of the file size makes the operating system refuse a part of the
+/// document, like a full disk.
+#[cfg(unix)]
+#[test]
+fn an_incomplete_document_never_appears() {
+    let long = VALID.replace("* PostgreSQL", "- PostgreSQL") + &"More text.\n".repeat(500);
+    let dir = project(&[("adr/0001-x.md", &long)]);
+    // Without the trap, exceeding the limit kills the process.
+    let script = "trap '' XFSZ; ulimit -f 1; exec \"$0\" check adr --fix";
+    Command::new("sh")
+        .current_dir(dir.path())
+        .args(["-c", script])
+        .arg(assert_cmd::cargo::cargo_bin!("madrguard"))
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains(
+            "a temporary file cannot be written in its directory",
+        ));
+    let adr = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
+    assert_eq!(adr, long);
+    assert_eq!(entries(&dir.path().join("adr")), ["0001-x.md"]);
+}
+
 #[test]
 fn organization_rules_use_the_full_directory_inventory() {
     let dir = project(&[

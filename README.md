@@ -121,6 +121,37 @@ ends with exit code 2. A few cases differ from writing the file directly:
 * If the process is killed, a file named `.madrguard-<16 hexadecimal digits>.tmp`
   can remain. It can be deleted.
 
+### Fixing files
+
+`--fix` writes the fixed ADR to a temporary file in the same directory first,
+which then takes the place of the original. An ADR therefore has its complete old
+or its complete new content, also if the disk is full or the run is interrupted.
+ADRs without fixes are not written.
+
+If an ADR cannot be fixed safely, it stays as it is, and the run ends with exit
+code 2. The message states how many fixes were already applied; these stay.
+
+* An ADR that was changed, deleted or replaced by something else since it was
+  analyzed is not written. The last comparison takes place immediately before
+  the replacement; only a change in the short moment between the two is lost.
+* Symbolic links stay, and the file they point to is fixed, also outside the
+  project.
+* An ADR with several hard links is refused, because replacing it would separate
+  it from the other names. Some file systems do not report hard links; there, the
+  other names keep the old content.
+* Read-only ADRs are refused, and so are ADRs in a directory that does not permit
+  new files and files mounted individually into a container.
+* On Windows, an ADR that another program has open usually cannot be replaced.
+  Close it there and run madrguard again.
+* On Unix, permissions are kept, and so are owner and group where the system
+  permits it. Access control lists, extended attributes and, on Windows,
+  attributes such as "hidden" and alternate data streams are not carried over; on
+  Windows, the ADR gets the permissions that its directory passes on.
+* After an interruption, for example with Ctrl+C, some ADRs can be fixed and
+  others not; run madrguard again. A file named
+  `.madrguard-<16 hexadecimal digits>.tmp` can remain. It is not checked and can
+  be deleted.
+
 ### Editors
 
 `madrguard lsp` is a language server. Editors with support for the Language

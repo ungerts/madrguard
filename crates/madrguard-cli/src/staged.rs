@@ -38,7 +38,8 @@ impl Staged {
         Self::fill(destination, |file| file.write_all(content))
     }
 
-    fn fill(
+    /// Like [`Staged::new`], with a function that writes the content.
+    pub(crate) fn fill(
         destination: &Path,
         write: impl FnOnce(&mut File) -> io::Result<()>,
     ) -> io::Result<Self> {
