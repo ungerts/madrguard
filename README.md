@@ -105,6 +105,22 @@ before fixes are applied and links are checked. Shell redirects such as
 `> report.json` are not protected: the shell empties the file before madrguard
 starts.
 
+The report is written to a temporary file next to its target first, so that the
+target contains a complete report or stays as it was. If writing fails, the run
+ends with exit code 2. A few cases differ from writing the file directly:
+
+* The new file replaces the old one: other hard links keep the old report, and
+  access control lists and other attributes are not carried over. On Unix,
+  permissions are kept, and so are owner and group where the system permits it.
+  Symbolic links stay, and the file they point to is replaced.
+* On Windows, a report that another program has open usually cannot be replaced.
+  Close it and run madrguard again.
+* If only the existing file can be written, for example in a directory without
+  permission for new files or a file mounted into a container, it is overwritten
+  in place. After an error, the old content is restored if possible.
+* If the process is killed, a file named `.madrguard-<16 hexadecimal digits>.tmp`
+  can remain. It can be deleted.
+
 ### Editors
 
 `madrguard lsp` is a language server. Editors with support for the Language
@@ -211,7 +227,7 @@ Then open <http://localhost:8000/>. See the
 |---|---|
 | `0` | No findings at or above the failure threshold (`--fail-on`, default `warning`) |
 | `1` | Findings at or above the failure threshold |
-| `2` | Invalid invocation, paths of different projects, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), an input that could not be analyzed (unreadable file, unsupported format), or every applicable check was skipped |
+| `2` | Invalid invocation, paths of different projects, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), an input that could not be analyzed (unreadable file, unsupported format), every applicable check was skipped, or the report could not be written |
 
 A check is skipped if facts it needs are unknown, for example the complete
 directory listing when a single file is checked. If other checks were performed,

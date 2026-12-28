@@ -10,6 +10,7 @@ pub mod network;
 mod output;
 pub mod render;
 mod selection;
+mod staged;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -36,8 +37,8 @@ pub mod exit {
     pub const VIOLATIONS: u8 = 1;
     /// Invalid invocation, paths of different projects, configuration error,
     /// no active rule, an input that could not be analyzed, no file to check
-    /// (unless `--allow-empty`), or applicable checks of which none could be
-    /// performed.
+    /// (unless `--allow-empty`), applicable checks of which none could be
+    /// performed, or a report that could not be written.
     pub const ERROR: u8 = 2;
 }
 
@@ -53,6 +54,22 @@ pub enum CliError {
     /// I/O failure.
     #[error("{0}")]
     Io(String),
+}
+
+impl CliError {
+    /// Adds how many fixes a run with `--fix` had applied before the error.
+    fn after_fixes(self, applied: usize) -> Self {
+        let add = |message: String| match applied {
+            0 => format!("{message}; no fixes were applied"),
+            1 => format!("{message}; 1 fix was already applied"),
+            n => format!("{message}; {n} fixes were already applied"),
+        };
+        match self {
+            CliError::Usage(message) => CliError::Usage(add(message)),
+            CliError::Config(message) => CliError::Config(add(message)),
+            CliError::Io(message) => CliError::Io(add(message)),
+        }
+    }
 }
 
 impl From<FsError> for CliError {
@@ -277,7 +294,14 @@ fn check<C: UrlChecker>(
     };
     let output = render::renderer(args.format).render(report, &ctx);
     match &output_file {
-        Some(target) => output::write(target, &output, args.force)?,
+        Some(target) => {
+            let written = output::write(target, &output, args.force);
+            if args.fix {
+                written.map_err(|e| e.after_fixes(fixes_applied))?;
+            } else {
+                written?;
+            }
+        }
         None => write_stdout(&output)?,
     }
     if args.format == CheckFormat::Gitlab {
