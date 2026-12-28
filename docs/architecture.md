@@ -130,14 +130,19 @@ CLI and the language server read the disk through `madrguard-fs`. The
 core depends on none of the other crates
 ([ADR 0002](decisions/0002-use-cargo-workspace.md)).
 
-| Crate | Depends on | Must not contain |
-|---|---|---|
-| `madrguard-core` | `pulldown-cmark`, `saphyr-parser`, `serde`, `thiserror`, `toml`, `globset`, `regex` | `std::fs`, `std::net`, printing, process exit, async runtimes, terminal or HTTP crates, JavaScript bindings |
-| `madrguard-fs` | core, `ignore`, `thiserror` | printing, network access, analysis logic |
-| `madrguard-lsp` | core, fs, `lsp-server`, `lsp-types`, `serde`, `serde_json`, `thiserror` | network access, writing to stdout, analysis logic |
-| `madrguard-server` | core, `clap` (program only), `axum`, `tower-http`, `tokio`, `jsonwebtoken`, `reqwest`, `serde`, `serde_json`, `toml`, `uuid`, `thiserror` | file system access except for reading the configuration file in `main.rs`, requests to addresses taken from documents, analysis logic |
-| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `same-file`, `tokio`, `serde`, `serde_json`, `thiserror` | HTTP server, analysis logic |
-| `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | file system or network access, analysis logic |
+| Crate | Depends on | Only in tests | Must not contain |
+|---|---|---|---|
+| `madrguard-core` | `pulldown-cmark`, `saphyr-parser`, `serde`, `thiserror`, `toml`, `globset`, `regex` | `serde_json` | `std::fs`, `std::net`, printing, process exit, async runtimes, terminal or HTTP crates, JavaScript bindings |
+| `madrguard-fs` | core, `ignore`, `thiserror` | `tempfile` | printing, network access, analysis logic |
+| `madrguard-lsp` | core, fs, `lsp-server`, `lsp-types`, `serde`, `serde_json`, `thiserror` | `tempfile` | network access, writing to stdout, analysis logic |
+| `madrguard-server` | core, `clap` (program only), `axum`, `tower-http`, `tokio`, `jsonwebtoken`, `reqwest`, `serde`, `serde_json`, `toml`, `uuid`, `thiserror` | `assert_cmd`, `aws-lc-rs`, `futures-core`, `jsonschema`, `predicates`, `serde_yaml_ng`, `tempfile`, `tower` | file system access except for reading the configuration file in `main.rs`, requests to addresses taken from documents, analysis logic |
+| `madrguard-cli` | core, fs, lsp, `clap`, `reqwest`, `same-file`, `tokio`, `serde`, `serde_json`, `thiserror` | `assert_cmd`, `insta`, `jsonschema`, `predicates`, `tempfile`, `toml` | HTTP server, analysis logic |
+| `madrguard-wasm` | core, `wasm-bindgen`, `serde-wasm-bindgen`, `serde` | `serde_json`, `wasm-bindgen-test` | file system or network access, analysis logic |
+
+The columns "Depends on" and "Only in tests" are complete, and a test compares
+them with the manifests; see [How the boundaries are
+enforced](#how-the-boundaries-are-enforced). No crate has a dependency of a build
+script; it would be marked with "(build script)".
 
 The core's WebAssembly compatibility is a decision of its own
 ([ADR 0008](decisions/0008-support-webassembly.md)) and is checked with
@@ -147,17 +152,35 @@ parsers can be replaced without breaking callers.
 
 ### How the boundaries are enforced
 
+The test `crates/madrguard-cli/tests/dependencies.rs` contains the rules for
+dependencies and runs with `cargo test --workspace`:
+
+* `RULES` lists the direct dependencies of each crate: normal ones, those for
+  tests and those for build scripts, including optional and platform-specific
+  ones. A dependency that is not listed, an entry that is not used, a crate
+  without rules and a difference to the table above fail.
+* `CORE_REACHES` lists everything that `madrguard-core` depends on, also
+  indirectly. It contains no async runtime, HTTP or terminal crate and no
+  JavaScript bindings. An update of `Cargo.lock` that brings another crate into
+  the core therefore fails until someone has looked at that crate.
+* `CLI_NEVER_REACHES` lists what the program `madrguard` must not contain, not
+  even indirectly ([ADR 0020](decisions/0020-provide-web-service-as-separate-executable.md)).
+* A new dependency needs an entry in `RULES` and in the table above, and a
+  justification in the pull request.
+* The test does not see Cargo features: they decide, for example, whether
+  `hyper` contains its server or `tokio` its file system access.
+
 `clippy.toml` in the directory of each crate lists the APIs that the crate must
 not use, with the reason for each. `cargo clippy --workspace --all-targets --
 -D warnings` rejects their use, also in tests.
 
 | Crate | Rejected by Clippy | Left to review |
 |---|---|---|
-| `madrguard-core` | File system, network, clock, environment, processes, stdin, stdout, stderr | Async runtimes, terminal and HTTP crates, JavaScript bindings (dependencies) |
+| `madrguard-core` | File system, network, clock, environment, processes, stdin, stdout, stderr | What permitted dependencies do |
 | `madrguard-fs` | Network, listening sockets, stdout, stderr | Analysis logic |
 | `madrguard-lsp` | Network, listening sockets, stdout (stderr is for logging) | Analysis logic |
 | `madrguard-server` | File system | Requests to addresses taken from documents, analysis logic |
-| `madrguard-cli` | Listening sockets, so that it cannot open a port ([ADR 0020](decisions/0020-provide-web-service-as-separate-executable.md)) | HTTP server crates (dependencies), analysis logic |
+| `madrguard-cli` | Listening sockets, so that it cannot open a port ([ADR 0020](decisions/0020-provide-web-service-as-separate-executable.md)) | Other HTTP server crates below permitted dependencies, analysis logic |
 | `madrguard-wasm` | File system, network | Access through JavaScript functions, analysis logic |
 
 * Clippy sees only the code of this workspace. What a dependency does, for
