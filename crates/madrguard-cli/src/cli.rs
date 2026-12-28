@@ -21,10 +21,11 @@ Examples:
 Exit codes:
   0  no findings at or above the failure threshold (--fail-on)
   1  findings at or above the failure threshold
-  2  invalid invocation, configuration error, no active rule (all selected rules
-     are ignored), an input that could not be analyzed, no ADR file found to
-     check (see --allow-empty), or every applicable check was skipped, for
-     example --select MG305 without --check-links";
+  2  invalid invocation, paths of different projects (see --config and --root),
+     configuration error, no active rule (all selected rules are ignored), an
+     input that could not be analyzed, no ADR file found to check (see
+     --allow-empty), or every applicable check was skipped, for example
+     --select MG305 without --check-links";
 
 /// madrguard: a linter for Architectural Decision Records (MADR).
 #[derive(Debug, Parser)]
@@ -91,13 +92,16 @@ pub struct CheckArgs {
     /// Configuration file [default: nearest madrguard.toml upwards from PATH,
     /// not beyond the root of the enclosing Git repository]. Replaces the
     /// project's own madrguard.toml. If FILE is outside the project, also pass
-    /// `--root`, which otherwise defaults to the directory of FILE.
+    /// `--root`, which otherwise defaults to the directory of FILE. Without
+    /// this option, all PATHs must lead to the same configuration.
     #[arg(long, value_name = "FILE")]
     pub config: Option<PathBuf>,
 
     /// Project root used for project-relative paths and `/`-links
     /// [default: directory of the configuration file, else nearest Git
-    /// repository root, else current directory].
+    /// repository root, else current directory]. All PATHs must be inside.
+    /// Does not select a configuration: to check PATHs of several projects in
+    /// one run, also pass `--config`.
     #[arg(long, value_name = "DIR")]
     pub root: Option<PathBuf>,
 

@@ -211,7 +211,7 @@ Then open <http://localhost:8000/>. See the
 |---|---|
 | `0` | No findings at or above the failure threshold (`--fail-on`, default `warning`) |
 | `1` | Findings at or above the failure threshold |
-| `2` | Invalid invocation, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), an input that could not be analyzed (unreadable file, unsupported format), or every applicable check was skipped |
+| `2` | Invalid invocation, paths of different projects, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), an input that could not be analyzed (unreadable file, unsupported format), or every applicable check was skipped |
 
 A check is skipped if facts it needs are unknown, for example the complete
 directory listing when a single file is checked. If other checks were performed,
@@ -242,7 +242,8 @@ generated from the rule registry (`madrguard rules --format markdown`).
 
 madrguard reads `madrguard.toml` from the checked path or its nearest parent
 directory, but does not look beyond the root of the Git repository that
-contains the checked path. All settings are optional:
+contains the checked path. All paths of a run must
+[belong to the same project](docs/configuration.md). All settings are optional:
 
 ```toml
 [lint]

@@ -276,7 +276,7 @@ How each adapter answers the requirements:
 
 | Step | `madrguard-cli` | `madrguard-wasm` caller |
 |---|---|---|
-| Configuration | `madrguard.toml` found upward from the first path; CLI flags override | TOML text or object passed in `WorkspaceInput.config` |
+| Configuration | `madrguard.toml` found upward from the paths, which must share one; CLI flags override | TOML text or object passed in `WorkspaceInput.config` |
 | Lint targets | `.gitignore`-aware walk filtered by `files.*`, or explicit files, or stdin | `WorkspaceInput.targets` |
 | `paths` | Exact-case lookup in cached directory listings | `files`, `directories`, `missing` |
 | `documents` | Read from disk and added as supporting documents | `supporting` |
@@ -657,7 +657,7 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | Module | Responsibility |
 |---|---|
 | `cli` | `clap` definitions for `check`, `rules`, `explain` and `lsp` |
-| `project` (fs) | Configuration discovery (`madrguard.toml` upward from the first path, or `--config`), root resolution (`--root`), conversion between native paths and `RelPath` |
+| `project` (fs) | Configuration discovery (`madrguard.toml` upward from each path, or `--config`), root resolution (`--root`), check that all paths of a run share both, compared by resolved path, conversion between native paths and `RelPath` |
 | `load` (fs) | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
 | `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
@@ -667,9 +667,10 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 
 The `check` command:
 
-1. Loads the project configuration and applies CLI overrides (`--select`,
-   `--ignore`, `--fail-on`, `--check-links`), then validates it through
-   `Linter::new`. A configuration without any active rule is valid for the core
+1. Resolves the project that all paths share, independently of their order.
+   Paths of different projects are an error. Loads its configuration and applies
+   CLI overrides (`--select`, `--ignore`, `--fail-on`, `--check-links`), then
+   validates it through `Linter::new`. A configuration without any active rule is valid for the core
    but an error here, also with `--allow-empty`.
 2. Discovers lint targets, or reads one document from stdin under
    `--stdin-filename`. Finding no file is an error unless `--allow-empty`.

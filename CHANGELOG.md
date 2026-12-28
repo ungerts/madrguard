@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `check` ends with exit code 2 if its paths belong to different projects, that
+  is, if they lead to different configuration files or project roots. The
+  message names them and suggests separate runs, or `--config` together with
+  `--root`. Previously, the first path determined the configuration for all
+  paths, so the result depended on their order. This also affects runs with
+  `--root` alone if the paths have different configuration files.
 - `check` ends with exit code 2 instead of 0 if every applicable check was
   skipped, for example `--select MG503` for a single file, and names the rules
   and a reason on stderr. This includes `--select MG305` without `--check-links`
@@ -47,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The order of the paths no longer changes the result of `check` or the path
+  named in an error message. Paths that reach the same project through different
+  spellings, such as symbolic links, can be checked together.
 - `check` without any active rule, for example `--select MG401` with
   `ignore = ["MG401"]` in `madrguard.toml`, ends with exit code 2 instead of 0
   and names the settings that cancel each other out. Previously, it reported

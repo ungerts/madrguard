@@ -14,7 +14,7 @@ mod selection;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use clap::Parser;
 use madrguard_core::{
@@ -34,9 +34,10 @@ pub mod exit {
     pub const SUCCESS: u8 = 0;
     /// Findings at or above the failure threshold.
     pub const VIOLATIONS: u8 = 1;
-    /// Invalid invocation, configuration error, no active rule, an input that
-    /// could not be analyzed, no file to check (unless `--allow-empty`), or
-    /// applicable checks of which none could be performed.
+    /// Invalid invocation, paths of different projects, configuration error,
+    /// no active rule, an input that could not be analyzed, no file to check
+    /// (unless `--allow-empty`), or applicable checks of which none could be
+    /// performed.
     pub const ERROR: u8 = 2;
 }
 
@@ -159,19 +160,14 @@ fn check<C: UrlChecker>(
         .stdin_filename
         .as_ref()
         .map(|p| project::absolute(cwd, p));
-    let paths: Vec<PathBuf> = if uses_stdin {
-        Vec::new()
+    let (config, root) = (args.config.as_deref(), args.root.as_deref());
+    // Before the first side effect: all paths have to belong to one project.
+    let (project, paths) = if uses_stdin {
+        let start = stdin_path.as_deref().unwrap_or(cwd);
+        (project::load(cwd, start, config, root)?, Vec::new())
     } else {
-        args.paths
-            .iter()
-            .map(|p| project::absolute(cwd, p))
-            .collect()
+        project::load_shared(cwd, &args.paths, config, root)?
     };
-    let start = stdin_path
-        .clone()
-        .or_else(|| paths.first().cloned())
-        .unwrap_or_else(|| cwd.to_path_buf());
-    let project = project::load(cwd, &start, args.config.as_deref(), args.root.as_deref())?;
 
     // Explicit CLI overrides have the highest precedence.
     let mut config = project.config.clone();
