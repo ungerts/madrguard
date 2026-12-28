@@ -30,7 +30,7 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
     if !ctx.config.organization.require_contiguous_numbers {
-        return;
+        return sink.not_applicable();
     }
     let width = ctx.config.organization.number_width;
     for dir in listed_adr_directories(ctx, sink) {

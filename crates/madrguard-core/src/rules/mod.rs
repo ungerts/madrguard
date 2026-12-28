@@ -425,11 +425,19 @@ pub struct Skip {
     pub reason: String,
 }
 
-/// Collects the output of one rule.
+/// Collects the output of one run of a rule: on one document, or on the
+/// workspace.
+///
+/// A run that records nothing counts as performed without findings. A rule
+/// that can skip, or that may have nothing to judge, says so with
+/// [`Sink::performed`] and [`Sink::not_applicable`].
 #[derive(Debug, Default)]
 pub struct Sink {
     pub(crate) findings: Vec<Finding>,
     pub(crate) skipped: Vec<Skip>,
+    pub(crate) unvalidated: bool,
+    performed: bool,
+    not_applicable: bool,
 }
 
 impl Sink {
@@ -445,6 +453,32 @@ impl Sink {
             span,
             reason: reason.into(),
         });
+    }
+
+    /// Records that something was judged, although the run may skip other
+    /// parts, such as one of several links. Findings imply it.
+    pub fn performed(&mut self) {
+        self.performed = true;
+    }
+
+    /// Records that there is nothing to judge, for example no link, unless
+    /// the run also records a finding, a skip or a performed part.
+    pub fn not_applicable(&mut self) {
+        self.not_applicable = true;
+    }
+
+    /// Records that the rule needs external validation, which the caller did
+    /// not perform ([`ResourceResults::disabled`]). This is not a skipped
+    /// check in the report: the caller did not ask for the validation.
+    pub fn unvalidated(&mut self) {
+        self.unvalidated = true;
+    }
+
+    /// Whether the run judged anything.
+    pub(crate) fn has_performed(&self) -> bool {
+        self.performed
+            || !self.findings.is_empty()
+            || (self.skipped.is_empty() && !self.unvalidated && !self.not_applicable)
     }
 }
 

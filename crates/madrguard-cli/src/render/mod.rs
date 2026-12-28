@@ -39,6 +39,9 @@ pub struct RenderContext<'a> {
     pub verbose: bool,
     /// Number of fixes applied by `--fix`.
     pub fixes_applied: usize,
+    /// Whether no applicable check could be performed
+    /// ([`madrguard_core::Analysis::all_skipped`]).
+    pub all_skipped: bool,
 }
 
 impl RenderContext<'_> {

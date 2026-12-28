@@ -211,7 +211,15 @@ Then open <http://localhost:8000/>. See the
 |---|---|
 | `0` | No findings at or above the failure threshold (`--fail-on`, default `warning`) |
 | `1` | Findings at or above the failure threshold |
-| `2` | Invalid invocation, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), or an input that could not be analyzed (unreadable file, unsupported format) |
+| `2` | Invalid invocation, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), an input that could not be analyzed (unreadable file, unsupported format), or every applicable check was skipped |
+
+A check is skipped if facts it needs are unknown, for example the complete
+directory listing when a single file is checked. If other checks were performed,
+the exit code depends on their findings, and the summary names the number of
+skipped checks. If none was performed, nothing was judged, so the run fails; the
+same applies to `--select MG305` without `--check-links` if there are external
+links to check. [Result of a run](docs/configuration.md#result-of-a-run) lists
+every case.
 
 Malformed ADR content (broken YAML, missing sections) is reported as
 findings, not as an operational error.
@@ -428,7 +436,8 @@ compares the merge request with the report of the target branch.
 * Paths are relative to the Git repository, also if `madrguard.toml` lives in
   a subdirectory.
 * Skipped checks are not part of the report. Inputs that could not be analyzed
-  are printed to stderr, and the job fails with exit code 2.
+  are printed to stderr, and the job fails with exit code 2, as it does if every
+  applicable check was skipped.
 * Prefer `--output` to a shell redirect: Windows PowerShell may add a byte
   order mark, which GitLab rejects.
 * The container image `ghcr.io/ungerts/madrguard` contains no shell and

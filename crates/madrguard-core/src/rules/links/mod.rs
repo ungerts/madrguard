@@ -52,6 +52,7 @@ pub(super) fn need_paths(
 /// Reports missing local targets of the given kind; unknown targets are
 /// recorded as skipped checks.
 pub(super) fn check_paths(ctx: &DocumentContext<'_>, sink: &mut Sink, root_relative: bool) {
+    sink.not_applicable(); // Unless there is such a link.
     for (link, target) in classified(ctx) {
         let LinkTarget::Local {
             path,
@@ -65,7 +66,7 @@ pub(super) fn check_paths(ctx: &DocumentContext<'_>, sink: &mut Sink, root_relat
             continue;
         }
         match ctx.workspace.existence(&path) {
-            Existence::Exists(_) => {}
+            Existence::Exists(_) => sink.performed(),
             Existence::Missing => sink.report(missing(ctx, link, &path, root_relative)),
             Existence::Unknown => sink.skip(
                 ctx.path().clone(),

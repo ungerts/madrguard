@@ -29,7 +29,9 @@ Decision Records.
 * Adding a rule: follow `CONTRIBUTING.md`; the engine must not change.
 * Rule IDs and names are stable; never reuse or renumber them.
 * Rules are pure and deterministic; report unknown facts as skipped checks,
-  not as violations.
+  not as violations. A rule that can skip also records what it judged
+  (`sink.performed()`) and when there is nothing to judge
+  (`sink.not_applicable()`): `check` fails if every applicable check was skipped.
 * Format-independent rules read `ctx.adr()`; Markdown-specific rules read
   `ctx.markdown()` and use `MADR_ONLY`; YADR-specific rules read
   `ctx.yadr()` and use `YADR_ONLY`.
@@ -70,6 +72,7 @@ Decision Records.
    |---|---|
    | Wording of a diagnostic message | 0017 |
    | Dates or the current time | 0015 |
+   | Skipped checks, exit codes of `check` | 0003, 0022 |
    | Parsers, limits, untrusted documents | 0020 |
    | Anything that may access the network | 0009, 0018, 0020 |
    | Positions, spans, columns | 0007, 0014, 0018 |

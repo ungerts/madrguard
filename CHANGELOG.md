@@ -29,9 +29,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `lint.select` that `lint.ignore` cancels completely.
 - `check` warns on stderr about an entry of `--select` that has no effect
   because all its rules are ignored.
+- `Linter::analyze` in `madrguard-core` returns the report together with whether
+  every applicable check was skipped.
 
 ### Changed
 
+- `check` ends with exit code 2 instead of 0 if every applicable check was
+  skipped, for example `--select MG503` for a single file, and names the rules
+  and a reason on stderr. This includes `--select MG305` without `--check-links`
+  if there are external links to check. Runs in which any check was performed
+  keep their exit code, and rules that are not applicable are no error. The
+  report formats are unchanged. `docs/configuration.md` lists every case.
 - Project and file discovery moved from `madrguard-cli` to the new crate
   `madrguard-fs`. The behavior of the CLI is unchanged.
 - YAML nested more than 100 levels deep, and YAML whose aliases repeat more than

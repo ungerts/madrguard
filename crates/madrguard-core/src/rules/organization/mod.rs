@@ -132,6 +132,9 @@ pub(super) fn listed_adr_directories(
         );
         sink.skip(dir.path, None, reason);
     }
+    if !listed.is_empty() {
+        sink.performed();
+    }
     listed
 }
 

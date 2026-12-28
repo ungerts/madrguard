@@ -57,7 +57,7 @@ pub mod workspace;
 pub use config::{Config, ConfigError};
 pub use date::CalendarDate;
 pub use diagnostics::{Diagnostic, Fix, Report, Severity, TextEdit, apply_fixes};
-pub use engine::Linter;
+pub use engine::{Analysis, Linter};
 pub use formats::InputFormat;
 pub use resources::{Requirements, ResourceOutcome, ResourceResults};
 pub use source::{RelPath, SourceDocument, Span};

@@ -59,7 +59,10 @@ checkers and a local HTTP server.
 
    Format-independent rules should use `ctx.adr()` so that they work for
    future formats. Rules that need file system or network facts declare them
-   in `needs` and report unknown facts with `sink.skip(...)`.
+   in `needs` and report unknown facts with `sink.skip(...)`. A rule that can
+   skip also calls `sink.performed()` for the parts it judged, such as one of
+   several links, and `sink.not_applicable()` if there is nothing to judge;
+   otherwise, `check` cannot tell whether every applicable check was skipped.
 3. **Declare the module** in the category's `mod.rs` and **add one line** to
    `REGISTRY` in `rules/mod.rs` (keep it sorted by ID).
 4. **Write tests** in the rule file using `rules::testing` helpers: a valid

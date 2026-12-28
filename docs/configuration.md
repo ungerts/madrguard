@@ -28,6 +28,35 @@ with code 2 before it reads any ADR, and names the settings responsible.
 `--select` that is cancelled completely only causes a warning on stderr, which
 `--quiet` suppresses.
 
+## Result of a run
+
+A *check* is one active rule applied to one document or, for the organization
+rules (MG5xx), to the ADR directories. It is *applicable* if the rule supports
+the document's format, is not switched off by its settings, and finds something
+to judge: MG305 needs an external link, MG207 a review date. It is *skipped* if none of it can be judged because facts are unknown.
+
+The first matching row determines the exit code of `check`:
+
+| Case | Example | Exit code |
+|---|---|---|
+| Invalid invocation or configuration | `--select MG999` | 2 |
+| No active rule, also with `--allow-empty` | `--select MG401 --ignore MG401` | 2 |
+| No ADR file to check | an empty directory | 2, or 0 with `--allow-empty` |
+| An input could not be analyzed | a file that is not valid UTF-8 | 2 |
+| Findings at or above `--fail-on`, with or without skipped checks | a missing title | 1 |
+| Every applicable check was skipped | a single file with `--select MG503` | 2 |
+| Every applicable check needs the network, but link checks are off | `--select MG305` without `--check-links`, with an external link | 2 |
+| Some checks were skipped, others performed; no findings at or above `--fail-on` | a single file with the default rules | 0 |
+| No check was applicable | `--select yadr-syntax` on a MADR document | 0 |
+| All applicable checks were performed; no findings at or above `--fail-on` | | 0 |
+
+If every applicable check was skipped, `check` names the rules and a reason on
+stderr, for every output format and also with `--quiet`. The report is written
+as usual, also with `--output`. `--fail-on` and `--allow-empty` do not change
+this case. With other checks performed, link checks that are off are not
+mentioned, because they are opt-in
+([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
+
 ## `[lint]`
 
 | Key | Default | Description |
