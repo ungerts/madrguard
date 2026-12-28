@@ -1,10 +1,28 @@
 # Configuration
 
 madrguard is configured with a `madrguard.toml` file. Without `--config`, the
-file is searched in the directory of the first checked path and its parents.
+file is searched in the directory of each checked path and its parents.
 The search stops at the first directory that contains `.git` (a directory, or
 a file for worktrees and submodules): a nested repository, such as a vendored
 project or a submodule, never uses the configuration of an enclosing project.
+
+One run checks one project: all paths must lead to the same configuration file
+and project root. The root is the directory of the configuration file, otherwise
+the nearest Git repository root, otherwise the current directory. The order of
+the paths does not matter, and different spellings of a path, such as relative
+paths and symbolic links, are recognized. If the paths belong to different
+projects, `check` exits with code 2 before it reads any ADR and names the paths,
+roots and configuration files involved. This also applies if one path contains
+the other, as in `check . a` where `a` has a `madrguard.toml` of its own. Either
+
+* run `check` separately for each project, or
+* pass `--config` together with a `--root` that contains all paths. This
+  configuration then applies to all paths, and their own ones are ignored.
+
+`--config` alone makes the directory of the given file the root. `--root` alone
+only replaces the root: paths with different configuration files remain an error,
+while paths without any are accepted, also from several Git repositories. Paths
+outside the root are always an error.
 
 If the given paths contain no ADR file to check (for example because
 `files.include` does not match them), madrguard exits with code 2 instead of
@@ -40,6 +58,7 @@ The first matching row determines the exit code of `check`:
 | Case | Example | Exit code |
 |---|---|---|
 | Invalid invocation or configuration | `--select MG999` | 2 |
+| Paths of different projects | `a` and `b`, if only `a` contains a `madrguard.toml` | 2 |
 | No active rule, also with `--allow-empty` | `--select MG401 --ignore MG401` | 2 |
 | No ADR file to check | an empty directory | 2, or 0 with `--allow-empty` |
 | An input could not be analyzed | a file that is not valid UTF-8 | 2 |

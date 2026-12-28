@@ -17,7 +17,8 @@ use thiserror::Error;
 /// Errors of project and file discovery.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FsError {
-    /// A given path is missing, of the wrong kind, or outside the project.
+    /// A given path is missing, of the wrong kind, or outside the project, or
+    /// the given paths belong to different projects.
     #[error("{0}")]
     Path(String),
     /// Invalid configuration.

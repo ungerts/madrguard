@@ -1247,6 +1247,183 @@ fn config_discovery_stops_at_the_git_repository_boundary() {
         .stdout(predicate::str::contains("MG109"));
 }
 
+/// All orders of `items`.
+fn permutations<'a>(items: &[&'a str]) -> Vec<Vec<&'a str>> {
+    if items.is_empty() {
+        return vec![Vec::new()];
+    }
+    let mut all = Vec::new();
+    for i in 0..items.len() {
+        let mut rest = items.to_vec();
+        let first = rest.remove(i);
+        for mut tail in permutations(&rest) {
+            tail.insert(0, first);
+            all.push(tail);
+        }
+    }
+    all
+}
+
+/// Runs `check` with every order of `paths`, expects the same result each time
+/// and returns exit code, stdout and stderr.
+fn check_permutations(dir: &Path, paths: &[&str], args: &[&str]) -> (i32, String, String) {
+    let mut results = permutations(paths).into_iter().map(|paths| {
+        let assert = madrguard(dir).arg("check").args(paths).args(args).assert();
+        let output = assert.get_output();
+        (
+            output.status.code().expect("exit code"),
+            String::from_utf8(output.stdout.clone()).expect("UTF-8"),
+            String::from_utf8(output.stderr.clone()).expect("UTF-8"),
+        )
+    });
+    let first = results.next().expect("one permutation");
+    for other in results {
+        assert_eq!(first, other, "{paths:?} {args:?}");
+    }
+    first
+}
+
+/// The example of issue #9: `a` has a configuration, `b` has none, and both
+/// have a fixable finding and an external link.
+fn two_projects(link: &str) -> TempDir {
+    let text = VALID.replace("* PostgreSQL", "- PostgreSQL") + &format!("\nSee <{link}>.\n");
+    project(&[
+        ("a/madrguard.toml", "[lint]\nignore = [\"MG401\"]\n"),
+        ("a/adr/0001-x.md", &text),
+        ("b/adr/0001-x.md", &text),
+        (
+            "all.toml",
+            "[links]\nallow_private_hosts = true\nmax_retries = 0\n",
+        ),
+        ("report.json", "old"),
+    ])
+}
+
+#[test]
+fn paths_of_different_projects_conflict_in_any_order() {
+    let dir = two_projects("http://127.0.0.1:9/x");
+    // The program sees the resolved current directory (macOS: `/private/var`).
+    let root = if cfg!(windows) {
+        dir.path().to_path_buf()
+    } else {
+        dir.path().canonicalize().expect("resolve")
+    };
+    let at = |path: &str| {
+        let path = path
+            .split('/')
+            .fold(root.clone(), |dir, name| dir.join(name));
+        path.display().to_string()
+    };
+    let expected = format!(
+        "error: the paths belong to different projects, but one run checks a single project:\n  \
+         project root `{}`, no configuration file:\n    `{}`\n  \
+         project root `{}`, configuration `{}`:\n    `{}`\n\
+         run madrguard separately for each project, or pass --config together with a --root \
+         that contains all paths\n",
+        root.display(),
+        at("b/adr"),
+        at("a"),
+        at("a/madrguard.toml"),
+        at("a/adr"),
+    );
+    let absolute = at("b/adr");
+    for paths in [
+        &["a/adr", "b/adr"][..],
+        &["a/adr", "b/adr", "a/adr"],
+        &["./a/adr", "b/../b/adr/", &absolute],
+    ] {
+        for args in [
+            &[][..],
+            &["--quiet", "--allow-empty", "-f", "json"],
+            &["--fix"],
+            &["-o", "new.json", "--fix"],
+            &["-o", "report.json", "--force", "--fix"],
+        ] {
+            let result = check_permutations(dir.path(), paths, args);
+            assert_eq!(result, (2, String::new(), expected.clone()));
+        }
+    }
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).expect("read");
+    assert!(read("a/adr/0001-x.md").contains("- PostgreSQL"));
+    assert!(read("b/adr/0001-x.md").contains("- PostgreSQL"));
+    assert_eq!(read("report.json"), "old");
+    assert!(!dir.path().join("new.json").exists());
+}
+
+#[test]
+fn conflicts_are_found_before_network_access() {
+    let (base, handle) = serve(1);
+    let dir = two_projects(&format!("{base}/ok"));
+    // Without the conflict, either configuration would allow the request.
+    for config in ["a/madrguard.toml", "b/madrguard.toml"] {
+        fs::copy(dir.path().join("all.toml"), dir.path().join(config)).expect("copy");
+    }
+    let (code, _, stderr) = check_permutations(dir.path(), &["a", "b"], &["--check-links"]);
+    assert_eq!(code, 2);
+    assert!(!stderr.contains("Checking"), "{stderr}");
+    // The server answers in order: the first request is the marker.
+    let mut stream =
+        std::net::TcpStream::connect(base.trim_start_matches("http://")).expect("connect");
+    stream
+        .write_all(b"GET /marker HTTP/1.1\r\n\r\n")
+        .expect("send");
+    assert_eq!(handle.join().expect("server"), ["GET /marker HTTP/1.1"]);
+}
+
+#[test]
+fn explicit_configuration_and_root_resolve_conflicts() {
+    let dir = two_projects("http://127.0.0.1:9/x");
+    let both = ["a/adr", "b/adr"];
+    let check = |args: &[&str]| check_permutations(dir.path(), &both, args);
+    for args in [
+        &["--config", "all.toml", "--root", ".", "-f", "errorformat"][..],
+        &["--config", "all.toml", "-f", "errorformat"],
+    ] {
+        let (code, stdout, _) = check(args);
+        assert_eq!(code, 1, "{stdout}");
+        assert!(stdout.contains("a/adr/0001-x.md:") && stdout.contains("b/adr/0001-x.md:"));
+    }
+    // Neither option makes paths outside the root acceptable.
+    for args in [
+        &["--config", "a/madrguard.toml"][..],
+        &["--config", "all.toml", "--root", "a"],
+        &["--root", "a"],
+    ] {
+        let (code, _, stderr) = check(args);
+        assert_eq!(code, 2);
+        assert!(stderr.contains("is outside the project root"), "{stderr}");
+    }
+    // The root alone does not decide which configuration applies.
+    let (code, _, stderr) = check(&["--root", "."]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("different projects"), "{stderr}");
+}
+
+#[test]
+fn paths_of_one_project_work_in_any_order() {
+    let marker = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[
+        ("adr/0001-x.md", &marker),
+        ("docs/adr/0001-y.md", VALID),
+        ("a/madrguard.toml", "[lint]\nignore = [\"MG401\"]\n"),
+        ("a/adr/0001-x.md", &marker),
+        ("a/more/0001-x.md", &marker),
+    ]);
+    // No configuration, one repository; directories and files, with duplicates.
+    let paths = ["adr", "docs/adr/0001-y.md", "docs", "./adr/0001-x.md"];
+    let (code, stdout, _) = check_permutations(dir.path(), &paths, &["-f", "json"]);
+    assert_eq!(code, 1);
+    assert!(stdout.contains("\"documents_checked\": 2"), "{stdout}");
+    // One configuration.
+    let paths = ["a/adr", "a/more/0001-x.md", "a"];
+    let (code, stdout, _) = check_permutations(dir.path(), &paths, &[]);
+    assert_eq!(code, 0, "{stdout}");
+    // Other errors do not depend on the order either.
+    let (code, _, stderr) = check_permutations(dir.path(), &["a", "typo", "gone"], &[]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("gone` does not exist"), "{stderr}");
+}
+
 #[test]
 fn no_files_to_check_is_an_error_unless_allowed() {
     let dir = project(&[
@@ -1601,6 +1778,8 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
         ("broken/0001-x.yaml", "title: [x\n"),
         ("broken/0002-y.md", VALID),
         ("mixed/0001-x.md", VALID),
+        ("own/madrguard.toml", ""),
+        ("own/0001-x.md", VALID),
         (
             "yadr.toml",
             "[files]\nformats = [\"madr\", \"yadr\"]\ninclude = [\"**/*.md\", \"**/*.yaml\"]\n",
@@ -1618,6 +1797,14 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
     let rows: &[(&str, i32, &str, &str)] = &[
         // Invalid invocation or configuration.
         ("adr --select MG999", 2, "", "unknown rule selector"),
+        // Paths of different projects.
+        ("adr own", 2, "", "the paths belong to different projects"),
+        (
+            "own adr --allow-empty",
+            2,
+            "",
+            "the paths belong to different projects",
+        ),
         // No active rule; also with --allow-empty.
         ("adr --select MG401 --ignore MG401", 2, "", no_rule),
         (
