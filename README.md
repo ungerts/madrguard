@@ -77,6 +77,9 @@ madrguard check docs/decisions --fix
 # Validate external links over the network (opt-in)
 madrguard check docs/decisions --check-links
 
+# Check content from stdin; checks that need its path are skipped
+cat draft.md | madrguard check -
+
 # Check content from stdin under a logical file name
 cat draft.md | madrguard check - --stdin-filename docs/decisions/0012-draft.md
 

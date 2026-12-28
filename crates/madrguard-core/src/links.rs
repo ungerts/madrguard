@@ -8,7 +8,7 @@
 use serde::Serialize;
 
 use crate::model::{AdrId, Reference, ReferenceTarget};
-use crate::source::{RelPath, Span};
+use crate::source::{RelPath, SourceDocument, Span};
 
 /// Link syntax kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -35,13 +35,14 @@ pub struct Link {
     pub reference_style: bool,
 }
 
-/// The references of an ADR at `from`, built from its links: external URLs,
-/// other ADRs (numbered files in an ADR format) and other local files.
-pub(crate) fn references(links: &[Link], from: &RelPath) -> Vec<Reference> {
+/// The references of an ADR, built from its links: external URLs, other ADRs
+/// (numbered files in an ADR format) and other local files. Links that cannot
+/// be resolved because the document's path is unknown are left out.
+pub(crate) fn references(links: &[Link], document: &SourceDocument) -> Vec<Reference> {
     links
         .iter()
         .filter_map(|link| {
-            let target = match classify(&link.destination, from) {
+            let target = match classify_in(&link.destination, document).ok()? {
                 LinkTarget::External(url) => ReferenceTarget::External { url },
                 LinkTarget::Local { path, .. } => {
                     let is_adr = path
@@ -155,11 +156,7 @@ pub fn classify(destination: &str, document: &RelPath) -> LinkTarget {
         return LinkTarget::Unchecked;
     }
 
-    let (path_part, anchor) = match dest.split_once('#') {
-        Some((p, a)) => (p, Some(percent_decode(a))),
-        None => (dest, None),
-    };
-    let path_part = path_part.split_once('?').map_or(path_part, |(p, _)| p);
+    let (path_part, anchor) = split_local(dest);
     if path_part.contains('\\') {
         return LinkTarget::NonPortable(NonPortableKind::Backslash);
     }
@@ -180,6 +177,60 @@ pub fn classify(destination: &str, document: &RelPath) -> LinkTarget {
         },
         Err(_) => LinkTarget::OutsideProject(decoded),
     }
+}
+
+/// A relative destination in a document whose path is unknown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UnresolvedTarget {
+    /// The path as written, percent-decoded.
+    pub path: String,
+    /// Fragment after `#`, percent-decoded.
+    pub anchor: Option<String>,
+}
+
+/// Like [`classify`], for a document whose path may be unknown.
+///
+/// # Errors
+///
+/// Returns [`UnresolvedTarget`] for a relative destination if the path of
+/// `document` is unknown: neither its target nor whether it stays inside the
+/// project can be determined.
+pub(crate) fn classify_in(
+    destination: &str,
+    document: &SourceDocument,
+) -> Result<LinkTarget, UnresolvedTarget> {
+    let Some(path) = document.known_path() else {
+        // The result does not depend on the directory, except for these two.
+        return match classify(destination, &RelPath::root()) {
+            LinkTarget::Local {
+                root_relative: false,
+                ..
+            } => Err(unresolved(destination)),
+            LinkTarget::OutsideProject(path) if !path.starts_with('/') => {
+                Err(unresolved(destination))
+            }
+            target => Ok(target),
+        };
+    };
+    Ok(classify(destination, path))
+}
+
+fn unresolved(destination: &str) -> UnresolvedTarget {
+    let (path, anchor) = split_local(destination.trim());
+    UnresolvedTarget {
+        path: percent_decode(path),
+        anchor,
+    }
+}
+
+/// Splits a local destination into its path as written, without query, and
+/// its decoded fragment.
+fn split_local(dest: &str) -> (&str, Option<String>) {
+    let (path, anchor) = match dest.split_once('#') {
+        Some((p, a)) => (p, Some(percent_decode(a))),
+        None => (dest, None),
+    };
+    (path.split_once('?').map_or(path, |(p, _)| p), anchor)
 }
 
 fn scheme(dest: &str) -> Option<&str> {
@@ -319,6 +370,48 @@ mod tests {
             classify("../../../x.md", &doc()),
             LinkTarget::OutsideProject(_)
         ));
+    }
+
+    #[test]
+    fn relative_paths_need_the_path_of_the_document() {
+        let text = |path| SourceDocument::new(path, "");
+        let unnamed = SourceDocument::without_path(doc(), "");
+        for (destination, path, anchor) in [
+            ("0002-y.md", "0002-y.md", None),
+            ("./a%20b.md?raw=true#c%20d", "./a b.md", Some("c d")),
+            ("../../../../x.md#y", "../../../../x.md", Some("y")),
+            ("?raw=true", "", None),
+        ] {
+            assert_eq!(
+                classify_in(destination, &unnamed),
+                Err(UnresolvedTarget {
+                    path: path.to_owned(),
+                    anchor: anchor.map(str::to_owned),
+                })
+            );
+            assert_eq!(
+                classify_in(destination, &text(doc())),
+                Ok(classify(destination, &doc()))
+            );
+        }
+        // Everything else is independent of the document's location.
+        for destination in [
+            "",
+            "#x",
+            "/README.md#x",
+            "/../x.md",
+            "https://example.org/x",
+            "mailto:a@b.c",
+            "//cdn.example.org/x",
+            "C:\\x.md",
+            "~/x.md",
+            "images\\a.png",
+        ] {
+            assert_eq!(
+                classify_in(destination, &unnamed),
+                Ok(classify(destination, &doc()))
+            );
+        }
     }
 
     #[test]

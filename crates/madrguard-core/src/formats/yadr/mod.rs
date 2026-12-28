@@ -51,12 +51,15 @@ pub fn parse(document: &SourceDocument) -> ParsedDocument {
         yaml: yaml::parse(&text[base..], base),
         links: Vec::new(),
     };
-    let id = document.path().file_name().and_then(AdrId::from_file_name);
+    let id = document
+        .known_path()
+        .and_then(|p| p.file_name())
+        .and_then(AdrId::from_file_name);
     let (adr, complete) = match syntax.root() {
         Some(root) if syntax.yaml.error.is_none() => {
             let found = links::extract(text, root);
             let mut adr = normalize(id, root);
-            adr.references = references(&found, document.path());
+            adr.references = references(&found, document);
             syntax.links = found;
             (adr, true)
         }

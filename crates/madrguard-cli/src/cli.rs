@@ -16,6 +16,7 @@ Examples:
   madrguard check docs/decisions --select MG1,MG2 --ignore MG113
   madrguard check docs/decisions --check-links
   madrguard check docs/decisions --fix
+  cat draft.md | madrguard check -
   cat 0007-use-rust.md | madrguard check - --stdin-filename docs/decisions/0007-use-rust.md
   cat draft.md | madrguard check - --root ../shop --stdin-filename docs/decisions/0008-draft.md
 
@@ -86,7 +87,9 @@ pub enum RulesFormat {
 /// Arguments of `check`.
 #[derive(Debug, Args)]
 pub struct CheckArgs {
-    /// Files or directories to check; `-` reads one document from stdin.
+    /// Files or directories to check; `-` reads one document from stdin. Its
+    /// format follows from `--stdin-filename`; without it, the document is read
+    /// as MADR (Markdown).
     #[arg(required = true, value_name = "PATH")]
     pub paths: Vec<PathBuf>,
 
@@ -153,7 +156,9 @@ pub struct CheckArgs {
 
     /// Path under which the document read from stdin is checked; the file need
     /// not exist. A relative PATH refers to `--root` if given, otherwise to the
-    /// current directory. PATH must be inside the project root.
+    /// current directory. PATH must be inside the project root. Without this
+    /// option, checks that need the path are skipped, such as those of file
+    /// names (MG5) and relative links; `--verbose` lists them.
     #[arg(long, value_name = "PATH")]
     pub stdin_filename: Option<PathBuf>,
 

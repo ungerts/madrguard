@@ -19,7 +19,8 @@ use crate::source::{RelPath, Span, Spanned};
 pub struct Adr {
     /// The format the ADR was written in.
     pub format: InputFormat,
-    /// Identifier derived from the file name (for example `0007`).
+    /// Identifier derived from the file name (for example `0007`), if that is
+    /// known.
     pub id: Option<AdrId>,
     /// Title of the decision.
     pub title: Option<Spanned<String>>,
@@ -39,7 +40,8 @@ pub struct Adr {
     pub outcome: Option<DecisionOutcome>,
     /// Additional information.
     pub more_information: Option<Spanned<String>>,
-    /// References to other ADRs and external resources.
+    /// References to other ADRs and external resources. Relative links are
+    /// left out if the path of the document is unknown.
     pub references: Vec<Reference>,
 }
 

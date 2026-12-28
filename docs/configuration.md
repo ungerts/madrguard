@@ -50,6 +50,23 @@ with code 2 before it reads any ADR, and names the settings responsible.
 `--select` that is cancelled completely only causes a warning on stderr, which
 `--quiet` suppresses.
 
+## Standard input without a name
+
+Without `--stdin-filename`, the path of the document that `check -` reads is
+unknown; the configuration is searched from the current directory. The content is
+judged as usual. What depends on the path is skipped, not reported as a violation;
+`--verbose` lists it:
+
+* file name, number and directory (MG501 to MG505),
+* targets and anchors of relative links (MG301, MG302). Links to headings of the
+  document itself and links that start with `/` are checked,
+* fields that `required_when.paths` may require (MG208), if they are missing.
+
+The document is read as MADR, also if `files.formats` contains `"yadr"`. If it does
+not contain `"madr"`, `check` exits with code 2. To check a YADR document, pass a name
+that ends in `.yaml`. Reports show the document as `stdin.md` in the project root.
+This is only a label: it does not refer to a file of that name.
+
 ## Result of a run
 
 A *check* is one active rule applied to one document or, for the organization
@@ -68,9 +85,9 @@ The first matching row determines the exit code of `check`:
 | An input could not be analyzed | a file that is not valid UTF-8 | 2 |
 | A fix could not be written, whatever the findings | a read-only ADR with `--fix` | 2 |
 | Findings at or above `--fail-on`, with or without skipped checks | a missing title | 1 |
-| Every applicable check was skipped | a single file with `--select MG503` | 2 |
+| Every applicable check was skipped | a single file with `--select MG503`, or stdin without a name with `--select MG501` | 2 |
 | Every applicable check needs the network, but link checks are off | `--select MG305` without `--check-links`, with an external link | 2 |
-| Some checks were skipped, others performed; no findings at or above `--fail-on` | a single file with the default rules | 0 |
+| Some checks were skipped, others performed; no findings at or above `--fail-on` | a single file, or stdin without a name, with the default rules | 0 |
 | No check was applicable | `--select yadr-syntax` on a MADR document | 0 |
 | All applicable checks were performed; no findings at or above `--fail-on` | | 0 |
 
@@ -183,7 +200,8 @@ missing. Fields without an entry are not restricted.
 `required_when` takes `status` and `paths`. If both are given, both must
 match; within a list, one match is enough. A status matches by its leading
 words, ignoring case: `superseded` covers `superseded by ADR-0005`. Paths are
-project-relative globs as in `files.include`.
+project-relative globs as in `files.include`. If the path of a document is unknown
+and decides whether a missing field is required, the check is skipped.
 
 ```toml
 [[metadata.fields]]

@@ -4,6 +4,7 @@ use crate::diagnostics::Severity;
 use crate::formats::yaml::YamlNode;
 use crate::rules::{
     ALL_FORMATS, Category, Check, DocumentContext, Needs, Rule, RuleMeta, RuleOption, Sink,
+    UNKNOWN_PATH,
 };
 
 pub(crate) const RULE: Rule = Rule {
@@ -44,12 +45,34 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         MetadataBlock::Unreadable => return skip_unreadable(ctx.path(), sink),
     };
     let status = ctx.adr().metadata.status.as_ref().map(|s| s.value.as_str());
-    for field in fields.iter().filter(|f| is_required(f, status, ctx)) {
+    for field in fields {
+        let required = match &field.required_when {
+            Some(when) => when.decide(status, ctx.known_path()),
+            None if field.required => Some(true),
+            None => continue,
+        };
         let name = &field.name;
-        let (span, problem) = match entry(map, name) {
-            Some((_, value)) if !is_blank(value) => continue,
-            Some((key, _)) => (key.span(), "is empty"),
-            None => (place, "is missing"),
+        let problem = match entry(map, name) {
+            Some((_, value)) if !is_blank(value) => None,
+            Some((key, _)) => Some((key.span(), "is empty")),
+            None => Some((place, "is missing")),
+        };
+        let (span, problem) = match (required, problem) {
+            (Some(true), Some(problem)) => problem,
+            (Some(false), _) | (_, None) => {
+                sink.performed();
+                continue;
+            }
+            (None, Some((span, _))) => {
+                sink.skip(
+                    ctx.path().clone(),
+                    Some(span),
+                    format!(
+                        "{UNKNOWN_PATH}, but decides whether metadata field `{name}` is required"
+                    ),
+                );
+                continue;
+            }
         };
         let place = ctx.for_format("the front matter", "`metadata`");
         let mut help = format!("add `{name}: <value>` to {place}");
@@ -64,14 +87,6 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
             None => finding,
         });
     }
-}
-
-fn is_required(field: &FieldPolicy, status: Option<&str>, ctx: &DocumentContext<'_>) -> bool {
-    field.required
-        || field
-            .required_when
-            .as_ref()
-            .is_some_and(|when| when.applies(status, ctx.path()))
 }
 
 fn entry<'a>(map: Option<&'a YamlNode>, name: &str) -> Option<&'a (YamlNode, YamlNode)> {
@@ -123,6 +138,60 @@ mod tests {
         Linter::new(config)
             .expect("config")
             .check_workspace(&ws, &ResourceResults::disabled())
+    }
+
+    #[test]
+    fn conditions_on_an_unknown_path() {
+        let run = |field: &str, label: &str, text: &str| {
+            let policy = Config::from_toml_str(&format!("[[metadata.fields]]\n{field}\n"))
+                .expect("valid policy");
+            let mut config = yadr_config();
+            config.metadata = policy.metadata;
+            config.lint.select = vec!["MG208".to_owned()];
+            let mut ws = Workspace::new();
+            ws.add_target(SourceDocument::without_path(path(label), text));
+            Linter::new(config)
+                .expect("config")
+                .analyze(&ws, &ResourceResults::disabled())
+        };
+        // The pattern matches the label, which says nothing about the document.
+        let by_path =
+            "name = \"team\"\nrequired_when = { status = [\"accepted\"], paths = [\"**\"] }";
+        let documents = [
+            ("stdin.md", "---\nstatus: accepted\n---\n# T\n"),
+            ("stdin.yaml", VALID_YADR),
+        ];
+        for (label, text) in documents {
+            let analysis = run(by_path, label, text);
+            assert!(analysis.report.diagnostics.is_empty());
+            assert!(analysis.all_skipped());
+            let reasons: Vec<_> = analysis.report.skipped.iter().map(|s| &s.reason).collect();
+            assert_eq!(
+                reasons,
+                [
+                    "the path of the document is unknown, but decides whether metadata field `team` is required"
+                ]
+            );
+            // The path does not matter.
+            for unconditional in [
+                "required = true",
+                "required_when = { status = [\"accepted\"] }",
+            ] {
+                let analysis = run(&format!("name = \"team\"\n{unconditional}"), label, text);
+                assert_eq!(analysis.report.diagnostics.len(), 1);
+                assert!(analysis.report.skipped.is_empty());
+            }
+            for text in [
+                text.replace("status: accepted", "status: accepted\nteam: x")
+                    .replace("  status: accepted\nteam", "  status: accepted\n  team"),
+                text.replace("accepted", "proposed"),
+            ] {
+                let analysis = run(by_path, label, &text);
+                assert!(analysis.report.diagnostics.is_empty(), "{text}");
+                assert!(analysis.report.skipped.is_empty(), "{text}");
+                assert!(!analysis.all_skipped());
+            }
+        }
     }
 
     fn run(field: &str, text: &str) -> Report {

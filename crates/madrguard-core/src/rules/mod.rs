@@ -239,6 +239,10 @@ impl Rule {
     }
 }
 
+/// Reason of checks that are skipped because the document has no known path
+/// ([`SourceDocument::without_path`]).
+pub const UNKNOWN_PATH: &str = "the path of the document is unknown";
+
 /// Context for document rules.
 #[derive(Debug, Clone, Copy)]
 pub struct DocumentContext<'a> {
@@ -255,10 +259,18 @@ pub struct DocumentContext<'a> {
 }
 
 impl<'a> DocumentContext<'a> {
-    /// The document path.
+    /// The path that identifies the document in reports. A rule that judges
+    /// the document's name or location uses [`Self::known_path`] instead.
     #[must_use]
     pub fn path(&self) -> &'a RelPath {
         self.source.path()
+    }
+
+    /// The project-relative path of the document, `None` if it is unknown.
+    /// Checks that need it are then skipped with [`UNKNOWN_PATH`].
+    #[must_use]
+    pub fn known_path(&self) -> Option<&'a RelPath> {
+        self.source.known_path()
     }
 
     /// The normalized ADR.

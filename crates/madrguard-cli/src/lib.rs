@@ -202,22 +202,28 @@ fn check<C: UrlChecker>(
 
     let mut inputs = load::discover(&project.root, &paths, &config)?;
     if uses_stdin {
-        let logical = match &stdin_path {
-            Some(path) => project::to_rel(&project.root, path).ok_or_else(|| match root {
+        let logical = stdin_path.as_ref().map(|path| {
+            project::to_rel(&project.root, path).ok_or_else(|| match root {
                 Some(_) => project::outside_root(path, &project.root).into(),
                 None => CliError::Usage("--stdin-filename lies outside the project root".into()),
-            })?,
-            None => RelPath::new("stdin.md").map_err(|e| CliError::Usage(e.to_string()))?,
-        };
+            })
+        });
+        let logical = logical.transpose()?;
         let mut text = String::new();
         io::stdin()
             .read_to_string(&mut text)
             .map_err(|e| CliError::Io(format!("cannot read stdin: {e}")))?;
-        let path = project::to_abs(&project.root, &logical);
-        inputs.files.insert(logical.clone(), path);
-        inputs.buffers.insert(logical, text.into());
+        if let Some(logical) = logical {
+            let path = project::to_abs(&project.root, &logical);
+            inputs.files.insert(logical.clone(), path);
+            inputs.buffers.insert(logical, text.into());
+        } else {
+            // Only a label: the extension states the format, MADR.
+            let label = RelPath::new("stdin.md").map_err(|e| CliError::Usage(e.to_string()))?;
+            inputs.unlocated.insert(label, text.into());
+        }
     }
-    if inputs.files.is_empty() {
+    if inputs.files.is_empty() && inputs.unlocated.is_empty() {
         // Checking nothing must not look like a passing check, for example
         // when `files.include` does not match the given directory.
         if !args.allow_empty {
@@ -239,13 +245,7 @@ fn check<C: UrlChecker>(
     // Before the first side effect: fixes, network access, the report itself.
     let output_file = args.output.as_ref().map(|p| project::absolute(cwd, p));
     if let Some(target) = &output_file {
-        output::reject_input_as_target(
-            target,
-            &project,
-            &inputs,
-            &linter,
-            uses_stdin && stdin_path.is_none(),
-        )?;
+        output::reject_input_as_target(target, &project, &inputs, &linter)?;
         output::check_target(target, args.force)?;
     }
 

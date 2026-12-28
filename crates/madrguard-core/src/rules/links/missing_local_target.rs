@@ -1,4 +1,4 @@
-use super::{check_paths, classified, need_paths, noun};
+use super::{check_paths, classified, need_paths, noun, skip_unresolved, unresolved};
 use crate::diagnostics::Severity;
 use crate::links::LinkTarget;
 use crate::resources::Requirements;
@@ -31,6 +31,9 @@ fn needs(ctx: &DocumentContext<'_>, requirements: &mut Requirements) {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     check_paths(ctx, sink, false);
+    for (link, _) in unresolved(ctx) {
+        skip_unresolved(ctx, sink, link);
+    }
     for (link, target) in classified(ctx) {
         if let LinkTarget::OutsideProject(path) = target {
             sink.report(

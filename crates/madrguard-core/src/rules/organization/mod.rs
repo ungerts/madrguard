@@ -12,6 +12,9 @@
 //! If the listing of an ADR directory is unknown, the rules that need it
 //! record one skipped check per directory ([`listed_adr_directories`]). A
 //! listing that is known but contains nothing relevant is not skipped.
+//!
+//! A target without a known path belongs to no ADR directory. Every rule
+//! records one skipped check for it ([`adr_directories`]).
 
 pub(crate) mod duplicate_number;
 pub(crate) mod invalid_filename;
@@ -24,8 +27,8 @@ use std::collections::BTreeMap;
 use crate::config::{FileMatcher, FilesConfig};
 use crate::model::AdrId;
 use crate::resources::Requirements;
-use crate::rules::{Sink, WorkspaceContext};
-use crate::source::RelPath;
+use crate::rules::{Sink, UNKNOWN_PATH, WorkspaceContext};
+use crate::source::{RelPath, SourceDocument};
 use crate::workspace::EntryKind;
 
 /// Files of one ADR directory relevant for organization rules.
@@ -66,23 +69,41 @@ fn ignore_matcher(ctx: &WorkspaceContext<'_>) -> Option<FileMatcher> {
     FileMatcher::new(&ctx.config.organization.ignore, "organization.ignore").ok()
 }
 
+/// Lint targets in enabled formats.
+fn adr_targets<'a>(ctx: &WorkspaceContext<'a>) -> impl Iterator<Item = &'a SourceDocument> {
+    let WorkspaceContext {
+        workspace, config, ..
+    } = *ctx;
+    workspace
+        .targets()
+        .filter(move |p| {
+            matches!(workspace.format(p), Some(Ok(format)) if config.files.enables(*format))
+        })
+        .filter_map(|p| workspace.source(p))
+}
+
 /// Parent directories of lint targets in enabled formats.
 fn directory_paths(ctx: &WorkspaceContext<'_>) -> Vec<RelPath> {
-    let mut dirs: Vec<RelPath> = ctx
-        .workspace
-        .targets()
-        .filter(|p| {
-            matches!(ctx.workspace.format(p), Some(Ok(format)) if ctx.config.files.enables(*format))
-        })
-        .filter_map(RelPath::parent)
+    let mut dirs: Vec<RelPath> = adr_targets(ctx)
+        .filter_map(|d| d.known_path()?.parent())
         .collect();
     dirs.sort();
     dirs.dedup();
     dirs
 }
 
-/// All ADR directories with their relevant files.
-pub(super) fn adr_directories(ctx: &WorkspaceContext<'_>) -> Vec<AdrDirectory> {
+/// All ADR directories with their relevant files. Each target that cannot be
+/// assigned to one, because its path is unknown, is recorded as a skipped
+/// check.
+pub(super) fn adr_directories(ctx: &WorkspaceContext<'_>, sink: &mut Sink) -> Vec<AdrDirectory> {
+    let directories = known_directories(ctx);
+    for document in adr_targets(ctx).filter(|d| d.known_path().is_none()) {
+        sink.skip(document.path().clone(), None, UNKNOWN_PATH);
+    }
+    directories
+}
+
+fn known_directories(ctx: &WorkspaceContext<'_>) -> Vec<AdrDirectory> {
     let ignore = ignore_matcher(ctx);
     let ignored = |p: &RelPath| ignore.as_ref().is_some_and(|m| m.matches(p));
     directory_paths(ctx)
@@ -100,7 +121,10 @@ pub(super) fn adr_directories(ctx: &WorkspaceContext<'_>) -> Vec<AdrDirectory> {
                 None => {
                     let mut by_name = BTreeMap::new();
                     for target in ctx.workspace.targets() {
-                        if target.parent().as_ref() == Some(&dir) {
+                        let source = ctx.workspace.source(target);
+                        if source.is_some_and(|s| s.known_path().is_some())
+                            && target.parent().as_ref() == Some(&dir)
+                        {
                             by_name.insert(target.clone(), ());
                         }
                     }
@@ -123,8 +147,9 @@ pub(super) fn listed_adr_directories(
     ctx: &WorkspaceContext<'_>,
     sink: &mut Sink,
 ) -> Vec<AdrDirectory> {
-    let (listed, unlisted): (Vec<_>, Vec<_>) =
-        adr_directories(ctx).into_iter().partition(|d| d.complete);
+    let (listed, unlisted): (Vec<_>, Vec<_>) = adr_directories(ctx, sink)
+        .into_iter()
+        .partition(|d| d.complete);
     for dir in unlisted {
         let reason = format!(
             "the complete listing of directory `{}` is unknown",
@@ -203,6 +228,55 @@ pub(super) mod test_support {
                 (s.location.path.as_str().to_owned(), s.reason)
             })
             .collect()
+    }
+
+    #[test]
+    fn targets_without_a_path_are_skipped() {
+        let unnamed = |label: &str| SourceDocument::without_path(path(label), "# T\n");
+        let skip = |label: &str| {
+            (
+                label.to_owned(),
+                "the path of the document is unknown".to_owned(),
+            )
+        };
+        for rule in ["MG501", "MG502", "MG503", "MG504", "MG505"] {
+            let mut config = yadr_config();
+            config.lint.select = vec![rule.to_owned()];
+            let analyze = |ws: &Workspace| {
+                Linter::new(config.clone())
+                    .expect("config")
+                    .analyze(ws, &ResourceResults::disabled())
+            };
+            // Whatever the label looks like, also next to a listed directory.
+            let mut ws = Workspace::new();
+            ws.add_target(unnamed("stdin.md"));
+            ws.add_target(unnamed("adr/0001-x.yaml"));
+            let expected = [skip("adr/0001-x.yaml"), skip("stdin.md")];
+            assert!(run(rule, &ws, yadr_config()).is_empty());
+            assert_eq!(skips(rule, &ws, yadr_config()), expected);
+            assert!(analyze(&ws).all_skipped());
+            let linter = Linter::new(config.clone()).expect("config");
+            assert!(linter.requirements(&ws).directories.is_empty());
+
+            // A target with a path is judged as usual.
+            let mut ws = listed(&["0001-x.md"]);
+            ws.add_target(unnamed("adr/0001-y.md"));
+            assert!(run(rule, &ws, yadr_config()).is_empty());
+            assert_eq!(skips(rule, &ws, yadr_config()), [skip("adr/0001-y.md")]);
+            assert!(!analyze(&ws).all_skipped());
+
+            // The format of the document is not enabled.
+            let mut ws = Workspace::new();
+            ws.add_target(unnamed("stdin.yaml"));
+            assert_eq!(skips(rule, &ws, Config::default()), []);
+        }
+
+        // Switched off by the settings.
+        let mut config = Config::default();
+        config.organization.require_contiguous_numbers = false;
+        let mut ws = Workspace::new();
+        ws.add_target(unnamed("stdin.md"));
+        assert_eq!(skips("MG504", &ws, config), []);
     }
 
     /// Checks how a rule that needs complete listings treats unknown, known

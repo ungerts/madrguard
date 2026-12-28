@@ -323,6 +323,7 @@ fn check(
     let mut inputs = Inputs {
         files: files.clone(),
         buffers: BTreeMap::new(),
+        unlocated: BTreeMap::new(),
         directories: vec![RelPath::root()],
     };
     for (rel, (path, document)) in &open {

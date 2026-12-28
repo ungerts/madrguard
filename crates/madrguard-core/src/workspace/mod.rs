@@ -9,6 +9,9 @@
 //!   missing, and which directories have been listed completely;
 //! * **the current date**, for checks that depend on it.
 //!
+//! The path of a target can itself be unknown
+//! ([`SourceDocument::without_path`]). Such a target is no file of the project.
+//!
 //! Anything not recorded is *unknown*, and checks depending on it are
 //! reported as skipped rather than failed. The native CLI fills a workspace
 //! from disk; a WebAssembly caller can fill one from a virtual file system.
@@ -58,6 +61,21 @@ impl DocumentEntry {
             parsed: OnceLock::new(),
         }
     }
+
+    /// The document, parsed on first access; `None` in an unsupported format.
+    fn document(&self) -> Option<DocumentRef<'_>> {
+        let parsed = self
+            .parsed
+            .get_or_init(|| {
+                let format = self.format.as_ref().ok()?;
+                Some(formats::parse(&self.source, *format))
+            })
+            .as_ref()?;
+        Some(DocumentRef {
+            source: &self.source,
+            parsed,
+        })
+    }
 }
 
 /// An analyzed document: source plus parse result.
@@ -73,6 +91,9 @@ pub struct DocumentRef<'a> {
 #[derive(Debug, Default)]
 pub struct Workspace {
     documents: BTreeMap<RelPath, DocumentEntry>,
+    /// Targets without a known path, by label. A label can equal the path of a
+    /// project file, so these are kept apart.
+    unlocated: BTreeMap<RelPath, DocumentEntry>,
     targets: BTreeSet<RelPath>,
     entries: BTreeMap<RelPath, Option<EntryKind>>,
     listed: BTreeSet<RelPath>,
@@ -98,11 +119,17 @@ impl Workspace {
         self.today
     }
 
-    /// Adds a document to be linted. Its path is recorded as an existing file.
+    /// Adds a document to be linted. Its path is recorded as an existing file,
+    /// unless it is unknown. Replaces a target with the same path or label.
     pub fn add_target(&mut self, document: SourceDocument) {
         let path = document.path().clone();
-        self.add_file(path.clone());
         self.targets.insert(path.clone());
+        if document.known_path().is_none() {
+            self.unlocated.insert(path, DocumentEntry::new(document));
+            return;
+        }
+        self.unlocated.remove(&path);
+        self.add_file(path.clone());
         self.documents.insert(path, DocumentEntry::new(document));
     }
 
@@ -220,16 +247,32 @@ impl Workspace {
         self.targets.contains(path)
     }
 
-    /// Whether the content of a document is known.
+    /// The entry that reports mean by `path`: a target, also one without a
+    /// known path, or a supporting document.
+    fn entry(&self, path: &RelPath) -> Option<&DocumentEntry> {
+        self.unlocated
+            .get(path)
+            .or_else(|| self.documents.get(path))
+    }
+
+    /// Whether the content of the project file `path` is known.
     #[must_use]
     pub fn has_document(&self, path: &RelPath) -> bool {
         self.documents.contains_key(path)
     }
 
-    /// Source of a known document.
+    /// The parsed content of the project file `path`, for example of a link
+    /// target. Unlike [`Workspace::document`], never a target without a known
+    /// path.
+    #[must_use]
+    pub fn project_document(&self, path: &RelPath) -> Option<DocumentRef<'_>> {
+        self.documents.get(path)?.document()
+    }
+
+    /// Source of a known document, by the path that reports use.
     #[must_use]
     pub fn source(&self, path: &RelPath) -> Option<&SourceDocument> {
-        self.documents.get(path).map(|e| &e.source)
+        self.entry(path).map(|e| &e.source)
     }
 
     /// Detected format of a known document, by extension. Whether the format
@@ -237,28 +280,14 @@ impl Workspace {
     /// [`Linter::format`](crate::Linter::format).
     #[must_use]
     pub fn format(&self, path: &RelPath) -> Option<&Result<InputFormat, UnsupportedFormat>> {
-        self.documents.get(path).map(|e| &e.format)
+        self.entry(path).map(|e| &e.format)
     }
 
-    /// The parsed document, parsing it on first access. `None` if unknown or
-    /// in an unsupported format.
+    /// The parsed document, by the path that reports use, parsing it on first
+    /// access. `None` if unknown or in an unsupported format.
     #[must_use]
     pub fn document(&self, path: &RelPath) -> Option<DocumentRef<'_>> {
-        let entry = self.documents.get(path)?;
-        let parsed = entry
-            .parsed
-            .get_or_init(|| {
-                entry
-                    .format
-                    .as_ref()
-                    .ok()
-                    .map(|format| formats::parse(&entry.source, *format))
-            })
-            .as_ref()?;
-        Some(DocumentRef {
-            source: &entry.source,
-            parsed,
-        })
+        self.entry(path)?.document()
     }
 
     /// All lint targets in a recognized format, parsed, regardless of which
@@ -322,6 +351,37 @@ mod tests {
                 ("adr/notes.txt".into(), EntryKind::File),
             ]
         );
+    }
+
+    #[test]
+    fn targets_without_a_path_are_no_project_files() {
+        let label = p("stdin.md");
+        let unnamed = || SourceDocument::without_path(label.clone(), "# Input\n");
+        let mut ws = Workspace::new();
+        ws.add_target(unnamed());
+        assert!(ws.is_target(&label));
+        assert!(ws.document(&label).is_some());
+        assert_eq!(ws.format(&label), Some(&Ok(InputFormat::Madr)));
+        assert_eq!(ws.existence(&label), Existence::Unknown);
+        assert!(!ws.has_document(&label));
+        assert!(ws.project_document(&label).is_none());
+
+        // A project file of the same name is another document.
+        ws.add_supporting_document(SourceDocument::new(label.clone(), "# File\n"));
+        let text = |d: Option<DocumentRef<'_>>| d.map(|d| d.source.text().to_owned());
+        assert_eq!(text(ws.document(&label)).as_deref(), Some("# Input\n"));
+        assert_eq!(
+            text(ws.project_document(&label)).as_deref(),
+            Some("# File\n")
+        );
+        assert_eq!(ws.target_documents().count(), 1);
+
+        // Among targets, the last one wins, as for equal paths.
+        ws.add_target(SourceDocument::new(label.clone(), "# File\n"));
+        assert_eq!(text(ws.document(&label)).as_deref(), Some("# File\n"));
+        ws.add_target(unnamed());
+        assert_eq!(text(ws.document(&label)).as_deref(), Some("# Input\n"));
+        assert_eq!(ws.target_documents().count(), 1);
     }
 
     #[test]

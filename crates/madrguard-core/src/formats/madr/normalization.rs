@@ -39,7 +39,10 @@ const RATIONALE_KEYWORDS: &[&str] = &[
 /// Builds the normalized ADR and records Markdown-specific outcome placement
 /// in `syntax`.
 pub(crate) fn normalize(document: &SourceDocument, syntax: &mut MarkdownSyntax) -> Adr {
-    let id = document.path().file_name().and_then(AdrId::from_file_name);
+    let id = document
+        .known_path()
+        .and_then(|p| p.file_name())
+        .and_then(AdrId::from_file_name);
     let title = syntax
         .titles()
         .next()
@@ -103,7 +106,7 @@ pub(crate) fn normalize(document: &SourceDocument, syntax: &mut MarkdownSyntax) 
         .section(MadrSection::MoreInformation)
         .map(|s| section_text(syntax, s));
 
-    let references = references(&syntax.links, document.path());
+    let references = references(&syntax.links, document);
 
     Adr {
         format: InputFormat::Madr,
