@@ -49,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   take quadratic time.
 - Documents that list and discuss very many options no longer take quadratic
   time.
+- MG503, MG504 and MG505 are reported as skipped checks, once per rule and
+  directory, if the complete listing of an ADR directory is unknown, for example
+  when a single file is checked. Previously, they were silently left out.
+  Findings and exit codes are unchanged.
 
 ## [0.3.0] - 2026-12-23
 

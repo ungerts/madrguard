@@ -187,8 +187,9 @@ impl FsCache {
 /// Satisfies the engine's requirements from the file system.
 ///
 /// Directory listings are only provided for directories below a directory
-/// argument, so organization rules run for checked directories but not for
-/// the parent directory of a single checked file.
+/// argument. For the parent directory of a single checked file, the listing
+/// stays unknown, and the organization rules that need it are reported as
+/// skipped.
 pub fn satisfy(
     workspace: &mut Workspace,
     requirements: &Requirements,

@@ -297,6 +297,33 @@ mod tests {
     }
 
     #[test]
+    fn directories_without_listed_are_skipped() {
+        let mut input = serde_json::json!({
+            "config": "[lint]\nselect = [\"MG503\", \"MG504\", \"MG505\"]\n",
+            "targets": [{ "path": "adr/0002-x.md", "text": "# X\n" }],
+        });
+        let needed = requirements(workspace(input.clone())).expect("ok");
+        assert!(needed.directories.iter().any(|d| d.as_str() == "adr"));
+        let unknown = check_workspace(workspace(input.clone()), None).expect("ok");
+        assert!(unknown.report.diagnostics.is_empty());
+        let skipped: Vec<_> = unknown
+            .report
+            .skipped
+            .iter()
+            .map(|s| (s.rule_id.as_str(), s.location.path.as_str()))
+            .collect();
+        assert_eq!(
+            skipped,
+            [("MG503", "adr"), ("MG504", "adr"), ("MG505", "adr")]
+        );
+
+        input["listed"] = serde_json::json!(["adr"]);
+        let known = check_workspace(workspace(input), None).expect("ok");
+        assert_eq!(ids(&known.report), ["MG503"]);
+        assert!(known.report.skipped.is_empty());
+    }
+
+    #[test]
     fn supplied_resource_outcomes_become_diagnostics() {
         let text =
             "# Use X\n\n## Context and Problem Statement\n\nSee <https://example.com/gone>.\n";

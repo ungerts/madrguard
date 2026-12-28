@@ -1292,7 +1292,7 @@ ADR numbering must start at an allowed number.
 * madrlint equivalent: `MADR41a`
 * Setting `organization.start_numbers`: Allowed numbers of the first ADR (default [0, 1]).
 
-Reports an ADR directory whose smallest ADR number is not one of `organization.start_numbers` (default 0 and 1). Only directories whose complete listing is known are checked.
+Reports an ADR directory whose smallest ADR number is not one of `organization.start_numbers` (default 0 and 1). A directory whose complete listing is unknown, such as that of a single checked file, is reported as a skipped check.
 
 **Why:** A sequence that starts late raises the question whether decisions got lost.
 
@@ -1326,7 +1326,7 @@ ADR numbers must not have gaps.
 * madrlint equivalent: `MADR41b`
 * Setting `organization.require_contiguous_numbers`: Report gaps (default true).
 
-Reports each gap in the numbering of an ADR directory, at the first file after the gap. Disabled when `organization.require_contiguous_numbers` is false. Only directories whose complete listing is known are checked.
+Reports each gap in the numbering of an ADR directory, at the first file after the gap. Disabled when `organization.require_contiguous_numbers` is false. A directory whose complete listing is unknown, such as that of a single checked file, is reported as a skipped check.
 
 **Why:** A gap raises the question whether a decision got lost.
 
@@ -1360,7 +1360,7 @@ ADR directories must contain only ADRs.
 * madrlint equivalent: `MADR42`
 * Setting `organization.ignore`: Glob patterns of files allowed in ADR directories.
 
-Reports files in an ADR directory that are not ADR files (Markdown, or YAML when YADR is enabled in `files.formats`) and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. Only directories whose complete listing is known are checked. This replaces madrlint's `.madrlintignore` file with a configuration setting.
+Reports files in an ADR directory that are not ADR files (Markdown, or YAML when YADR is enabled in `files.formats`) and do not match `organization.ignore`. Subdirectories (for example `images/`) are not checked. A directory whose complete listing is unknown, such as that of a single checked file, is reported as a skipped check. This replaces madrlint's `.madrlintignore` file with a configuration setting.
 
 **Why:** The directory listing serves as an overview of all decisions.
 

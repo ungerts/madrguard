@@ -1,4 +1,4 @@
-use super::adr_directories;
+use super::listed_adr_directories;
 use crate::diagnostics::Severity;
 use crate::rules::{
     Category, Check, Finding, Formats, Needs, Rule, RuleMeta, RuleOption, Sink, WorkspaceContext,
@@ -12,7 +12,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: Formats::Any,
         summary: "ADR numbering must start at an allowed number",
-        description: "Reports an ADR directory whose smallest ADR number is not one of `organization.start_numbers` (default 0 and 1). Only directories whose complete listing is known are checked.",
+        description: "Reports an ADR directory whose smallest ADR number is not one of `organization.start_numbers` (default 0 and 1). A directory whose complete listing is unknown, such as that of a single checked file, is reported as a skipped check.",
         rationale: "A sequence that starts late raises the question whether decisions got lost.",
         valid_example: "decisions/\n├── 0001-use-postgresql.md\n└── 0002-use-rest.md",
         invalid_example: "decisions/\n├── 0002-use-postgresql.md\n└── 0003-use-rest.md",
@@ -30,7 +30,7 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
     let allowed = &ctx.config.organization.start_numbers;
-    for dir in adr_directories(ctx).into_iter().filter(|d| d.complete) {
+    for dir in listed_adr_directories(ctx, sink) {
         let numbered = dir.numbered();
         let Some((first, path)) = numbered.first() else {
             continue;
@@ -58,7 +58,7 @@ fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::{listed, paths, run};
+    use super::super::test_support::{assert_skips_only_unknown_listings, listed, paths, run};
     use crate::config::Config;
 
     #[test]
@@ -93,12 +93,7 @@ mod tests {
     }
 
     #[test]
-    fn unlisted_directory_is_not_checked() {
-        let mut ws = crate::workspace::Workspace::new();
-        ws.add_target(crate::source::SourceDocument::new(
-            crate::rules::testing::path("adr/0007-x.md"),
-            "# T\n",
-        ));
-        assert!(run("MG503", &ws, Config::default()).is_empty());
+    fn only_unknown_listings_are_skipped() {
+        assert_skips_only_unknown_listings("MG503");
     }
 }

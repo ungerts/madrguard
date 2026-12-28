@@ -860,6 +860,79 @@ fn organization_rules_use_the_full_directory_inventory() {
 }
 
 #[test]
+fn unknown_directory_listings_are_skipped_checks() {
+    let dir = project(&[("adr/0003-a.md", VALID)]);
+    let check = |args: &[&str], code: i32| {
+        let output = madrguard(dir.path())
+            .args(["check", "--select", "MG503,MG504,MG505"])
+            .args(args)
+            .write_stdin(VALID)
+            .assert()
+            .code(code)
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).expect("UTF-8")
+    };
+    let json = |args: &[&str], code: i32| -> serde_json::Value {
+        serde_json::from_str(&check(&[args, &["--format", "json"]].concat(), code))
+            .expect("valid json")
+    };
+
+    let report = json(&["adr/0003-a.md"], 0);
+    assert_eq!(report["diagnostics"], serde_json::json!([]));
+    assert_eq!(report["summary"]["skipped"], 3);
+    let skipped = report["skipped"].as_array().expect("array");
+    let ids: Vec<_> = skipped.iter().map(|s| &s["rule_id"]).collect();
+    assert_eq!(ids, ["MG503", "MG504", "MG505"]);
+    for skip in skipped {
+        assert_eq!(skip["location"], serde_json::json!({ "path": "adr" }));
+        assert_eq!(
+            skip["reason"],
+            "the complete listing of directory `adr` is unknown"
+        );
+    }
+
+    // The listing of a directory argument is known, also from above.
+    for argument in ["adr", "."] {
+        let report = json(&[argument], 1);
+        assert_eq!(report["skipped"], serde_json::json!([]));
+        assert_eq!(report["diagnostics"][0]["rule_id"], "MG503");
+    }
+
+    // Standard input, with and without a file name.
+    let report = json(&["-", "--stdin-filename", "adr/0003-a.md"], 0);
+    assert_eq!(report["skipped"][0]["location"]["path"], "adr");
+    let report = json(&["-"], 0);
+    assert_eq!(report["skipped"][0]["location"]["path"], "");
+    assert_eq!(report["skipped"].as_array().map(Vec::len), Some(3));
+
+    let human = check(&["adr/0003-a.md"], 0);
+    assert!(human.contains("3 checks could not be performed"), "{human}");
+    let verbose = check(&["adr/0003-a.md", "--verbose"], 0);
+    assert!(
+        verbose.contains("adr: skipped MG504: the complete listing of directory `adr` is unknown"),
+        "{verbose}"
+    );
+    for input in ["adr/0003-a.md", "-"] {
+        let sarif = check(&[input, "--format", "sarif"], 0);
+        let sarif = serde_json::from_str(&sarif).expect("valid json");
+        assert_valid_sarif(&sarif);
+        let run = &sarif["runs"][0];
+        assert_eq!(run["results"], serde_json::json!([]));
+        let notes = &run["invocations"][0]["toolExecutionNotifications"];
+        assert_eq!(notes.as_array().map(Vec::len), Some(3));
+    }
+    for format in ["github", "errorformat"] {
+        assert!(!check(&["adr/0003-a.md", "--format", format], 0).contains("MG50"));
+    }
+    assert_eq!(
+        check(&["adr/0003-a.md", "--format", "gitlab"], 0).trim(),
+        "[]"
+    );
+}
+
+#[test]
 fn links_and_paths_with_spaces_and_case() {
     let text = format!(
         "{VALID}\nSee ![a](img/a%20b.png), ![b](<img/a b.png>), [c](img/A%20B.png) and [d](/README.md).\n"
