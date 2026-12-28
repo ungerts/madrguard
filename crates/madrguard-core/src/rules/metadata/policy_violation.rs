@@ -34,15 +34,17 @@ pub(crate) const RULE: Rule = Rule {
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let fields = &ctx.config.metadata.fields;
     if fields.is_empty() {
-        return;
+        return sink.not_applicable();
     }
     let map = match metadata_block(ctx) {
         MetadataBlock::Known(Some(map), _) => map,
-        MetadataBlock::Known(None, _) => return,
+        MetadataBlock::Known(None, _) => return sink.not_applicable(),
         MetadataBlock::Unreadable => return skip_unreadable(ctx.path(), sink),
     };
+    sink.not_applicable(); // Unless one of the fields has a value.
     for field in fields {
         if let Some(value) = map.get(&field.name).filter(|v| !is_blank(v)) {
+            sink.performed();
             check_field(ctx, field, value, sink);
         }
     }

@@ -60,9 +60,7 @@ fn needs(ctx: &DocumentContext<'_>, requirements: &mut Requirements) {
 }
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
-    if !ctx.resources.is_enabled() {
-        return;
-    }
+    sink.not_applicable(); // Unless there is an external link to check.
     for (link, target) in classified(ctx) {
         let LinkTarget::External(url) = target else {
             continue;
@@ -70,8 +68,12 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         if excluded(ctx, &url) {
             continue;
         }
+        if !ctx.resources.is_enabled() {
+            sink.unvalidated();
+            return;
+        }
         match ctx.resources.get(request_url(&url)) {
-            Some(ResourceOutcome::Valid) => {}
+            Some(ResourceOutcome::Valid) => sink.performed(),
             Some(outcome @ ResourceOutcome::Invalid { .. }) => sink.report(
                 ctx.finding(
                     link.span,

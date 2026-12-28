@@ -36,7 +36,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         .iter()
         .any(|f| f.required || f.required_when.is_some())
     {
-        return;
+        return sink.not_applicable();
     }
     let (map, place) = match metadata_block(ctx) {
         MetadataBlock::Known(map, place) => (map, place),

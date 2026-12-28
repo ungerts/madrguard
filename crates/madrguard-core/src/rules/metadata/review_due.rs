@@ -30,14 +30,14 @@ const CLOSED: &[&str] = &["rejected", "deprecated", "superseded"];
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let metadata = &ctx.adr().metadata;
     let Some(review) = &metadata.review_date else {
-        return;
+        return sink.not_applicable();
     };
     if metadata
         .status
         .as_ref()
         .is_some_and(|s| is_closed(&s.value))
     {
-        return;
+        return sink.not_applicable();
     }
     let mut skip = |span: Span, reason: String| sink.skip(ctx.path().clone(), Some(span), reason);
     let date = match review.value.parse::<CalendarDate>() {

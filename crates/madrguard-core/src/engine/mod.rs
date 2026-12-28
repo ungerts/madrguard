@@ -17,6 +17,62 @@ use crate::rules::{
 use crate::source::{RelPath, SourceDocument, Span};
 use crate::workspace::{DocumentRef, Workspace};
 
+/// The result of an analysis: the report, and whether anything was judged.
+///
+/// A *check* is one active rule applied to one document or, for workspace
+/// rules, to the workspace. It is *applicable* if the rule supports the
+/// document's format and finds something to judge, *performed* if it judged at
+/// least part of that, and *skipped* if it could judge nothing because facts
+/// are unknown.
+#[derive(Debug, Clone, Default)]
+pub struct Analysis {
+    /// Findings, skipped checks and failures.
+    pub report: Report,
+    /// Active rules, ordered by ID, that found something to validate
+    /// externally although the caller supplied [`ResourceResults::disabled`].
+    /// The report does not mention them.
+    pub unvalidated: Vec<&'static Rule>,
+    performed: bool,
+}
+
+impl Analysis {
+    /// Whether there were applicable checks, but none could be performed. Such
+    /// a report has no findings, yet it is not a success.
+    #[must_use]
+    pub fn all_skipped(&self) -> bool {
+        !self.performed && !(self.report.skipped.is_empty() && self.unvalidated.is_empty())
+    }
+
+    fn record(
+        &mut self,
+        workspace: &Workspace,
+        rule: &'static Rule,
+        severity: Severity,
+        sink: Sink,
+    ) {
+        self.performed |= sink.has_performed();
+        if sink.unvalidated
+            && self
+                .unvalidated
+                .last()
+                .is_none_or(|r| r.meta.id != rule.meta.id)
+        {
+            self.unvalidated.push(rule);
+        }
+        let Sink {
+            findings, skipped, ..
+        } = sink;
+        self.report.diagnostics.extend(
+            findings
+                .into_iter()
+                .map(|f| to_diagnostic(workspace, rule, severity, f)),
+        );
+        self.report
+            .skipped
+            .extend(skipped.into_iter().map(|s| to_skipped(workspace, rule, s)));
+    }
+}
+
 /// A configured linter.
 #[derive(Debug, Clone)]
 pub struct Linter {
@@ -90,7 +146,15 @@ impl Linter {
     /// Analyzes all targets of `workspace`.
     #[must_use]
     pub fn check_workspace(&self, workspace: &Workspace, resources: &ResourceResults) -> Report {
-        let mut report = Report::default();
+        self.analyze(workspace, resources).report
+    }
+
+    /// Like [`Linter::check_workspace`], but also tells whether any applicable
+    /// check was performed.
+    #[must_use]
+    pub fn analyze(&self, workspace: &Workspace, resources: &ResourceResults) -> Analysis {
+        let mut analysis = Analysis::default();
+        let report = &mut analysis.report;
         for path in workspace.targets() {
             match self.format(workspace, path) {
                 Some(Err(unsupported)) => report.failures.push(OperationalFailure {
@@ -103,13 +167,13 @@ impl Linter {
         }
 
         for (rule, severity) in &self.rules {
-            let mut sink = Sink::default();
             match rule.check {
                 Check::Document(check) => {
                     for document in self.target_documents(workspace) {
                         if !rule.meta.formats.includes(document.parsed.format) {
                             continue;
                         }
+                        let mut sink = Sink::default();
                         if !applies(rule, document.parsed) {
                             // Absent elements are unknown, not missing.
                             sink.skip(
@@ -117,6 +181,7 @@ impl Linter {
                                 None,
                                 "the document could not be read; see the format's syntax rule",
                             );
+                            analysis.record(workspace, rule, *severity, sink);
                             continue;
                         }
                         let ctx = DocumentContext {
@@ -127,6 +192,7 @@ impl Linter {
                             resources,
                         };
                         check(&ctx, &mut sink);
+                        analysis.record(workspace, rule, *severity, sink);
                     }
                 }
                 Check::Workspace(check) => {
@@ -135,21 +201,14 @@ impl Linter {
                         config: &self.config,
                         resources,
                     };
+                    let mut sink = Sink::default();
                     check(&ctx, &mut sink);
+                    analysis.record(workspace, rule, *severity, sink);
                 }
             }
-            let Sink { findings, skipped } = sink;
-            report.diagnostics.extend(
-                findings
-                    .into_iter()
-                    .map(|f| to_diagnostic(workspace, rule, *severity, f)),
-            );
-            report
-                .skipped
-                .extend(skipped.into_iter().map(|s| to_skipped(workspace, rule, s)));
         }
-        report.normalize();
-        report
+        analysis.report.normalize();
+        analysis
     }
 
     /// The format of a known document as the configuration sees it: formats
@@ -316,6 +375,102 @@ mod tests {
                 .iter()
                 .any(|s| s.rule_name == "missing-title")
         );
+    }
+
+    /// Whether every applicable check of the given rules was skipped, and the
+    /// rules without external validation. The documents are lint targets of
+    /// unlisted directories.
+    fn all_skipped(
+        mut config: Config,
+        rules: &[&str],
+        docs: &[(&str, &str)],
+        resources: &ResourceResults,
+    ) -> (bool, Vec<&'static str>) {
+        config.lint.select = rules.iter().map(|&r| r.to_owned()).collect();
+        let mut ws = Workspace::new();
+        for (path, text) in docs {
+            ws.add_target(doc(path, text));
+        }
+        ws.add_file(RelPath::new("known.png").expect("path"));
+        let analysis = Linter::new(config).expect("config").analyze(&ws, resources);
+        (
+            analysis.all_skipped(),
+            analysis.unvalidated.iter().map(|r| r.meta.id).collect(),
+        )
+    }
+
+    #[test]
+    fn analysis_tells_whether_every_applicable_check_was_skipped() {
+        let skipped = |rules: &[&str], docs: &[(&str, &str)]| {
+            all_skipped(yadr_config(), rules, docs, &ResourceResults::disabled()).0
+        };
+        let md = ("0001-a.md", "# T\n");
+        // One rule that judges the document is enough, also if it passes.
+        assert!(skipped(&["MG503", "MG504"], &[md]));
+        assert!(!skipped(&["MG503", "MG101"], &[md]));
+        // Nothing applicable is not the same as skipped, and does not count
+        // as performed: another format, no link, no date, no policy.
+        for rule in ["MG114", "MG301", "MG302", "MG207", "MG208", "MG209"] {
+            assert!(!skipped(&[rule], &[md]), "{rule}");
+            assert!(skipped(&[rule, "MG503"], &[md]), "{rule}");
+        }
+        let mut config = Config::default();
+        config.organization.require_contiguous_numbers = false;
+        let disabled = ResourceResults::disabled();
+        assert!(!all_skipped(config.clone(), &["MG504"], &[md], &disabled).0);
+        assert!(all_skipped(config, &["MG503", "MG504"], &[md], &disabled).0);
+        // Without documents, nothing is applicable.
+        assert!(!skipped(&["MG"], &[]));
+        // One of several links or documents was judged.
+        let unknown = ("0001-a.md", "[a](unknown.png)\n");
+        assert!(skipped(&["MG301"], &[unknown]));
+        assert!(!skipped(
+            &["MG301"],
+            &[("0001-a.md", "[a](unknown.png) [b](known.png)\n")]
+        ));
+        assert!(!skipped(
+            &["MG301"],
+            &[unknown, ("0002-b.md", "[b](known.png)\n")]
+        ));
+        assert!(skipped(&["MG301"], &[unknown, ("0002-b.md", "# T\n")]));
+        assert!(!skipped(
+            &["MG302"],
+            &[("0001-a.md", "# T\n[a](x.md#y) [b](#t)\n")]
+        ));
+        // Format-independent rules cannot judge unreadable documents.
+        let broken = ("0001-a.yaml", "title: [x\n");
+        assert!(skipped(&["MG101"], &[broken]));
+        assert!(!skipped(&["MG101"], &[broken, ("0002-b.md", "# T\n")]));
+        assert!(!skipped(&["MG101", "yadr-syntax"], &[broken]));
+    }
+
+    #[test]
+    fn analysis_names_rules_without_external_validation() {
+        let link = ("0001-a.md", "[a](https://a.example/)\n");
+        let plain = ("0002-b.md", "# T\n");
+        let run = |rules: &[&str], docs: &[(&str, &str)], resources: &ResourceResults| {
+            let mut config = Config::default();
+            config.links.exclude = vec!["https://excluded.example/".into()];
+            all_skipped(config, rules, docs, resources)
+        };
+        let off = ResourceResults::disabled();
+        assert_eq!(run(&["MG305"], &[link], &off), (true, vec!["MG305"]));
+        assert_eq!(run(&["MG305"], &[link, plain], &off), (true, vec!["MG305"]));
+        assert_eq!(run(&["MG305"], &[plain], &off), (false, vec![]));
+        let excluded = ("0001-a.md", "[a](https://excluded.example/)\n");
+        assert_eq!(run(&["MG305"], &[excluded], &off), (false, vec![]));
+        assert_eq!(run(&["MG"], &[link], &off), (false, vec!["MG305"]));
+        // The report does not mention validation nobody asked for.
+        let linter = Linter::new(Config::default()).expect("config");
+        let report = linter.check_document(doc(link.0, link.1));
+        assert!(report.skipped.iter().all(|s| s.rule_id != "MG305"));
+
+        // Validated, but without a result; then one of two links with one.
+        let mut on = ResourceResults::enabled();
+        assert_eq!(run(&["MG305"], &[link], &on), (true, vec![]));
+        on.insert("https://b.example/", crate::ResourceOutcome::Valid);
+        let both = ("0001-a.md", "<https://a.example/> <https://b.example/>\n");
+        assert_eq!(run(&["MG305"], &[both], &on), (false, vec![]));
     }
 
     #[test]

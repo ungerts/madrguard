@@ -879,7 +879,7 @@ fn unknown_directory_listings_are_skipped_checks() {
             .expect("valid json")
     };
 
-    let report = json(&["adr/0003-a.md"], 0);
+    let report = json(&["adr/0003-a.md"], 2);
     assert_eq!(report["diagnostics"], serde_json::json!([]));
     assert_eq!(report["summary"]["skipped"], 3);
     let skipped = report["skipped"].as_array().expect("array");
@@ -901,21 +901,21 @@ fn unknown_directory_listings_are_skipped_checks() {
     }
 
     // Standard input, with and without a file name.
-    let report = json(&["-", "--stdin-filename", "adr/0003-a.md"], 0);
+    let report = json(&["-", "--stdin-filename", "adr/0003-a.md"], 2);
     assert_eq!(report["skipped"][0]["location"]["path"], "adr");
-    let report = json(&["-"], 0);
+    let report = json(&["-"], 2);
     assert_eq!(report["skipped"][0]["location"]["path"], "");
     assert_eq!(report["skipped"].as_array().map(Vec::len), Some(3));
 
-    let human = check(&["adr/0003-a.md"], 0);
+    let human = check(&["adr/0003-a.md"], 2);
     assert!(human.contains("3 checks could not be performed"), "{human}");
-    let verbose = check(&["adr/0003-a.md", "--verbose"], 0);
+    let verbose = check(&["adr/0003-a.md", "--verbose"], 2);
     assert!(
         verbose.contains("adr: skipped MG504: the complete listing of directory `adr` is unknown"),
         "{verbose}"
     );
     for input in ["adr/0003-a.md", "-"] {
-        let sarif = check(&[input, "--format", "sarif"], 0);
+        let sarif = check(&[input, "--format", "sarif"], 2);
         let sarif = serde_json::from_str(&sarif).expect("valid json");
         assert_valid_sarif(&sarif);
         let run = &sarif["runs"][0];
@@ -924,10 +924,10 @@ fn unknown_directory_listings_are_skipped_checks() {
         assert_eq!(notes.as_array().map(Vec::len), Some(3));
     }
     for format in ["github", "errorformat"] {
-        assert!(!check(&["adr/0003-a.md", "--format", format], 0).contains("MG50"));
+        assert!(!check(&["adr/0003-a.md", "--format", format], 2).contains("MG50"));
     }
     assert_eq!(
-        check(&["adr/0003-a.md", "--format", "gitlab"], 0).trim(),
+        check(&["adr/0003-a.md", "--format", "gitlab"], 2).trim(),
         "[]"
     );
 }
@@ -1582,6 +1582,222 @@ fn summary_does_not_claim_success_for_incomplete_runs() {
                    No problems found (1 document checked).\n\
                    2 inputs could not be analyzed.\n";
     assert!(fixed.ends_with(summary), "{fixed}");
+}
+
+/// Every row of the table in `docs/configuration.md`, section "Result of a
+/// run", for every output format.
+#[test]
+fn exit_codes_distinguish_skipped_from_passed_checks() {
+    const PASSED: &str = "All checks passed (1 document checked).\n";
+    const NONE: &str = "No applicable check could be performed (1 document).\n";
+    const LISTING: &str = "the complete listing of directory `adr` is unknown";
+    let list_marker = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let external = format!("{VALID}\nSee <http://127.0.0.1:9/x>.\n");
+    let dir = project(&[
+        ("adr/0001-x.md", VALID),
+        ("marker/0001-x.md", &list_marker),
+        ("external/0001-x.md", &external),
+        ("external/0002-y.md", VALID),
+        ("broken/0001-x.yaml", "title: [x\n"),
+        ("broken/0002-y.md", VALID),
+        ("mixed/0001-x.md", VALID),
+        (
+            "yadr.toml",
+            "[files]\nformats = [\"madr\", \"yadr\"]\ninclude = [\"**/*.md\", \"**/*.yaml\"]\n",
+        ),
+    ]);
+    fs::create_dir(dir.path().join("empty")).expect("mkdir");
+    fs::write(dir.path().join("mixed/0002-y.md"), [0xff]).expect("write");
+
+    // Arguments, exit code, end of the human output, part of stderr.
+    let skipped = format!("no applicable check could be performed: MG503 skipped ({LISTING})");
+    let off = "no applicable check could be performed: MG305 skipped (link checks are off; \
+               enable them with --check-links or `links.network = true`)";
+    let no_rule = "no rule is active";
+    let no_file = "no ADR files found to check";
+    let rows: &[(&str, i32, &str, &str)] = &[
+        // Invalid invocation or configuration.
+        ("adr --select MG999", 2, "", "unknown rule selector"),
+        // No active rule; also with --allow-empty.
+        ("adr --select MG401 --ignore MG401", 2, "", no_rule),
+        (
+            "empty --select MG401 --ignore MG401 --allow-empty",
+            2,
+            "",
+            no_rule,
+        ),
+        // No input.
+        ("empty", 2, "", no_file),
+        (
+            "empty --allow-empty",
+            0,
+            "No documents checked.\n",
+            "warning: no ADR",
+        ),
+        (
+            "empty --allow-empty --select MG503,MG305",
+            0,
+            "No documents checked.\n",
+            "",
+        ),
+        // An input could not be analyzed: with and without other results.
+        ("mixed", 2, "1 input could not be analyzed.\n", ""),
+        (
+            "mixed/0001-x.md mixed/0002-y.md --select MG503",
+            2,
+            "analyzed.\n",
+            &skipped.replace("adr", "mixed"),
+        ),
+        // Findings, with and without skipped checks.
+        ("marker", 1, "1 fixable with --fix.\n", ""),
+        (
+            "marker/0001-x.md --select MG401,MG503",
+            1,
+            "(use --verbose to list them).\n",
+            "",
+        ),
+        (
+            "marker/0001-x.md --select MG401,MG503 --fail-on error",
+            0,
+            "(use --verbose to list them).\n",
+            "",
+        ),
+        // Every applicable check skipped.
+        (
+            "adr/0001-x.md --select MG503",
+            2,
+            "(use --verbose to list them).\n",
+            &skipped,
+        ),
+        ("adr/0001-x.md --select MG503 --verbose", 2, NONE, &skipped),
+        ("adr/0001-x.md --select MG503 --quiet", 2, "", &skipped),
+        (
+            "adr/0001-x.md --select MG503 --fail-on error --allow-empty",
+            2,
+            "",
+            &skipped,
+        ),
+        ("adr/0001-x.md --select MG503 --fix", 2, "", &skipped),
+        (
+            "- --stdin-filename adr/0001-x.md --select MG503",
+            2,
+            "",
+            &skipped,
+        ),
+        ("adr/0001-x.md --select MG503,yadr-syntax", 2, "", &skipped),
+        (
+            "broken/0001-x.yaml --config yadr.toml --select MG101",
+            2,
+            "",
+            "MG101 skipped (the document could not be read",
+        ),
+        (
+            "external/0001-x.md --select MG305 --check-links",
+            2,
+            "",
+            "private or loopback address",
+        ),
+        // The same for link checks that are off.
+        ("external/0001-x.md --select MG305", 2, NONE, off),
+        (
+            "external --select MG305",
+            2,
+            "No applicable check could be performed (2 documents).\n",
+            off,
+        ),
+        (
+            "external/0001-x.md --select MG305,MG503",
+            2,
+            "",
+            "; MG305 skipped (link checks are off; ",
+        ),
+        // Some checks skipped, for another rule or another document.
+        (
+            "adr/0001-x.md",
+            0,
+            "3 checks could not be performed (use --verbose to list them).\n",
+            "",
+        ),
+        (
+            "adr/0001-x.md --select MG101,MG503",
+            0,
+            "1 check could not be performed (use --verbose to list them).\n",
+            "",
+        ),
+        (
+            "broken --config yadr.toml --select MG101",
+            0,
+            "1 check could not be performed (use --verbose to list them).\n",
+            "",
+        ),
+        (
+            "adr external/0001-x.md --select MG503",
+            0,
+            "1 check could not be performed (use --verbose to list them).\n",
+            "",
+        ),
+        (
+            "marker/0001-x.md --select MG401,MG503 --fix",
+            0,
+            "1 check could not be performed (use --verbose to list them).\n",
+            "",
+        ),
+        // No applicable check.
+        ("adr --select yadr-syntax", 0, PASSED, ""),
+        ("adr --select MG305", 0, PASSED, ""),
+        ("adr --select MG305 --check-links", 0, PASSED, ""),
+        // Performed without findings; link checks that are off stay silent.
+        ("adr", 0, PASSED, ""),
+        (
+            "external",
+            0,
+            "All checks passed (2 documents checked).\n",
+            "",
+        ),
+        ("external/0001-x.md --select MG101,MG305", 0, PASSED, ""),
+    ];
+    let marker = dir.path().join("marker/0001-x.md");
+    for &(arguments, code, end, error) in rows {
+        for format in ["human", "json", "github", "errorformat", "sarif", "gitlab"] {
+            let assert = madrguard(dir.path())
+                .arg("check")
+                .args(arguments.split(' '))
+                .args(["--format", format])
+                .write_stdin(VALID)
+                .assert();
+            fs::write(&marker, &list_marker).expect("undo --fix");
+            let output = assert.get_output();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let run = format!("{arguments} ({format})\n{stdout}\n{stderr}");
+            assert_eq!(output.status.code(), Some(code), "{run}");
+            assert!(stderr.contains(error), "{run}");
+            // An error message always belongs to exit code 2.
+            assert!(code == 2 || !stderr.contains("error:"), "{run}");
+            if format == "human" {
+                assert!(stdout.ends_with(end), "{run}");
+                assert!(code == 0 || !stdout.contains("All checks passed"), "{run}");
+            }
+        }
+    }
+}
+
+#[test]
+fn completely_skipped_runs_still_write_the_report() {
+    let dir = project(&[("adr/0001-x.md", VALID)]);
+    madrguard(dir.path())
+        .args(["check", "adr/0001-x.md", "--select", "MG503,MG504"])
+        .args(["--format", "json", "--output", "report.json"])
+        .assert()
+        .code(2)
+        .stdout("")
+        .stderr(
+            "error: no applicable check could be performed: MG503, MG504 skipped \
+             (the complete listing of directory `adr` is unknown)\n",
+        );
+    let report = fs::read_to_string(dir.path().join("report.json")).expect("report");
+    let report: serde_json::Value = serde_json::from_str(&report).expect("json");
+    assert_eq!(report["summary"]["skipped"], 2);
 }
 
 #[test]

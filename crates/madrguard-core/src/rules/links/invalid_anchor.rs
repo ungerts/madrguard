@@ -51,6 +51,7 @@ fn needs(ctx: &DocumentContext<'_>, requirements: &mut Requirements) {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let own = ctx.markdown();
+    sink.not_applicable(); // Unless there is a link with an anchor.
     for (link, target) in classified(ctx) {
         let (anchor, syntax, file) = match &target {
             LinkTarget::Fragment(anchor) if own.is_none() => {
@@ -89,6 +90,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
             _ => continue,
         };
         let Some(syntax) = syntax else { continue };
+        sink.performed();
         if anchor.is_empty() || anchor == "top" || syntax.anchors().any(|a| a == anchor) {
             continue;
         }

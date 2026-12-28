@@ -11,14 +11,15 @@ mod output;
 pub mod render;
 mod selection;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use clap::Parser;
 use madrguard_core::{
-    CalendarDate, Linter, RelPath, Report, ResourceResults, Severity, Workspace, apply_fixes,
+    Analysis, CalendarDate, Linter, RelPath, Report, ResourceResults, Severity, Workspace,
+    apply_fixes,
 };
 use madrguard_fs::{FsError, current_date, load, project};
 use thiserror::Error;
@@ -34,7 +35,8 @@ pub mod exit {
     /// Findings at or above the failure threshold.
     pub const VIOLATIONS: u8 = 1;
     /// Invalid invocation, configuration error, no active rule, an input that
-    /// could not be analyzed, or no file to check (unless `--allow-empty`).
+    /// could not be analyzed, no file to check (unless `--allow-empty`), or
+    /// applicable checks of which none could be performed.
     pub const ERROR: u8 = 2;
 }
 
@@ -245,9 +247,9 @@ fn check<C: UrlChecker>(
     let mut fixes_applied = 0;
     if args.fix {
         for _ in 0..MAX_FIX_PASSES {
-            let (workspace, report) =
+            let (workspace, analysis) =
                 analyze::<C>(&linter, &project.root, &inputs, today, None, true);
-            let applied = apply_all_fixes(&project.root, &workspace, &report)?;
+            let applied = apply_all_fixes(&project.root, &workspace, &analysis.report)?;
             fixes_applied += applied;
             if applied == 0 {
                 break;
@@ -255,7 +257,7 @@ fn check<C: UrlChecker>(
             inputs = load::discover(&project.root, &paths, &config)?;
         }
     }
-    let (workspace, report) = analyze(
+    let (workspace, analysis) = analyze(
         &linter,
         &project.root,
         &inputs,
@@ -263,6 +265,7 @@ fn check<C: UrlChecker>(
         Some(&checker),
         args.quiet,
     );
+    let report = &analysis.report;
 
     let project_dir = project::dir_in_repository(&project.root);
     let ctx = RenderContext {
@@ -274,8 +277,9 @@ fn check<C: UrlChecker>(
         quiet: args.quiet,
         verbose: args.verbose,
         fixes_applied,
+        all_skipped: analysis.all_skipped(),
     };
-    let output = render::renderer(args.format).render(&report, &ctx);
+    let output = render::renderer(args.format).render(report, &ctx);
     match &output_file {
         Some(target) => output::write(target, &output, args.force)?,
         None => write_stdout(&output)?,
@@ -290,16 +294,54 @@ fn check<C: UrlChecker>(
         }
     }
 
-    Ok(exit_code(&report, config.lint.fail_on))
+    if analysis.all_skipped() {
+        // On stderr for every format: not all of them contain skipped checks.
+        eprintln!("error: {}", explain_all_skipped(&analysis));
+    }
+
+    Ok(exit_code(&analysis, config.lint.fail_on))
 }
 
-/// Maps a report to an exit code.
+/// Names the rules that could not be applied and what they lack.
+fn explain_all_skipped(analysis: &Analysis) -> String {
+    let mut causes = Vec::new();
+    let skipped = &analysis.report.skipped;
+    if let Some(first) = skipped.first() {
+        let rules: BTreeSet<&str> = skipped.iter().map(|s| s.rule_id.as_str()).collect();
+        let reasons: BTreeSet<&str> = skipped.iter().map(|s| s.reason.as_str()).collect();
+        let more = match reasons.len() - 1 {
+            0 => String::new(),
+            1 => ", and 1 more reason".to_owned(),
+            n => format!(", and {n} more reasons"),
+        };
+        causes.push(format!("{} skipped ({}{more})", join(rules), first.reason));
+    }
+    if !analysis.unvalidated.is_empty() {
+        causes.push(format!(
+            "{} skipped (link checks are off; enable them with --check-links or \
+             `links.network = true`)",
+            join(analysis.unvalidated.iter().map(|r| r.meta.id))
+        ));
+    }
+    format!(
+        "no applicable check could be performed: {}",
+        causes.join("; ")
+    )
+}
+
+fn join<'a>(ids: impl IntoIterator<Item = &'a str>) -> String {
+    ids.into_iter().collect::<Vec<_>>().join(", ")
+}
+
+/// Maps the result of an analysis to an exit code.
 #[must_use]
-pub fn exit_code(report: &Report, fail_on: Severity) -> u8 {
-    if !report.failures.is_empty() {
+pub fn exit_code(analysis: &Analysis, fail_on: Severity) -> u8 {
+    if !analysis.report.failures.is_empty() {
         exit::ERROR
-    } else if report.count_at_least(fail_on) > 0 {
+    } else if analysis.report.count_at_least(fail_on) > 0 {
         exit::VIOLATIONS
+    } else if analysis.all_skipped() {
+        exit::ERROR
     } else {
         exit::SUCCESS
     }
@@ -312,7 +354,7 @@ fn analyze<C: UrlChecker>(
     today: Option<CalendarDate>,
     checker: Option<&C>,
     quiet: bool,
-) -> (Workspace, Report) {
+) -> (Workspace, Analysis) {
     let (mut workspace, failures) = load::build_workspace(inputs);
     if let Some(today) = today {
         workspace.set_today(today);
@@ -335,10 +377,10 @@ fn analyze<C: UrlChecker>(
         }
         _ => ResourceResults::disabled(),
     };
-    let mut report = linter.check_workspace(&workspace, &resources);
-    report.failures.extend(failures);
-    report.normalize();
-    (workspace, report)
+    let mut analysis = linter.analyze(&workspace, &resources);
+    analysis.report.failures.extend(failures);
+    analysis.report.normalize();
+    (workspace, analysis)
 }
 
 /// Applies all available fixes; returns the number applied.

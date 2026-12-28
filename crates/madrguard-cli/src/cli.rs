@@ -22,8 +22,9 @@ Exit codes:
   0  no findings at or above the failure threshold (--fail-on)
   1  findings at or above the failure threshold
   2  invalid invocation, configuration error, no active rule (all selected rules
-     are ignored), an input that could not be analyzed, or no ADR file found to
-     check (see --allow-empty)";
+     are ignored), an input that could not be analyzed, no ADR file found to
+     check (see --allow-empty), or every applicable check was skipped, for
+     example --select MG305 without --check-links";
 
 /// madrguard: a linter for Architectural Decision Records (MADR).
 #[derive(Debug, Parser)]

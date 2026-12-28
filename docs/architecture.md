@@ -434,7 +434,11 @@ flowchart TB
 Rules receive immutable contexts, perform no I/O, cannot observe each other,
 and do not depend on execution order. A rule reports a `Finding` (path, span,
 message, optional help, explanation, related locations and fix) or a `Skip`
-(path, optional span, reason) to its `Sink`. The engine adds rule ID, name and
+(path, optional span, reason) to its `Sink`. It also records there if it judged
+something although it skips other parts (`performed`), or if there is nothing to
+judge (`not_applicable`). `Linter::analyze` returns the report together with
+whether every applicable check was skipped (`Analysis::all_skipped`);
+`check_workspace` returns only the report. The engine adds rule ID, name and
 effective severity, converts spans into line and column positions, and sorts
 the report so that the output does not depend on insertion order. Adding a
 rule therefore never changes the engine.
@@ -488,6 +492,10 @@ error, and are responsible for not reporting consequences of it (an
 incomplete YADR document has no extracted links, for example). Workspace
 rules are not affected.
 
+If only format-independent rules are selected and no document can be read, every
+applicable check is skipped, and the CLI ends with exit code 2
+([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
+
 ## Resource knowledge
 
 Rules that depend on facts outside the document distinguish three states:
@@ -535,7 +543,8 @@ adapter produces it only for HTTP 404 and 410. Every other outcome, and a URL
 without an outcome, is a skipped check: an inconclusive check is never
 presented as a broken link. With `ResourceResults::disabled()`, external
 links are not judged at all
-([ADR 0009](decisions/0009-external-link-validation-strategy.md)).
+([ADR 0009](decisions/0009-external-link-validation-strategy.md)). The report
+does not mention them; `Analysis::unvalidated` names the rules concerned.
 
 Links starting with `/` resolve against the project root on every platform
 ([ADR 0010](decisions/0010-resolve-root-relative-links-consistently.md)).
@@ -673,12 +682,14 @@ The `check` command:
    lint targets, rediscovers and repeats until nothing changes (at most ten
    passes).
 4. Runs the final analysis: builds the workspace, satisfies requirements from
-   disk, checks URLs if `links.network` is set, calls `check_workspace` and
+   disk, checks URLs if `links.network` is set, calls `Linter::analyze` and
    adds file read failures to the report.
 5. Renders the report to stdout or `--output`.
 6. Exits with 2 if there are operational failures, 1 if any diagnostic
-   reaches `lint.fail_on`, and 0 otherwise. Usage and configuration errors
-   also exit with 2.
+   reaches `lint.fail_on`, 2 if every applicable check was skipped, which it
+   explains on stderr, and 0 otherwise
+   ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
+   Usage and configuration errors also exit with 2.
 
 ## Language server adapter
 
@@ -903,7 +914,9 @@ Follow [Adding a rule](../CONTRIBUTING.md#adding-a-rule):
    and formats (`Formats::Any` reading `ctx.adr()`, or `MADR_ONLY` /
    `YADR_ONLY` reading the syntax).
 3. Declare requirements in `needs` if the rule depends on files, documents,
-   listings or URLs, and report unknown facts with `sink.skip(...)`.
+   listings or URLs, and report unknown facts with `sink.skip(...)`. A rule
+   that can skip also calls `sink.performed()` for the parts it judged and
+   `sink.not_applicable()` if there is nothing to judge.
 4. Declare the module and add one line to `REGISTRY`.
 5. Write tests: valid and invalid examples with positions, and boundary
    cases.
