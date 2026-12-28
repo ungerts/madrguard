@@ -47,5 +47,9 @@ supplied stays *unknown*, and dependent checks are reported as skipped.
 
 ### Confirmation
 
-The core has no dependency that performs I/O; code review rejects `std::fs`,
-`std::net` and printing in `madrguard-core`.
+Clippy rejects the APIs listed in `crates/madrguard-core/clippy.toml`, among them
+`std::fs`, `std::net`, printing and process exit. The test
+`crates/madrguard-cli/tests/dependencies.rs` rejects every dependency of the
+core that is not listed, also indirect ones. Whether a listed dependency
+performs I/O is left to review. See
+[ADR 0021](0021-enforce-architecture-with-compiler-clippy-and-tests.md).

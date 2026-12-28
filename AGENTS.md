@@ -36,11 +36,16 @@ Decision Records.
 * Do not expose parser types (`pulldown-cmark`, `saphyr-parser`) in public
   APIs.
 * `clippy.toml` in each crate is the source for the APIs that the crate must not
-  use. Fix a violation in the code. Before changing an entry or adding an
-  exception, read "How the boundaries are enforced" in `docs/architecture.md`.
+  use. Before changing an entry, read "How the boundaries are enforced" in
+  `docs/architecture.md`.
 * A new or removed dependency needs a change of `RULES` in
   `crates/madrguard-cli/tests/dependencies.rs` and of the crate table in
   `docs/architecture.md`; justify a new one in the pull request.
+* "Module rules" in `docs/architecture.md` is the source for dependencies
+  between the modules of `madrguard-core`. No test checks them: compare every
+  new `crate::` path with them.
+* Fix a violation of these rules in the code. Only the maintainer decides on
+  exceptions; never add one on your own.
 * Tests must not access public websites.
 * Diagnostics, docs and comments are in English.
 * Before creating or changing any `AGENTS.md`, read and follow
@@ -69,6 +74,7 @@ Decision Records.
    | Anything that may access the network | 0009, 0018, 0020 |
    | Positions, spans, columns | 0007, 0014, 0018 |
    | New dependencies | 0002, 0003, 0008; crate table in `docs/architecture.md` |
+   | Architecture rules, their checks or exceptions | 0021 |
 
 5. Start when you can name the places to change, their callers, the binding
    constraints and the test that proves the result. Repeat step 3 when the
@@ -123,3 +129,4 @@ with the acceptance criteria and the ADRs you read. Report which checks passed,
 failed or were not run, and unrelated problems you found but did not fix.
 
 Do not commit, push, publish or change issues without explicit permission.
+Changes reach `main` only through pull requests; never push to it directly.

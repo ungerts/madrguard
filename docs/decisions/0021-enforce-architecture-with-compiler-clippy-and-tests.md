@@ -1,0 +1,128 @@
+---
+status: accepted
+date: 2026-12-28
+decision-makers: Tobias Unger
+---
+
+# Enforce the Architecture with the Compiler, Clippy and Tests
+
+## Context and Problem Statement
+
+ADRs and `docs/architecture.md` describe the boundaries between crates and
+modules. Attention alone protects a rule poorly: a violation that is noticed
+late is expensive, and one that is never noticed becomes the pattern for the
+next change. The checks need an agreed basis. How are the rules of the
+architecture enforced, which source is authoritative for which rule, and who
+decides on exceptions?
+
+## Decision Drivers
+
+* Existing boundaries are preserved. A violation is fixed in the code, not by
+  weakening a rule.
+* The toolchain and existing dependencies come before additional tools.
+* People and coding agents follow the same rules and run the same checks.
+* GitHub offers no branch protection for this private repository without a paid
+  plan.
+
+## Considered Options
+
+* Automatic checks, with a convention for merges and a gate for releases
+* Automatic checks, with merges blocked by GitHub
+* Documentation and code review only
+
+## Decision Outcome
+
+Chosen option: "Automatic checks, with a convention for merges and a gate for
+releases", because it checks rules automatically with the tools the project
+already has, and needs neither GitHub Pro nor a public repository. This applies
+for now.
+
+### Authoritative sources
+
+Each kind of rule has one source. Other documents link to it or, where a test
+compares them, mirror it.
+
+| Kind of rule | Source |
+|---|---|
+| Decisions and reasons | ADRs |
+| Permitted dependencies | `RULES` in `crates/madrguard-cli/tests/dependencies.rs`; the crate table in `docs/architecture.md` mirrors it |
+| Forbidden APIs | `clippy.toml` of each crate |
+| Module rules | `docs/architecture.md`, until a check exists |
+| Working rules | `AGENTS.md` |
+
+### Module rules
+
+They apply to the production code of the top-level modules of `madrguard-core`.
+A module and its own submodules do not count as a cycle.
+
+* `source` and `date` depend on no other module.
+* `diagnostics` depends only on `source`.
+* Rule categories do not import each other.
+* Four existing cycles are permitted: `config` ↔ `rules`, `formats` ↔ `model`,
+  `formats` ↔ `links`, and `formats` → `links` → `model` → `formats`. New
+  cycles of any length are forbidden.
+
+Which tool checks these rules is decided after a trial
+([issue #55](https://github.com/ungerts/madrguard/issues/55)).
+
+### Changes and exceptions
+
+* An architecture change is a change that contradicts or replaces an accepted
+  ADR, or that changes the crates, their permitted dependencies, the forbidden
+  APIs, the binding module rules, or how these are checked.
+* A new third-party dependency needs a justification in the pull request, but no
+  ADR of its own.
+* Only the maintainer decides on exceptions, before the merge. Coding agents
+  never add one on their own.
+* All changes, including release commits, go through pull requests. Nobody
+  pushes to `main` directly.
+
+### Consequences
+
+* Good, because forbidden dependencies and APIs fail locally and in CI.
+* Good, because a failed check prevents the release of programs and container
+  images.
+* Neutral, because the permitted cycles stay; the code does not change.
+* Bad, because pull requests are only a convention: GitHub prevents neither a
+  direct push to `main` nor a merge with failed checks. The gate stops the
+  release, not the merge.
+* Bad, because module rules depend on review until a check exists.
+
+### Confirmation
+
+| Rule | Confirmed by |
+|---|---|
+| Permitted dependencies | Test `dependencies` |
+| Forbidden APIs | Clippy; the test `forbidden_apis` checks its configuration |
+| Releases only with passed checks | `release.yml` and `container.yml` call `checks.yml` before they publish |
+| ADRs | `madrguard check docs/decisions` in CI, for their form; review, for their content |
+| Module rules | Review only, until [issue #55](https://github.com/ungerts/madrguard/issues/55) is done |
+| Pull requests, exceptions | Convention and review only |
+
+[How the boundaries are enforced](../architecture.md#how-the-boundaries-are-enforced)
+describes the checks and what they cannot see.
+
+## Pros and Cons of the Options
+
+### Automatic checks, with a convention for merges and a gate for releases
+
+* Good, because it works with the repository as it is.
+* Bad, because a merge with failed checks remains possible.
+
+### Automatic checks, with merges blocked by GitHub
+
+* Good, because GitHub refuses a merge with failed checks.
+* Bad, because it requires GitHub Pro or a public repository.
+
+### Documentation and code review only
+
+* Good, because there are no checks to maintain.
+* Bad, because every rule depends on attention.
+
+## More Information
+
+* [ADR 0002](0002-use-cargo-workspace.md) and
+  [ADR 0003](0003-separate-core-from-platform-io.md) define the boundaries of
+  the crates.
+* The decisions and their discussion are in
+  [issue #51](https://github.com/ungerts/madrguard/issues/51).

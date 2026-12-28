@@ -36,8 +36,10 @@ enforceable by the compiler without fragmenting the code base.
 
 ### Confirmation
 
-`cargo tree -p madrguard-core` shows no CLI, terminal, async or networking
-dependencies.
+The test `crates/madrguard-cli/tests/dependencies.rs` permits only the listed
+dependencies of each crate. For `madrguard-core`, it also covers indirect ones,
+so CLI, terminal, async and networking crates fail. See
+[ADR 0021](0021-enforce-architecture-with-compiler-clippy-and-tests.md).
 
 ## More Information
 

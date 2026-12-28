@@ -152,6 +152,13 @@ parsers can be replaced without breaking callers.
 
 ### How the boundaries are enforced
 
+[ADR 0021](decisions/0021-enforce-architecture-with-compiler-clippy-and-tests.md)
+names the authoritative source for each kind of rule and defines what counts as
+an architecture change. Dependencies and forbidden APIs are checked
+automatically, as described here. Not checked yet, and left to review, are the
+[module rules of the core](#module-rules) and the rule that parser types stay
+out of public APIs.
+
 The test `crates/madrguard-cli/tests/dependencies.rs` contains the rules for
 dependencies and runs with `cargo test --workspace`:
 
@@ -194,8 +201,9 @@ not use, with the reason for each. `cargo clippy --workspace --all-targets --
   that does not exist on every platform also needs `allow-invalid = true` and
   the marker of its platform.
 * An exception is an `#[expect(clippy::disallowed_methods, reason = "...")]` on
-  the smallest item that needs it, never on a crate or module. In shipped code,
-  there is one: the function in `main.rs` of `madrguard-server` that reads the
+  the smallest item that needs it, never on a crate or module. Only the
+  maintainer decides on exceptions, before the merge. In shipped code, there is
+  one: the function in `main.rs` of `madrguard-server` that reads the
   configuration file.
 
 Where facts about files and links come from is each host's business. The CLI
@@ -581,6 +589,27 @@ Unicode scalar values when it builds a diagnostic.
 `TextEdit`s on byte spans, applied together or not at all. `apply_fixes`
 skips fixes that overlap an earlier one; running the check again yields
 them. Fixes never invent content or rename files.
+
+### Module rules
+
+These rules are binding
+([ADR 0021](decisions/0021-enforce-architecture-with-compiler-clippy-and-tests.md)).
+They apply to production code, not to tests, and to the top-level modules of
+`madrguard-core`; a module and its own submodules do not count as a cycle. No
+test checks them yet.
+
+* `source` and `date` depend on no other module.
+* `diagnostics` depends only on `source`.
+* Rule categories (the submodules of `rules`, such as `rules::links`) do not
+  import each other.
+* New cycles of any length are forbidden. These four are permitted:
+
+| Permitted cycle | Reason for the dependencies |
+|---|---|
+| `config` ↔ `rules` | Selectors need the registry, rules need the configuration |
+| `formats` ↔ `model` | Parsers fill the model, the model names its `InputFormat` |
+| `formats` ↔ `links` | Parsers collect links, link classification uses `InputFormat` |
+| `formats` → `links` → `model` → `formats` | `links` also creates the references of the model |
 
 ## CLI adapter
 
