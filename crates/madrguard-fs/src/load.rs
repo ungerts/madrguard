@@ -22,6 +22,9 @@ pub struct Inputs {
     /// of an editor. They take precedence over the files on disk, both as
     /// lint targets (when listed in `files`) and as link targets.
     pub buffers: BTreeMap<RelPath, Arc<str>>,
+    /// Lint targets that are only texts, without a known path in the project,
+    /// by label ([`SourceDocument::without_path`]).
+    pub unlocated: BTreeMap<RelPath, Arc<str>>,
     /// Directory arguments; ADR directories below them are listed completely
     /// for organization rules.
     pub directories: Vec<RelPath>,
@@ -104,6 +107,12 @@ pub fn build_workspace(inputs: &Inputs) -> (Workspace, Vec<OperationalFailure>) 
                 });
             }
         }
+    }
+    for (label, text) in &inputs.unlocated {
+        workspace.add_target(SourceDocument::without_path(
+            label.clone(),
+            Arc::clone(text),
+        ));
     }
     (workspace, failures)
 }

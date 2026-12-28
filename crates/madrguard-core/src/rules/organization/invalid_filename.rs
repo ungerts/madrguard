@@ -38,7 +38,8 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
     let width = ctx.config.organization.number_width;
-    for dir in adr_directories(ctx) {
+    for dir in adr_directories(ctx, sink) {
+        sink.performed(); // Also if a target without a known path is skipped.
         for file in dir.adr_files() {
             let extension = file
                 .extension()

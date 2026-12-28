@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `lint.select` that `lint.ignore` cancels completely.
 - `check` warns on stderr about an entry of `--select` that has no effect
   because all its rules are ignored.
+- `SourceDocument::without_path` in `madrguard-core` creates a document whose path
+  is unknown, so that checks that need it are skipped.
 - `Linter::analyze` in `madrguard-core` returns the report together with whether
   every applicable check was skipped.
 
@@ -117,6 +119,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directory, if the complete listing of an ADR directory is unknown, for example
   when a single file is checked. Previously, they were silently left out.
   Findings and exit codes are unchanged.
+- `check -` without `--stdin-filename` no longer reports findings about the
+  invented name `stdin.md`: MG501 for the name, MG301 and MG302 for relative
+  links, and MG208 for fields required by path. These checks, and MG502 to MG505,
+  are skipped because the path of the document is unknown. Exit code 1 can thus
+  become 0, or 2 if only such checks are selected, for example with
+  `--select MG501`. Findings about the content and runs with `--stdin-filename`
+  are unchanged. The document is read as MADR, as before.
 
 ## [0.3.0] - 2026-12-23
 

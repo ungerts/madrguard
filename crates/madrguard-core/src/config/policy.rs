@@ -122,12 +122,20 @@ impl RequiredWhen {
     /// Whether the conditions hold for a document.
     #[must_use]
     pub fn applies(&self, status: Option<&str>, path: &RelPath) -> bool {
+        self.decide(status, Some(path)).unwrap_or_default()
+    }
+
+    /// Whether the conditions hold for a document whose path may be unknown;
+    /// `None` if that depends on the path.
+    #[must_use]
+    pub fn decide(&self, status: Option<&str>, path: Option<&RelPath>) -> Option<bool> {
         let status_holds = self.status.is_empty()
             || status.is_some_and(|s| self.status.iter().any(|w| has_status(s, w)));
+        if !status_holds || self.paths.is_empty() {
+            return Some(status_holds);
+        }
         // Validated with the configuration; an invalid glob matches nothing.
-        let path_holds = self.paths.is_empty()
-            || FileMatcher::new(&self.paths, "paths").is_ok_and(|m| m.matches(path));
-        status_holds && path_holds
+        path.map(|p| FileMatcher::new(&self.paths, "paths").is_ok_and(|m| m.matches(p)))
     }
 }
 
@@ -228,6 +236,15 @@ mod tests {
         assert!(!when.applies(Some("rejected"), &inside));
         assert!(!when.applies(None, &inside));
         assert!(!when.applies(Some("accepted"), &outside));
+
+        // Without a path, only the status can decide.
+        assert_eq!(when.decide(Some("proposed"), None), None);
+        assert_eq!(when.decide(Some("rejected"), None), Some(false));
+        let when = RequiredWhen {
+            paths: Vec::new(),
+            ..when
+        };
+        assert_eq!(when.decide(Some("proposed"), None), Some(true));
     }
 
     #[test]

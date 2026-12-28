@@ -16,15 +16,11 @@ use crate::staged::{Staged, link_chain, link_destination, sync};
 /// active configuration, a checked document, or a document read to check
 /// links to its headings. Files are compared by identity, so other spellings
 /// of the path, symbolic links and hard links are recognized as well.
-///
-/// `unnamed_stdin` states that the only input is standard input without
-/// `--stdin-filename`; its placeholder path does not stand for a file.
 pub(crate) fn reject_input_as_target(
     target: &Path,
     project: &Project,
     inputs: &Inputs,
     linter: &Linter,
-    unnamed_stdin: bool,
 ) -> Result<(), CliError> {
     // A target that does not exist cannot be an input. Devices and pipes
     // cannot be one either, and opening a pipe could block.
@@ -44,7 +40,7 @@ pub(crate) fn reject_input_as_target(
     {
         return reject("the active configuration file");
     }
-    if !unnamed_stdin && inputs.files.values().any(|file| target_file.is(file)) {
+    if inputs.files.values().any(|file| target_file.is(file)) {
         return reject("one of the checked documents");
     }
     let (workspace, _) = load::build_workspace(inputs);

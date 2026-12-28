@@ -1,4 +1,4 @@
-use super::classified;
+use super::{classified, skip_unresolved, unresolved};
 use crate::diagnostics::Severity;
 use crate::formats::madr::MarkdownSyntax;
 use crate::links::LinkTarget;
@@ -52,6 +52,14 @@ fn needs(ctx: &DocumentContext<'_>, requirements: &mut Requirements) {
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let own = ctx.markdown();
     sink.not_applicable(); // Unless there is a link with an anchor.
+    for (link, target) in unresolved(ctx) {
+        // Only the last segment matters here, and it is independent of the
+        // directory.
+        let name = target.path.rsplit('/').next().unwrap_or_default();
+        if target.anchor.is_some() && RelPath::new(name).is_ok_and(|p| is_markdown(&p)) {
+            skip_unresolved(ctx, sink, link);
+        }
+    }
     for (link, target) in classified(ctx) {
         let (anchor, syntax, file) = match &target {
             LinkTarget::Fragment(anchor) if own.is_none() => {
@@ -73,7 +81,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
                 if ctx.workspace.existence(path) == Existence::Missing {
                     continue;
                 }
-                match ctx.workspace.document(path) {
+                match ctx.workspace.project_document(path) {
                     Some(doc) => (anchor, doc.parsed.markdown(), Some(path)),
                     None => {
                         sink.skip(

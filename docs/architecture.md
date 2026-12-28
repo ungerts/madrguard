@@ -549,6 +549,25 @@ does not mention them; `Analysis::unvalidated` names the rules concerned.
 Links starting with `/` resolve against the project root on every platform
 ([ADR 0010](decisions/0010-resolve-root-relative-links-consistently.md)).
 
+**Documents without a path.** A caller may not know the path of a document, for
+example of text from standard input. It then passes
+`SourceDocument::without_path(label, text)` instead of inventing a path. The label
+identifies the document in reports, and its extension states the format; it is
+not recorded as a file, and a project file of the same path stays a separate
+document. `SourceDocument::known_path` is `None`, and what depends on the path is
+a skipped check:
+
+* All organization rules (MG501 to MG505), once per document.
+* MG301 and MG302 for relative links, which are neither resolved nor listed in
+  the `Requirements`. Links to anchors of the document itself and links starting
+  with `/` do not depend on its location.
+* MG208 for a missing field if `required_when.paths` decides whether it is
+  required.
+
+The normalized `Adr` has no ID then, and its references lack the relative links.
+The CLI uses this for `check -` without `--stdin-filename`. The web service, the
+language server and the WebAssembly bindings always have a path.
+
 ## Inventory versus lint targets
 
 A `Workspace` holds more than the documents being linted:
@@ -584,7 +603,8 @@ does not remove it from the inventory, so its number still counts. Only
 numbering gaps and unexpected files (MG503 to MG505) need a complete listing.
 If it is unknown, each of these rules records one skipped check per directory;
 a listing that is known but contains no ADRs is not skipped. Invalid file names
-and duplicate numbers (MG501, MG502) fall back to the lint targets.
+and duplicate numbers (MG501, MG502) fall back to the lint targets with a known
+path.
 
 The CLI requests listings only for directories below a directory argument.
 `madrguard check docs/decisions` therefore checks numbering and unexpected
@@ -676,7 +696,8 @@ The `check` command:
    but an error here, also with `--allow-empty`.
 2. Discovers lint targets, or reads one document from stdin under
    `--stdin-filename`, a logical path relative to `--root` if given, otherwise
-   to the current directory. Finding no file is an error unless `--allow-empty`.
+   to the current directory. Without a name, the document has no known path
+   ([Resource knowledge](#resource-knowledge)); `stdin.md` is its label. Finding no file is an error unless `--allow-empty`.
    An `--output` file that is a checked document, a document read for link
    checks or the active configuration is an error, also with `--force`; files
    are compared by identity, which covers symbolic and hard links. An existing

@@ -323,6 +323,30 @@ mod tests {
     }
 
     #[test]
+    fn content_is_judged_without_a_path() {
+        let linter = Linter::new(yadr_config()).expect("config");
+        let madr = VALID.replace("* Y", "- Y \n") + "\n# B\n\n[x](#none) [y](y.md)\n";
+        let yadr = "title: \nfoo: 1\ndecision-outcome:\n  chosen-option: \"[x](0002-y.md)\"\n";
+        for (path, text) in [("0001-x.md", madr.as_str()), ("0001-x.yaml", yadr)] {
+            let label = RelPath::new(path).expect("path");
+            let unnamed = SourceDocument::without_path(label.clone(), text);
+            assert_eq!(unnamed.known_path(), None);
+            let report = linter.check_document(unnamed.clone());
+            let named = linter.check_document(doc(path, text));
+            assert!(report.diagnostics.len() > 2, "{:#?}", report.diagnostics);
+            assert_eq!(report.diagnostics, named.diagnostics);
+            assert_eq!(report.documents_checked, 1);
+
+            // Neither the number nor the target of the relative link is known.
+            let mut workspace = Workspace::new();
+            workspace.add_target(unnamed);
+            let adr = &workspace.document(&label).expect("document").parsed.adr;
+            assert_eq!(adr.id, None);
+            assert_eq!(adr.references, []);
+        }
+    }
+
+    #[test]
     fn valid_yadr_document_has_no_diagnostics() {
         let linter = Linter::new(yadr_config()).expect("config");
         let report = linter.check_document(doc(

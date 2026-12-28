@@ -587,6 +587,100 @@ fn stdin_with_logical_filename_resolves_links() {
         .code(2);
 }
 
+/// Runs `check -` on `text` and returns exit code, stdout and stderr.
+fn check_unnamed(cwd: &Path, args: &[&str], text: &str) -> (i32, String, String) {
+    let assert = madrguard(cwd)
+        .args(["check", "-", "--today", "2026-01-01"])
+        .args(args)
+        .write_stdin(text)
+        .assert();
+    let output = assert.get_output();
+    (
+        output.status.code().expect("exit code"),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn stdin_without_a_name_skips_checks_of_the_name() {
+    // Neither the neighbors nor a file named like the label play a role.
+    let dir = project(&[("stdin.md", "decoy"), ("0003-x.md", VALID)]);
+    let (code, stdout, stderr) = check_unnamed(dir.path(), &["-v"], VALID);
+    let skips: String = ["MG501", "MG502", "MG503", "MG504", "MG505"]
+        .map(|id| format!("stdin.md: skipped {id}: the path of the document is unknown\n"))
+        .concat();
+    assert_eq!(
+        stdout,
+        format!("{skips}\nNo problems found (1 document checked).\n")
+    );
+    assert_eq!((code, stderr.as_str()), (0, ""));
+
+    // A name that violates the rule is still reported, also this one.
+    for name in ["stdin.md", "docs/draft.md"] {
+        let args = ["--stdin-filename", name, "--format", "errorformat"];
+        let (code, stdout, _) = check_unnamed(dir.path(), &args, VALID);
+        let file = name.rsplit('/').next().unwrap_or(name);
+        assert_eq!(
+            stdout,
+            format!("{name}:1:1: error: [MG501] file name `{file}` does not start with a number\n")
+        );
+        assert_eq!(code, 1);
+    }
+
+    // The assumed format is MADR, whatever the text looks like.
+    let config = format!("{YADR_CONFIG}\n[lint]\nselect = [\"MG101\"]\n");
+    let dir = project(&[("madrguard.toml", &config)]);
+    let (code, stdout, _) = check_unnamed(dir.path(), &["--format", "errorformat"], VALID_YADR);
+    assert!(stdout.contains("[MG101]"), "{stdout}");
+    assert_eq!(code, 1);
+}
+
+#[test]
+fn stdin_without_a_name_keeps_content_findings() {
+    let text = VALID
+        .replace("* PostgreSQL", "- PostgreSQL")
+        .replace("status: accepted", "status: accepted ")
+        + "\n# Extra\n\n[a](#none) [b](/gone.md) [c](~/x) [d](/docs/other.md#none)\n";
+    let dir = project(&[("docs/other.md", "# Other\n")]);
+    for format in ["json", "sarif", "gitlab", "github-actions", "errorformat"] {
+        let args = ["--ignore", "MG5", "--format", format];
+        let unnamed = check_unnamed(dir.path(), &args, &text);
+        let named = [&args[..], &["--stdin-filename", "stdin.md"]].concat();
+        assert_eq!(unnamed, check_unnamed(dir.path(), &named, &text));
+        for id in ["MG109", "MG203", "MG302", "MG303", "MG304", "MG401"] {
+            assert!(unnamed.1.contains(id), "{id} in {}", unnamed.1);
+        }
+        assert_eq!(unnamed.0, 1);
+    }
+}
+
+#[test]
+fn stdin_without_a_name_does_not_resolve_relative_links() {
+    // The relative targets exist neither here nor as seen from `stdin.md`,
+    // except for one, which has no such heading.
+    let text =
+        format!("{VALID}\n[a](gone.md) [b](../../b.png) [c](other.md#none) [d](/other.md)\n");
+    let dir = project(&[("other.md", "# Other\n")]);
+    let args = ["--select", "MG3", "--format", "json"];
+    let (code, stdout, _) = check_unnamed(dir.path(), &args, &text);
+    let report: serde_json::Value = serde_json::from_str(&stdout).expect("json");
+    assert_eq!(report["diagnostics"], serde_json::json!([]));
+    assert_eq!(report["skipped"].as_array().map(Vec::len), Some(4));
+    assert_eq!(
+        report["skipped"][0]["reason"],
+        "the path of the document is unknown, so the relative link target `gone.md` \
+         cannot be resolved"
+    );
+    assert_eq!(code, 0);
+
+    // Without the link to `/other.md`, nothing can be judged.
+    let text = text.replace("[d](/other.md)", "");
+    let (code, _, stderr) = check_unnamed(dir.path(), &["--select", "MG301,MG302"], &text);
+    assert!(stderr.contains("MG301, MG302 skipped"), "{stderr}");
+    assert_eq!(code, 2);
+}
+
 /// Checks standard input under `name` and returns exit code, stdout and stderr.
 fn check_stdin(cwd: &Path, root: &str, name: &str, text: &str) -> (i32, String, String) {
     let assert = madrguard(cwd)
@@ -971,10 +1065,19 @@ fn output_protection_covers_the_document_named_for_stdin() {
     run(&["--stdin-filename", "adr/0001-x.md", "-o", "adr/0001-x.md"]).code(2);
     let adr = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
     assert_eq!(adr, VALID);
-    // Without a name, the placeholder `stdin.md` does not stand for a file.
+    // Without a name, the label `stdin.md` does not stand for a file.
     run(&["-o", "stdin.md"]).stderr("");
     let report = fs::read_to_string(dir.path().join("stdin.md")).expect("read");
     assert_ne!(report, "old report");
+    // A link can lead to the file of that name, which is then read.
+    madrguard(dir.path())
+        .args(["check", "-", "--force", "-o", "stdin.md"])
+        .write_stdin(format!("{VALID}\n[x](/stdin.md#y)\n"))
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("read to check links"));
+    let unchanged = fs::read_to_string(dir.path().join("stdin.md")).expect("read");
+    assert_eq!(unchanged, report);
 }
 
 /// The names in the project directory except the `.git` marker, to find files
@@ -1559,7 +1662,7 @@ fn unknown_directory_listings_are_skipped_checks() {
     let report = json(&["-", "--stdin-filename", "adr/0003-a.md"], 2);
     assert_eq!(report["skipped"][0]["location"]["path"], "adr");
     let report = json(&["-"], 2);
-    assert_eq!(report["skipped"][0]["location"]["path"], "");
+    assert_eq!(report["skipped"][0]["location"]["path"], "stdin.md");
     assert_eq!(report["skipped"].as_array().map(Vec::len), Some(3));
 
     let human = check(&["adr/0003-a.md"], 2);
@@ -2422,6 +2525,7 @@ fn summary_does_not_claim_success_for_incomplete_runs() {
 fn exit_codes_distinguish_skipped_from_passed_checks() {
     const PASSED: &str = "All checks passed (1 document checked).\n";
     const NONE: &str = "No applicable check could be performed (1 document).\n";
+    const NONE_SKIPPED: &str = "1 check could not be performed (use --verbose to list them).\n";
     const LISTING: &str = "the complete listing of directory `adr` is unknown";
     let list_marker = VALID.replace("* PostgreSQL", "- PostgreSQL");
     let external = format!("{VALID}\nSee <http://127.0.0.1:9/x>.\n");
@@ -2451,6 +2555,8 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
     let skipped = format!("no applicable check could be performed: MG503 skipped ({LISTING})");
     let off = "no applicable check could be performed: MG305 skipped (link checks are off; \
                enable them with --check-links or `links.network = true`)";
+    let unnamed = "no applicable check could be performed: MG501 skipped \
+                   (the path of the document is unknown)";
     let no_rule = "no rule is active";
     let no_file = "no ADR files found to check";
     let rows: &[(&str, i32, &str, &str)] = &[
@@ -2544,6 +2650,9 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             &skipped,
         ),
         ("adr/0001-x.md --select MG503,yadr-syntax", 2, "", &skipped),
+        // Standard input without a name: also what needs only the name.
+        ("- --select MG501", 2, NONE_SKIPPED, unnamed),
+        ("- --select MG501 --verbose", 2, NONE, unnamed),
         (
             "broken/0001-x.yaml --config yadr.toml --select MG101",
             2,
@@ -2571,6 +2680,12 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             "; MG305 skipped (link checks are off; ",
         ),
         // Some checks skipped, for another rule or another document.
+        (
+            "-",
+            0,
+            "5 checks could not be performed (use --verbose to list them).\n",
+            "",
+        ),
         (
             "adr/0001-x.md",
             0,

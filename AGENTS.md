@@ -34,6 +34,8 @@ Decision Records.
   not as violations. A rule that can skip also records what it judged
   (`sink.performed()`) and when there is nothing to judge
   (`sink.not_applicable()`): `check` fails if every applicable check was skipped.
+* A document's path can be unknown. Judge its name or location only through
+  `known_path()`; `path()` may be a mere label for reports.
 * Format-independent rules read `ctx.adr()`; Markdown-specific rules read
   `ctx.markdown()` and use `MADR_ONLY`; YADR-specific rules read
   `ctx.yadr()` and use `YADR_ONLY`.
