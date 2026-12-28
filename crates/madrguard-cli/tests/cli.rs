@@ -587,6 +587,222 @@ fn stdin_with_logical_filename_resolves_links() {
         .code(2);
 }
 
+/// Checks standard input under `name` and returns exit code, stdout and stderr.
+fn check_stdin(cwd: &Path, root: &str, name: &str, text: &str) -> (i32, String, String) {
+    let assert = madrguard(cwd)
+        .args(["check", "-", "--format", "json", "--root", root])
+        .args(["--stdin-filename", name])
+        .write_stdin(text)
+        .assert();
+    let output = assert.get_output();
+    (
+        output.status.code().expect("exit code"),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// A directory with the project `p`, whose ADRs have findings that depend on
+/// the configuration next to them and on neighboring files, and with a decoy
+/// that has the same relative names.
+fn project_below_working_directory() -> TempDir {
+    let madr = VALID.replace(
+        "the team knows it well.",
+        "see [other](0003-other.md#details), [bad](0003-other.md#nope) and [gone](gone.md).",
+    );
+    let yadr = VALID_YADR.replace("link: *postgresql", "link: *mongodb\n    lnk: x");
+    let config = format!("{YADR_CONFIG}\n[lint]\nignore = [\"MG303\"]\n");
+    project(&[
+        ("p/docs/madrguard.toml", &config),
+        ("p/docs/adr/0001-x.md", &format!("{madr}\n# Extra\n")),
+        ("p/docs/adr/0002-y.yaml", &yadr),
+        ("p/docs/adr/0003-other.md", "# Other\n\n## Details\n"),
+        ("docs/madrguard.toml", "invalid"),
+        ("docs/adr/0001-x.md", "decoy"),
+    ])
+}
+
+#[test]
+fn stdin_names_are_relative_to_an_explicit_root() {
+    let dir = project_below_working_directory();
+    let root = dir.path().join("p");
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let absolute_root = root.to_str().expect("UTF-8");
+    let with_separator = format!("{absolute_root}/");
+    for (file, rule) in [
+        ("docs/adr/0001-x.md", "MG302"),
+        ("docs/adr/0002-y.yaml", "MG115"),
+    ] {
+        let text = fs::read_to_string(root.join(file)).expect("read");
+        let by_path = madrguard(dir.path())
+            .args(["check", "--format", "json", "--root", "p"])
+            .arg(root.join(file))
+            .assert()
+            .code(1)
+            .stdout(predicate::str::contains(rule))
+            .stdout(predicate::str::contains("MG303").not());
+        let expected = String::from_utf8_lossy(&by_path.get_output().stdout).into_owned();
+
+        let detour = format!("./docs/x/../../../p/{file}");
+        let absolute = root.join(file);
+        let names = [file, &detour, absolute.to_str().expect("UTF-8")];
+        for (cwd, root) in [
+            (dir.path(), "p"),
+            (dir.path(), "./docs/../p/"),
+            (dir.path(), absolute_root),
+            (&root, "."),
+            (&root.join("docs/adr"), "../.."),
+            (elsewhere.path(), &with_separator),
+        ] {
+            for name in names {
+                assert_eq!(
+                    check_stdin(cwd, root, name, &text),
+                    (1, expected.clone(), String::new()),
+                    "{name} below {root} from {}",
+                    cwd.display()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn stdin_names_below_an_explicit_root_need_no_file() {
+    let dir = project_below_working_directory();
+    // Neither the directory nor the file exists.
+    let (code, stdout, _) = check_stdin(dir.path(), "p", "docs/new/0004-z.md", "# A\n\n# B\n");
+    assert_eq!(code, 1);
+    assert!(stdout.contains("\"path\": \"docs/new/0004-z.md\""));
+    assert!(stdout.contains("MG109"), "{stdout}");
+    // The text on standard input counts, not the file.
+    let (code, stdout, _) = check_stdin(dir.path(), "p", "docs/adr/0001-x.md", VALID);
+    assert_eq!(code, 0, "{stdout}");
+    // YADR is not enabled outside `docs`.
+    let (code, stdout, _) = check_stdin(dir.path(), "p", "0002-y.yaml", VALID_YADR);
+    assert_eq!(code, 2);
+    assert!(stdout.contains("add \\\"yadr\\\" to `files.formats`"));
+}
+
+#[test]
+fn stdin_names_outside_an_explicit_root_are_rejected() {
+    let dir = project_below_working_directory();
+    let at = |path: &str| {
+        let segments = path.split('/');
+        segments.fold(dir.path().to_path_buf(), |path, s| path.join(s))
+    };
+    let decoy = at("docs/adr/0001-x.md");
+    let mut cases = vec![
+        ("../x.md", at("x.md")),
+        ("docs/../../p2/x.md", at("p2/x.md")),
+        (decoy.to_str().expect("UTF-8"), at("docs/adr/0001-x.md")),
+    ];
+    if cfg!(windows) {
+        // Relative to the current directory of a drive.
+        cases.push(("C:x.md", "C:x.md".into()));
+    }
+    for (name, resolved) in cases {
+        // The decoy has an invalid configuration, which would be found first.
+        let config = at("p/docs/madrguard.toml");
+        for cwd in [dir.path(), &at("p/docs")] {
+            madrguard(cwd)
+                .args(["check", "-", "--stdin-filename", name, "--root"])
+                .arg(at("p"))
+                .arg("--config")
+                .arg(&config)
+                .write_stdin(VALID)
+                .assert()
+                .code(2)
+                .stdout("")
+                .stderr(format!(
+                    "error: `{}` is outside the project root `{}`; \
+                     use --root to choose another root\n",
+                    resolved.display(),
+                    at("p").display()
+                ));
+        }
+    }
+}
+
+#[test]
+fn stdin_names_without_a_root_are_relative_to_the_working_directory() {
+    let dir = project_below_working_directory();
+    let run = |cwd: &str, args: &[&str]| {
+        madrguard(&dir.path().join(cwd))
+            .args(["check", "-", "--format", "json"])
+            .args(args)
+            .write_stdin("# A\n\n# B\n")
+            .assert()
+    };
+    let config = ["--config", "docs/madrguard.toml"];
+    for (cwd, args) in [
+        ("p", &["--stdin-filename", "docs/adr/0001-x.md"][..]),
+        ("p/docs/adr", &["--stdin-filename", "0001-x.md"]),
+        // The root is the directory of the configuration file, but the name
+        // does not refer to it.
+        (
+            "p",
+            &[&config[..], &["--stdin-filename", "docs/adr/0001-x.md"]].concat(),
+        ),
+    ] {
+        run(cwd, args)
+            .code(1)
+            .stdout(predicate::str::contains("\"path\": \"adr/0001-x.md\""));
+    }
+    run(
+        "p",
+        &[&config[..], &["--stdin-filename", "adr/0001-x.md"]].concat(),
+    )
+    .code(2)
+    .stderr("error: --stdin-filename lies outside the project root\n");
+}
+
+#[test]
+fn stdin_names_work_below_a_linked_root() {
+    let dir = project_below_working_directory();
+    let (original, link) = (dir.path().join("p"), dir.path().join("link"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&original, &link).expect("symbolic link");
+    // Junctions, unlike symbolic links, need no privilege.
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .args([&link, &original])
+            .output()
+            .expect("cmd")
+            .status
+            .success()
+    );
+    let name = "docs/adr/0001-x.md";
+    let text = fs::read_to_string(original.join(name)).expect("read");
+    let expected = check_stdin(dir.path(), "p", name, &text);
+    assert_eq!(expected.0, 1);
+    assert_eq!(check_stdin(dir.path(), "link", name, &text), expected);
+    assert_eq!(check_stdin(&link, ".", name, &text), expected);
+}
+
+#[test]
+fn output_protection_covers_stdin_names_below_an_explicit_root() {
+    let dir = project_below_working_directory();
+    let name = "docs/adr/0001-x.md";
+    let run = |target: &str| {
+        madrguard(dir.path())
+            .args(["check", "-", "--root", "p", "--stdin-filename", name])
+            .args(["--force", "--output", target])
+            .write_stdin(VALID)
+            .assert()
+    };
+    let protected = dir.path().join("p").join(name);
+    let before = fs::read(&protected).expect("read");
+    run("p/docs/adr/0001-x.md")
+        .code(2)
+        .stderr(predicate::str::contains("one of the checked documents"));
+    assert_eq!(fs::read(&protected).expect("read"), before);
+    // The file with this name in the working directory is not the input.
+    run(name).code(0).stderr("");
+    assert_ne!(fs::read(dir.path().join(name)).expect("read"), b"decoy");
+}
+
 #[test]
 fn output_file_requires_force_to_overwrite() {
     let dir = project(&[("adr/0001-x.md", VALID), ("report.json", "old")]);

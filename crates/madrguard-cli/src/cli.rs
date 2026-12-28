@@ -17,6 +17,7 @@ Examples:
   madrguard check docs/decisions --check-links
   madrguard check docs/decisions --fix
   cat 0007-use-rust.md | madrguard check - --stdin-filename docs/decisions/0007-use-rust.md
+  cat draft.md | madrguard check - --root ../shop --stdin-filename docs/decisions/0008-draft.md
 
 Exit codes:
   0  no findings at or above the failure threshold (--fail-on)
@@ -150,7 +151,9 @@ pub struct CheckArgs {
     #[arg(long)]
     pub allow_empty: bool,
 
-    /// Logical project path of the document read from stdin.
+    /// Path under which the document read from stdin is checked; the file need
+    /// not exist. A relative PATH refers to `--root` if given, otherwise to the
+    /// current directory. PATH must be inside the project root.
     #[arg(long, value_name = "PATH")]
     pub stdin_filename: Option<PathBuf>,
 

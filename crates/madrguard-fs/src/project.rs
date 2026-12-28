@@ -206,7 +206,9 @@ fn require_directory(root: &Path) -> Result<(), FsError> {
     )))
 }
 
-pub(crate) fn outside_root(path: &Path, root: &Path) -> FsError {
+/// The error for a `path` that does not lie below `root`.
+#[must_use]
+pub fn outside_root(path: &Path, root: &Path) -> FsError {
     FsError::Path(format!(
         "`{}` is outside the project root `{}`; use --root to choose another root",
         path.display(),

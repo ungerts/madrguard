@@ -80,6 +80,9 @@ madrguard check docs/decisions --check-links
 # Check content from stdin under a logical file name
 cat draft.md | madrguard check - --stdin-filename docs/decisions/0012-draft.md
 
+# The same from any directory: with --root, the name refers to that root
+cat draft.md | madrguard check - --root ~/shop --stdin-filename docs/decisions/0012-draft.md
+
 # Discover rules
 madrguard rules
 madrguard explain MG108

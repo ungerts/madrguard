@@ -675,7 +675,8 @@ The `check` command:
    validates it through `Linter::new`. A configuration without any active rule is valid for the core
    but an error here, also with `--allow-empty`.
 2. Discovers lint targets, or reads one document from stdin under
-   `--stdin-filename`. Finding no file is an error unless `--allow-empty`.
+   `--stdin-filename`, a logical path relative to `--root` if given, otherwise
+   to the current directory. Finding no file is an error unless `--allow-empty`.
    An `--output` file that is a checked document, a document read for link
    checks or the active configuration is an error, also with `--force`; files
    are compared by identity, which covers symbolic and hard links. An existing

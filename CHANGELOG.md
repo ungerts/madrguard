@@ -40,6 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--root`. Previously, the first path determined the configuration for all
   paths, so the result depended on their order. This also affects runs with
   `--root` alone if the paths have different configuration files.
+- **Changed behavior:** `check - --root DIR` resolves a relative
+  `--stdin-filename` against DIR instead of the current directory, so that the
+  result no longer depends on where madrguard runs. If you combine both options
+  with a name relative to the current directory, pass an absolute name or a name
+  relative to DIR. Without `--root`, nothing changes. If the name lies outside
+  DIR, the message names both paths.
 - `check` ends with exit code 2 instead of 0 if every applicable check was
   skipped, for example `--select MG503` for a single file, and names the rules
   and a reason on stderr. This includes `--select MG305` without `--check-links`
