@@ -20,6 +20,14 @@ Precedence:
    to `lint.ignore`, `--fail-on` replaces `lint.fail_on`, `--check-links`
    sets `links.network = true`)
 
+Ignored rules stay disabled even if they are selected, wherever the two
+settings come from. If no rule remains active, for example with
+`--select MG401` and `ignore = ["MG401"]`, or with `select = []`, `check` exits
+with code 2 before it reads any ADR, and names the settings responsible.
+`--allow-empty` does not change this. If other rules remain active, an entry of
+`--select` that is cancelled completely only causes a warning on stderr, which
+`--quiet` suppresses.
+
 ## `[lint]`
 
 | Key | Default | Description |

@@ -9,6 +9,7 @@ pub mod cli;
 pub mod network;
 mod output;
 pub mod render;
+mod selection;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -32,8 +33,8 @@ pub mod exit {
     pub const SUCCESS: u8 = 0;
     /// Findings at or above the failure threshold.
     pub const VIOLATIONS: u8 = 1;
-    /// Invalid invocation, configuration error, an input that could not be
-    /// analyzed, or no file to check (unless `--allow-empty`).
+    /// Invalid invocation, configuration error, no active rule, an input that
+    /// could not be analyzed, or no file to check (unless `--allow-empty`).
     pub const ERROR: u8 = 2;
 }
 
@@ -183,6 +184,8 @@ fn check<C: UrlChecker>(
         config.links.network = true;
     }
     let linter = Linter::new(config).map_err(|e| CliError::Config(e.to_string()))?;
+    // Part of validating the configuration, so before any input is read.
+    selection::require_active_rule(args, &project, &linter)?;
     let config = linter.config().clone();
 
     let mut inputs = load::discover(&project.root, &paths, &config)?;

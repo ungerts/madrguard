@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   WebAssembly bindings and the web service share.
 - `diagnostics::select_edits` in `madrguard-core` returns the edits that
   `apply_fixes` applies.
+- `config::cancelled_selectors` in `madrguard-core` returns the entries of
+  `lint.select` that `lint.ignore` cancels completely.
+- `check` warns on stderr about an entry of `--select` that has no effect
+  because all its rules are ignored.
 
 ### Changed
 
@@ -35,6 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `check` without any active rule, for example `--select MG401` with
+  `ignore = ["MG401"]` in `madrguard.toml`, ends with exit code 2 instead of 0
+  and names the settings that cancel each other out. Previously, it reported
+  "All checks passed" although nothing was checked. `--allow-empty` does not
+  suppress this error.
 - `check --output FILE --force` no longer replaces its own input. If FILE is a
   checked document, a document read for link checks or the active
   configuration file, the run ends with exit code 2 before anything is

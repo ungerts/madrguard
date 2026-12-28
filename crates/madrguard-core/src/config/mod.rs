@@ -11,7 +11,7 @@ mod selector;
 
 pub use policy::{FieldPolicy, FieldType, Pattern, RequiredWhen};
 pub(crate) use selector::edit_distance as edit_distance_for_suggestions;
-pub use selector::{FileMatcher, resolve_rules};
+pub use selector::{CancelledSelector, FileMatcher, cancelled_selectors, resolve_rules};
 
 use std::collections::BTreeMap;
 

@@ -21,8 +21,9 @@ Examples:
 Exit codes:
   0  no findings at or above the failure threshold (--fail-on)
   1  findings at or above the failure threshold
-  2  invalid invocation, configuration error, an input that could not be analyzed,
-     or no ADR file found to check (see --allow-empty)";
+  2  invalid invocation, configuration error, no active rule (all selected rules
+     are ignored), an input that could not be analyzed, or no ADR file found to
+     check (see --allow-empty)";
 
 /// madrguard: a linter for Architectural Decision Records (MADR).
 #[derive(Debug, Parser)]
@@ -104,6 +105,7 @@ pub struct CheckArgs {
     pub select: Option<Vec<String>>,
 
     /// Rules to disable (IDs, ID prefixes or names), added to `lint.ignore`.
+    /// Ignored rules stay disabled even if they are selected.
     #[arg(long, value_delimiter = ',', value_name = "RULES")]
     pub ignore: Vec<String>,
 
@@ -138,7 +140,8 @@ pub struct CheckArgs {
     #[arg(long, requires = "output")]
     pub force: bool,
 
-    /// Exit with 0 instead of 2 when no ADR file is found to check.
+    /// Exit with 0 instead of 2 when no ADR file is found to check. Does not
+    /// apply when no rule is active.
     #[arg(long)]
     pub allow_empty: bool,
 

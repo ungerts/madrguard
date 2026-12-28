@@ -1283,6 +1283,190 @@ fn no_files_to_check_is_an_error_unless_allowed() {
         .stderr("");
 }
 
+/// A project with a fixable violation of MG401, and `lint` as its `[lint]`
+/// section.
+fn project_with_lint(lint: &str) -> TempDir {
+    let text = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    project(&[
+        ("adr/0001-x.md", &text),
+        ("madrguard.toml", &format!("[lint]\n{lint}\n")),
+    ])
+}
+
+// A case of the next test: the `[lint]` section, the arguments, and the parts
+// that the message must and must not contain.
+type Lint = &'static str;
+type Args = &'static [&'static str];
+type Expected = &'static [&'static str];
+type Unexpected = &'static [&'static str];
+
+#[test]
+fn runs_without_active_rules_are_rejected() {
+    const FILE: &str = "madrguard.toml`";
+    let cases: &[(Lint, Args, Expected, Unexpected)] = &[
+        // The three invocations of issue #6.
+        (
+            "ignore = [\"MG401\"]",
+            &["--select", "MG401"],
+            &["`--select MG401`", "`lint.ignore` (MG401) in `", FILE],
+            &["--ignore"],
+        ),
+        (
+            "",
+            &["--select", "MG401", "--ignore", "MG4"],
+            &["`--select MG401`", "`--ignore MG4`"],
+            &["lint.", FILE],
+        ),
+        (
+            "",
+            &["--ignore", "MG"],
+            &["the default selection (MG)", "`--ignore MG`"],
+            &["--select", "lint.", FILE],
+        ),
+        // Both origins are responsible.
+        (
+            "ignore = [\"MG401\"]",
+            &["--select", "MG4", "--ignore", "MG402"],
+            &["`--ignore MG402` and `lint.ignore` (MG401) in `", FILE],
+            &[],
+        ),
+        // Ignores that do not contribute are not blamed.
+        (
+            "ignore = [\"MG113\"]",
+            &["--select", "list-marker", "--ignore", "MG2,MG401"],
+            &["`--select list-marker`", "`--ignore MG401`"],
+            &["lint.", "MG2", FILE],
+        ),
+        // The configuration file alone.
+        (
+            "ignore = [\"MG\"]",
+            &[],
+            &[
+                "the default selection (MG)",
+                "`lint.ignore` (MG) in `",
+                FILE,
+            ],
+            &["--select", "--ignore"],
+        ),
+        (
+            "select = [\"MG1\", \"MG401\"]\nignore = [\"MG4\", \"MG1\"]",
+            &[],
+            &[
+                "`lint.select` (MG1,MG401) in `",
+                "`lint.ignore` (MG4,MG1) in `",
+            ],
+            &["--select", "--ignore"],
+        ),
+        (
+            "select = []",
+            &["--ignore", "MG1"],
+            &["`lint.select` in `", FILE, "is empty"],
+            &["--ignore", "cancelled"],
+        ),
+    ];
+    for (lint, args, expected, unexpected) in cases {
+        let dir = project_with_lint(lint);
+        let adr = dir.path().join("adr/0001-x.md");
+        let before = fs::read(&adr).expect("read");
+        // Options that must not change the result; `.git` has no ADRs.
+        for (path, extra) in [
+            ("adr", &[][..]),
+            ("adr", &["--allow-empty", "--quiet"]),
+            ("adr", &["--fix"]),
+            ("adr", &["--format", "json", "--output", "report.json"]),
+            (".git", &["--allow-empty"]),
+            ("-", &["--stdin-filename", "adr/0001-x.md"]),
+        ] {
+            let assert = madrguard(dir.path())
+                .args(["check", path])
+                .args(*args)
+                .args(extra)
+                .write_stdin(VALID)
+                .assert()
+                .code(2)
+                .stdout("");
+            let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+            let context = format!("{lint} {args:?} {extra:?}: {stderr}");
+            assert!(stderr.starts_with("error: no rule is active"), "{context}");
+            assert_eq!(stderr.lines().count(), 1, "{context}");
+            assert!(expected.iter().all(|s| stderr.contains(s)), "{context}");
+            assert!(!unexpected.iter().any(|s| stderr.contains(s)), "{context}");
+            assert_eq!(fs::read(&adr).expect("read"), before, "{context}");
+            assert!(!dir.path().join("report.json").exists(), "{context}");
+        }
+    }
+}
+
+#[test]
+fn runs_without_active_rules_access_no_network() {
+    let (base, handle) = serve(1);
+    let dir = project(&[
+        ("adr/0001-x.md", &format!("{VALID}\nSee <{base}/ok>.\n")),
+        (
+            "madrguard.toml",
+            "[lint]\nignore = [\"MG305\"]\n\n[links]\nallow_private_hosts = true\n",
+        ),
+    ]);
+    madrguard(dir.path())
+        .args(["check", "adr", "--check-links", "--select", "MG305"])
+        .assert()
+        .code(2)
+        .stdout("")
+        .stderr(predicate::str::contains("Checking").not());
+    // The server answers in order: the first request is the marker.
+    let mut stream =
+        std::net::TcpStream::connect(base.trim_start_matches("http://")).expect("connect");
+    stream
+        .write_all(b"GET /marker HTTP/1.1\r\n\r\n")
+        .expect("send");
+    assert_eq!(handle.join().expect("server"), ["GET /marker HTTP/1.1"]);
+}
+
+#[test]
+fn selections_with_an_active_rule_still_run() {
+    let dir = project_with_lint("select = []\nignore = [\"MG402\"]");
+    let check = |args: &[&str]| {
+        madrguard(dir.path())
+            .args(["check", "adr"])
+            .args(args)
+            .assert()
+    };
+    // `--select` replaces an empty `lint.select`; ordinary combinations of
+    // prefixes and ignores cause no warning.
+    for args in [
+        &["--select", "MG401"][..],
+        &["--select", "MG4"],
+        &["--select", "MG1,MG4", "--ignore", "MG113,MG2"],
+    ] {
+        check(args)
+            .code(1)
+            .stdout(predicate::str::contains("[MG401]"))
+            .stderr("");
+    }
+    // An active rule that is not applicable to any document is no error.
+    check(&["--select", "yadr-syntax"]).code(0).stderr("");
+}
+
+#[test]
+fn cancelled_select_entries_cause_a_warning() {
+    let dir = project_with_lint("ignore = [\"MG402\"]");
+    let check = |args: &[&str]| {
+        madrguard(dir.path())
+            .args(["check", "adr", "--select", "MG4,MG402"])
+            .args(args)
+            .assert()
+            .code(1)
+            .stdout(predicate::str::contains("[MG401]"))
+    };
+    check(&[]).stderr(
+        predicate::str::starts_with(
+            "warning: `--select MG402` has no effect: cancelled by `lint.ignore` (MG402) in `",
+        )
+        .and(predicate::str::contains("\n").count(1)),
+    );
+    check(&["--quiet"]).stderr("");
+}
+
 #[test]
 fn quiet_mode_prints_only_findings() {
     let dir = project(&[("adr/0001-x.md", VALID)]);
