@@ -1231,6 +1231,7 @@ dependencies = [
  "madrguard-fs",
  "madrguard-lsp",
  "predicates",
+ "proc-macro2",
  "reqwest",
  "same-file",
  "serde",

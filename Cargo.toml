@@ -43,6 +43,7 @@ uuid = { version = "1", features = ["v4"] }
 insta = { version = "1", features = ["json"] }
 assert_cmd = "2"
 predicates = "3"
+proc-macro2 = { version = "1", features = ["span-locations"] }
 tempfile = "3"
 jsonschema = { version = "0.67", default-features = false }
 tower = { version = "0.5", features = ["util"] }
