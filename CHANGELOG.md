@@ -74,6 +74,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fixes or checks links: an existing file without `--force`, a directory, or a
   file in a missing directory. Previously, the run ended with exit code 2 only
   after `--fix` had changed the ADRs.
+- `check --output FILE` writes the report completely or not at all. A file that
+  another process creates during the run is no longer overwritten without
+  `--force`, and with `--force`, the old report stays until the new one is
+  complete. Previously, a full disk, for example, destroyed the old report and
+  left an incomplete one. Replacing the file has side effects: other hard links
+  keep the old report, access control lists and, on Windows, attributes such as
+  "hidden" are not carried over, and on Windows, a report that is open in another
+  program is an error. The README lists the exceptions.
+- If the report file cannot be written after `--fix`, the error message states
+  how many fixes were already applied.
 - Deeply nested YAML no longer crashes madrguard by exhausting the stack.
 - Documents with very long lines or deeply nested lists and images no longer
   take quadratic time.

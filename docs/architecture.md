@@ -662,7 +662,8 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
 | `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
 | `selection` | Rejects a run without any active rule and names the origin of the conflict; warns about entries of `--select` without effect |
-| `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report file |
+| `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report file, and decides what happens with targets that cannot be replaced |
+| `staged` | Writes a file completely or not at all: temporary file in the same directory, which then takes the name of the destination |
 | `lib` | Command flow, `--fix` loop, exit codes |
 
 The `check` command:
@@ -685,12 +686,40 @@ The `check` command:
 4. Runs the final analysis: builds the workspace, satisfies requirements from
    disk, checks URLs if `links.network` is set, calls `Linter::analyze` and
    adds file read failures to the report.
-5. Renders the report to stdout or `--output`.
+5. Renders the report to stdout or `--output`. See
+   [Writing the report file](#writing-the-report-file).
 6. Exits with 2 if there are operational failures, 1 if any diagnostic
    reaches `lint.fail_on`, 2 if every applicable check was skipped, which it
    explains on stderr, and 0 otherwise
    ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
    Usage and configuration errors also exit with 2.
+
+### Writing the report file
+
+`staged::Staged` writes the complete report to a temporary file in the directory
+of the target and flushes it to the disk. Without the flush, a power failure
+after the replacement could leave an empty file in the place of the old report.
+The directory itself is not flushed: after a power failure, either the old or
+the new state is there.
+
+| Case | How the report gets its name | Guarantee |
+|---|---|---|
+| New file without `--force` | Hard link, which fails if the name is taken | Never replaces a file; readers see the complete report or none |
+| The same on a file system without hard links, such as FAT | Exclusive creation, then copying | Never replaces a file; readers can see an incomplete report, which is removed after an error |
+| `--force` | Renaming | The old report stays until the complete new one takes its place |
+| `--force`, and the existing file can be written but not replaced | Overwritten in place | After an error, the old content is restored if possible; readers can see an incomplete report, which remains if the process is killed |
+| Devices, pipes, and files that are already open, such as `/dev/stdout` after a redirect | Written directly | None |
+
+* A symbolic link is followed, also to a missing file, and never replaced.
+* Before replacing a file, `output` opens it for writing. Otherwise, access to
+  the directory would suffice to replace a write-protected file.
+* On Windows, a file that another program has open without sharing its deletion
+  cannot be replaced. This is an error, and the file is not overwritten in place,
+  because the user can close the program.
+* After an error, only files that this run created are removed. A killed process
+  can leave `.madrguard-<16 hexadecimal digits>.tmp` behind, which is neither
+  checked as an ADR nor matched by patterns such as `*.json`.
+* An error after `--fix` states how many fixes were already applied.
 
 ## Language server adapter
 

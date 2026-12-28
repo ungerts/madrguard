@@ -761,6 +761,124 @@ fn output_protection_covers_the_document_named_for_stdin() {
     assert_ne!(report, "old report");
 }
 
+/// The names in the project directory except the `.git` marker, to find files
+/// left behind.
+fn entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(dir)
+        .expect("directory")
+        .map(|entry| entry.expect("entry").file_name().into_string())
+        .collect::<Result<_, _>>()
+        .expect("UTF-8");
+    names.retain(|name| name != ".git");
+    names.sort();
+    names
+}
+
+#[test]
+fn output_files_contain_what_stdout_shows() {
+    let text = VALID.replace("* PostgreSQL", "- PostgreSQL") + "\nÄ [x](missing.md)\n";
+    let dir = project(&[("adr/0001-x.md", &text)]);
+    let check = |args: &[&str]| {
+        let assert = madrguard(dir.path())
+            .args(["check", "adr", "--today", "2026-01-01"])
+            .args(args)
+            .assert()
+            .code(1);
+        assert.get_output().stdout.clone()
+    };
+    for format in [
+        "human",
+        "json",
+        "github-actions",
+        "errorformat",
+        "sarif",
+        "gitlab",
+    ] {
+        let expected = check(&["-f", format]);
+        assert!(!expected.is_empty());
+        for force in [&[][..], &["--force"]] {
+            assert!(check(&[&["-f", format, "-o", format][..], force].concat()).is_empty());
+            let report = fs::read(dir.path().join(format)).expect("report");
+            assert_eq!(report, expected, "{format} {force:?}");
+            // Longer than the new report, for the second round.
+            fs::write(dir.path().join(format), [report, b"old".to_vec()].concat()).expect("write");
+        }
+        fs::remove_file(dir.path().join(format)).expect("remove");
+    }
+    assert_eq!(entries(dir.path()), ["adr"]);
+}
+
+#[test]
+fn a_report_that_cannot_be_written_tells_about_fixes() {
+    let dir = project(&[
+        (
+            "adr/0001-x.md",
+            &VALID.replace("* PostgreSQL", "- PostgreSQL"),
+        ),
+        ("report.json", "old"),
+    ]);
+    let report = dir.path().join("report.json");
+    let writable = fs::metadata(&report).expect("file").permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&report, read_only).expect("read-only");
+    if fs::OpenOptions::new().write(true).open(&report).is_ok() {
+        eprintln!("not tested: this user may write protected files");
+        return;
+    }
+    let check = |args: &[&str]| {
+        let assert = madrguard(dir.path())
+            .args(["check", "adr", "-f", "json", "-o", "report.json", "--force"])
+            .args(args)
+            .assert()
+            .code(2)
+            .stdout("");
+        String::from_utf8(assert.get_output().stderr.clone()).expect("UTF-8")
+    };
+    let without_fix = check(&[]);
+    let first = check(&["--fix"]);
+    let second = check(&["--fix"]);
+    // Windows removes no read-only files.
+    fs::set_permissions(&report, writable).expect("writable");
+
+    let unchanged = "the existing file is unchanged";
+    assert!(without_fix.ends_with(&format!("; {unchanged}\n")));
+    assert!(first.ends_with(&format!("; {unchanged}; 1 fix was already applied\n")));
+    assert!(second.ends_with(&format!("; {unchanged}; no fixes were applied\n")));
+    let adr = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
+    assert!(adr.contains("* PostgreSQL"));
+    assert_eq!(fs::read_to_string(&report).expect("read"), "old");
+    assert_eq!(entries(dir.path()), ["adr", "report.json"]);
+}
+
+/// A limit of the file size makes the operating system refuse a part of the
+/// report, like a full disk.
+#[cfg(unix)]
+#[test]
+fn an_incomplete_report_never_appears() {
+    let dir = project(&[
+        ("adr/0001-x.md", &VALID.replace("status: accepted", "")),
+        ("old.json", "old"),
+    ]);
+    let check = |args: &str| {
+        // Without the trap, exceeding the limit kills the process.
+        let script = format!("trap '' XFSZ; ulimit -f 1; exec \"$0\" check adr -f sarif {args}");
+        Command::new("sh")
+            .current_dir(dir.path())
+            .args(["-c", &script])
+            .arg(assert_cmd::cargo::cargo_bin!("madrguard"))
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains("cannot write"));
+    };
+    check("-o new.json");
+    check("-o new.json --force");
+    check("-o old.json --force");
+    assert_eq!(entries(dir.path()), ["adr", "old.json"]);
+    let old = fs::read_to_string(dir.path().join("old.json")).expect("read");
+    assert_eq!(old, "old");
+}
+
 #[test]
 fn unusable_output_is_rejected_before_fixes_and_link_checks() {
     let (base, handle) = serve(2);
