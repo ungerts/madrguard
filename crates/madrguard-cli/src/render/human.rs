@@ -161,7 +161,7 @@ fn summary(out: &mut String, report: &Report, ctx: &RenderContext<'_>) {
 }
 
 /// The result line of a report without findings. Success is only claimed if
-/// every input was analyzed and no check was skipped.
+/// every input was analyzed, no check was skipped and every fix was written.
 fn result_without_findings(report: &Report, ctx: &RenderContext<'_>) -> String {
     let documents = report.documents_checked;
     if documents == 0 {
@@ -173,7 +173,8 @@ fn result_without_findings(report: &Report, ctx: &RenderContext<'_>) -> String {
             plural(documents)
         );
     }
-    let result = if report.failures.is_empty() && report.skipped.is_empty() {
+    let complete = report.failures.is_empty() && report.skipped.is_empty() && !ctx.fixes_failed;
+    let result = if complete {
         "All checks passed"
     } else {
         "No problems found"
@@ -186,4 +187,40 @@ fn result_without_findings(report: &Report, ctx: &RenderContext<'_>) -> String {
 
 fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use madrguard_core::{RelPath, Severity, Workspace};
+
+    use super::*;
+
+    /// Without findings, for example because somebody else changed the
+    /// document while it was fixed.
+    #[test]
+    fn a_failed_fix_is_no_success() {
+        let report = Report {
+            documents_checked: 1,
+            ..Report::default()
+        };
+        let render = |fixes_failed| {
+            let ctx = RenderContext {
+                root: Path::new("."),
+                project_dir: &RelPath::root(),
+                cwd: Path::new("."),
+                workspace: &Workspace::new(),
+                fail_on: Severity::Warning,
+                quiet: false,
+                verbose: false,
+                fixes_applied: 0,
+                fixes_failed,
+                all_skipped: false,
+            };
+            Human.render(&report, &ctx)
+        };
+        assert_eq!(render(false), "All checks passed (1 document checked).\n");
+        assert_eq!(render(true), "No problems found (1 document checked).\n");
+    }
 }

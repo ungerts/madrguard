@@ -664,8 +664,8 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `selection` | Rejects a run without any active rule and names the origin of the conflict; warns about entries of `--select` without effect |
 | `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report file, and decides what happens with targets that cannot be replaced |
 | `staged` | Writes a file completely or not at all: temporary file in the same directory, which then takes the name of the destination |
-| `fix` | Writes the fixes of one pass: compares each document with what was analyzed and replaces it |
-| `lib` | Command flow, `--fix` loop, exit codes |
+| `fix` | The passes of `--fix`: compares each document with what was analyzed, replaces it, and collects the result per file |
+| `lib` | Command flow, exit codes |
 
 The `check` command:
 
@@ -683,14 +683,14 @@ The `check` command:
    rejected here as well, and checked again when the report is written.
 3. With `--fix`, runs the analysis without network checks, writes fixes to
    lint targets, rediscovers and repeats until nothing changes (at most ten
-   passes). The first document that cannot be written ends the run. See
+   passes). A document that cannot be written does not end the run. See
    [Writing fixes](#writing-fixes).
 4. Runs the final analysis: builds the workspace, satisfies requirements from
    disk, checks URLs if `links.network` is set, calls `Linter::analyze` and
    adds file read failures to the report.
 5. Renders the report to stdout or `--output`. See
    [Writing the report file](#writing-the-report-file).
-6. Exits with 2 if there are operational failures, 1 if any diagnostic
+6. Exits with 2 if there are operational failures or a fix could not be written, 1 if any diagnostic
    reaches `lint.fail_on`, 2 if every applicable check was skipped, which it
    explains on stderr, and 0 otherwise
    ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
@@ -721,11 +721,12 @@ the new state is there.
 * After an error, only files that this run created are removed. A killed process
   can leave `.madrguard-<16 hexadecimal digits>.tmp` behind, which is neither
   checked as an ADR nor matched by patterns such as `*.json`.
-* An error after `--fix` states how many fixes were already applied.
+* An error after `--fix` names the changed files. See
+  [Results of a fix run](#results-of-a-fix-run).
 
 ### Writing fixes
 
-`fix::apply_all` replaces each document through `staged::Staged`, the only way in
+`fix::Fixes` replaces each document through `staged::Staged`, the only way in
 which the CLI writes files, apart from the exceptions for report files in
 `output`. For each document with fixes, it
 
@@ -754,6 +755,26 @@ which the CLI writes files, apart from the exceptions for report files in
 * `Staged` keeps the mode on Unix, and owner and group where permitted. Access
   control lists, extended attributes, and Windows attributes and alternate data
   streams are not carried over; the standard library cannot set them all.
+
+### Results of a fix run
+
+`fix::Fixes` collects the result per file over all passes. If the run ends with
+exit code 2 after it changed a file or failed to, stderr shows them, for every
+format, because no format contains them.
+
+* After an error in one document, the others are still fixed, the final analysis
+  runs, and the report is written. Otherwise, one read-only file would block all
+  others and hide the findings.
+* A document that failed is not tried again in later passes. The loop ends after
+  a pass that changed nothing, so failures alone cause no further pass.
+* A document that was fixed in one pass and fails in a later one is listed once,
+  as partly fixed.
+* The list is complete and sorted by path, failures last. It is the only place
+  that names the changed files, so it is not shortened.
+* Only an error while files are rediscovered, or while the report is written, ends
+  the run early. The same list is part of that message.
+* The SARIF property `executionSuccessful` covers only inputs that could not be
+  analyzed, not failed fixes.
 
 ## Language server adapter
 

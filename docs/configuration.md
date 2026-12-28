@@ -62,6 +62,7 @@ The first matching row determines the exit code of `check`:
 | No active rule, also with `--allow-empty` | `--select MG401 --ignore MG401` | 2 |
 | No ADR file to check | an empty directory | 2, or 0 with `--allow-empty` |
 | An input could not be analyzed | a file that is not valid UTF-8 | 2 |
+| A fix could not be written, whatever the findings | a read-only ADR with `--fix` | 2 |
 | Findings at or above `--fail-on`, with or without skipped checks | a missing title | 1 |
 | Every applicable check was skipped | a single file with `--select MG503` | 2 |
 | Every applicable check needs the network, but link checks are off | `--select MG305` without `--check-links`, with an external link | 2 |
@@ -75,6 +76,11 @@ as usual, also with `--output`. `--fail-on` and `--allow-empty` do not change
 this case. With other checks performed, link checks that are off are not
 mentioned, because they are opt-in
 ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
+
+If an ADR cannot be fixed, the others are fixed nevertheless, and the report is
+written as usual. If a run with `--fix` ends with exit code 2 after it changed
+an ADR or failed to, stderr names every such file, for every output format and
+also with `--quiet`.
 
 ## `[lint]`
 

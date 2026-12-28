@@ -7,22 +7,47 @@ use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
+use madrguard_core::diagnostics::OperationalFailure;
 use madrguard_core::{Fix, RelPath, Report, Workspace, apply_fixes};
+use madrguard_fs::load::Inputs;
 use madrguard_fs::project;
-use thiserror::Error;
 
 use crate::staged::{Staged, link_destination};
 
-/// A document that was not fixed. This run did not change it.
-#[derive(Debug, Error)]
-#[error("cannot write `{}`: {reason}", path.display())]
-pub(crate) struct Failure {
-    /// The document as it was checked, which can be a symbolic link.
-    path: PathBuf,
+/// Bound for fixes that undo each other.
+const MAX_PASSES: usize = 10;
+
+/// What a run with `--fix` did to each document, over all passes.
+///
+/// A document has the path under which it was checked, which can be a symbolic
+/// link. If several checked paths lead to one file, the first one names it.
+#[derive(Debug)]
+pub(crate) struct Fixes {
+    root: PathBuf,
+    applied: usize,
+    /// By the file on the disk; without the files in `failed`.
+    fixed: BTreeMap<PathBuf, Fixed>,
+    failed: BTreeMap<RelPath, Failed>,
+    /// From the latest analysis.
+    not_analyzed: Vec<OperationalFailure>,
+}
+
+#[derive(Debug)]
+struct Fixed {
+    path: RelPath,
+    applied: usize,
+}
+
+/// A document that could not be written.
+#[derive(Debug)]
+struct Failed {
+    file: PathBuf,
+    /// The number of fixes that earlier passes applied.
+    applied: usize,
     reason: Reason,
 }
 
-/// Why a document was not fixed.
+/// Why a document was not written.
 #[derive(Debug)]
 enum Reason {
     /// The content is not what was analyzed, or the path leads to another file.
@@ -78,43 +103,171 @@ impl fmt::Display for Reason {
     }
 }
 
-/// Writes the documents for which the report contains fixes, and adds the
-/// number of fixes to `applied`, which is also right after an error.
-///
-/// Stops at the first document that cannot be written.
-pub(crate) fn apply_all(
-    root: &Path,
-    workspace: &Workspace,
-    report: &Report,
-    applied: &mut usize,
-) -> Result<(), Failure> {
-    let mut by_file: BTreeMap<&RelPath, Vec<&Fix>> = BTreeMap::new();
-    for d in &report.diagnostics {
-        if let Some(fix) = &d.fix
-            && workspace.is_target(&d.location.path)
-        {
-            by_file.entry(&d.location.path).or_default().push(fix);
+impl Fixes {
+    pub(crate) fn new(root: &Path) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            applied: 0,
+            fixed: BTreeMap::new(),
+            failed: BTreeMap::new(),
+            not_analyzed: Vec::new(),
         }
     }
-    let mut written = BTreeSet::new();
-    for (path, fixes) in by_file {
-        let Some(source) = workspace.source(path) else {
-            continue;
+
+    /// The number of applied fixes.
+    pub(crate) fn applied(&self) -> usize {
+        self.applied
+    }
+
+    /// The number of documents that could not be written.
+    pub(crate) fn failed(&self) -> usize {
+        self.failed.len()
+    }
+
+    /// Fixes and analyzes again until nothing changes, because fixes that
+    /// overlap are not applied together. `inputs` are up to date afterwards.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `rediscover`. Documents that cannot be written are
+    /// no error; the others are fixed nevertheless.
+    pub(crate) fn apply_all<E>(
+        &mut self,
+        inputs: &mut Inputs,
+        mut analyze: impl FnMut(&Inputs) -> (Workspace, Report),
+        mut rediscover: impl FnMut() -> Result<Inputs, E>,
+    ) -> Result<(), E> {
+        for _ in 0..MAX_PASSES {
+            let (workspace, report) = analyze(inputs);
+            let before = self.applied;
+            self.apply(&workspace, &report);
+            if self.applied == before {
+                break;
+            }
+            *inputs = rediscover()?;
+        }
+        Ok(())
+    }
+
+    /// Writes the documents for which the report contains fixes. A document
+    /// that could not be written in an earlier pass is not tried again: the
+    /// reason rarely disappears, and a file that somebody else changes is
+    /// better left alone.
+    fn apply(&mut self, workspace: &Workspace, report: &Report) {
+        self.record_not_analyzed(report);
+        let mut by_file: BTreeMap<&RelPath, Vec<&Fix>> = BTreeMap::new();
+        for d in &report.diagnostics {
+            if let Some(fix) = &d.fix
+                && workspace.is_target(&d.location.path)
+            {
+                by_file.entry(&d.location.path).or_default().push(fix);
+            }
+        }
+        let mut attempted: BTreeSet<PathBuf> =
+            self.failed.values().map(|f| f.file.clone()).collect();
+        for (path, fixes) in by_file {
+            let Some(source) = workspace.source(path) else {
+                continue;
+            };
+            let result = apply_fixes(source.text(), fixes);
+            if result.applied == 0 || result.text == source.text() {
+                continue;
+            }
+            let native = project::to_abs(&self.root, path);
+            let file = destination(&native);
+            // Several checked paths can lead to one file. After its first fix,
+            // the others are outdated; the next pass analyzes them again.
+            if self.failed.contains_key(path) || !attempted.insert(file.clone()) {
+                continue;
+            }
+            match replace(&native, source.text().as_bytes(), result.text.as_bytes()) {
+                Ok(()) => self.succeeded(path, file, result.applied),
+                Err(reason) => self.failed_with(path, file, reason),
+            }
+        }
+    }
+
+    fn succeeded(&mut self, path: &RelPath, file: PathBuf, applied: usize) {
+        self.applied += applied;
+        let fixed = self.fixed.entry(file).or_insert_with(|| Fixed {
+            path: path.clone(),
+            applied: 0,
+        });
+        fixed.applied += applied;
+    }
+
+    fn failed_with(&mut self, path: &RelPath, file: PathBuf, reason: Reason) {
+        // A file that is gone cannot be resolved, so its path has to suffice.
+        let known = if self.fixed.contains_key(&file) {
+            Some(file.clone())
+        } else {
+            let same_path = self.fixed.iter().find(|(_, fixed)| fixed.path == *path);
+            same_path.map(|(file, _)| file.clone())
         };
-        let result = apply_fixes(source.text(), fixes);
-        if result.applied == 0 || result.text == source.text() {
-            continue;
-        }
-        let file = project::to_abs(root, path);
-        // Several checked paths can lead to one file. After its first fix, the
-        // others are outdated; the next pass analyzes them again.
-        if !written.insert(destination(&file)) {
-            continue;
-        }
-        replace(&file, source.text().as_bytes(), result.text.as_bytes())?;
-        *applied += result.applied;
+        let earlier = known.and_then(|file| self.fixed.remove(&file));
+        let failed = Failed {
+            file,
+            applied: earlier.map_or(0, |fixed| fixed.applied),
+            reason,
+        };
+        self.failed.insert(path.clone(), failed);
     }
-    Ok(())
+
+    /// Remembers which inputs the latest analysis could not analyze: nobody
+    /// knows whether they need fixes.
+    pub(crate) fn record_not_analyzed(&mut self, report: &Report) {
+        self.not_analyzed.clone_from(&report.failures);
+    }
+
+    /// Adds to an error message how many fixes were applied before, and the
+    /// state of every document that is not simply unchanged. The list is
+    /// complete, however long: the user has to know what was changed. What
+    /// needs attention comes last, where a terminal shows it.
+    pub(crate) fn append_to(&self, message: &str) -> String {
+        let mut text = match self.applied {
+            0 => format!("{message}; no fixes were applied"),
+            1 => format!("{message}; 1 fix was already applied"),
+            n => format!("{message}; {n} fixes were already applied"),
+        };
+        let mut lines = Vec::new();
+        let mut fixed: Vec<_> = self.fixed.values().collect();
+        fixed.sort_by_key(|fixed| &fixed.path);
+        for Fixed { path, applied } in fixed {
+            lines.push(format!("fixed: {} ({})", self.show(path), count(*applied)));
+        }
+        for (path, failed) in &self.failed {
+            let (path, reason) = (self.show(path), &failed.reason);
+            lines.push(match failed.applied {
+                0 => format!("not fixed: {path}: {reason}"),
+                n => format!(
+                    "partly fixed: {path} ({} before this error): {reason}",
+                    count(n)
+                ),
+            });
+        }
+        for failure in &self.not_analyzed {
+            let path = failure.path.as_ref().map(|path| self.show(path) + ": ");
+            let path = path.unwrap_or_default();
+            lines.push(format!("not analyzed: {path}{}", failure.message));
+        }
+        if !lines.is_empty() {
+            text.push(':');
+        }
+        for line in lines {
+            text.push_str("\n  ");
+            text.push_str(&line);
+        }
+        text
+    }
+
+    /// A path as in the other error messages.
+    fn show(&self, path: &RelPath) -> String {
+        format!("`{}`", project::to_abs(&self.root, path).display())
+    }
+}
+
+fn count(fixes: usize) -> String {
+    format!("{fixes} fix{}", if fixes == 1 { "" } else { "es" })
 }
 
 /// The file behind all symbolic links, spelled as on the disk: a file that is
@@ -127,7 +280,7 @@ fn destination(path: &Path) -> PathBuf {
 }
 
 /// Replaces the content of a document, if it still is `analyzed`.
-fn replace(path: &Path, analyzed: &[u8], fixed: &[u8]) -> Result<(), Failure> {
+fn replace(path: &Path, analyzed: &[u8], fixed: &[u8]) -> Result<(), Reason> {
     replace_with(path, analyzed, |file| file.write_all(fixed), |_| ())
 }
 
@@ -145,30 +298,24 @@ fn replace_with(
     analyzed: &[u8],
     write: impl FnOnce(&mut File) -> io::Result<()>,
     after: impl Fn(Step),
-) -> Result<(), Failure> {
-    let attempt = || {
-        let file = examine(path, analyzed)?;
-        let staged = Staged::fill(&file, write)
-            .map_err(|e| Reason::io("a temporary file cannot be written in its directory: ", e))?;
-        after(Step::Written);
-        // Writing takes time. What changes after this comparison is lost.
-        if examine(path, analyzed)? != file {
-            return Err(Reason::Changed);
-        }
-        after(Step::Compared);
-        staged.replace().map_err(|error| Reason::Io {
-            step: "it cannot be replaced: ",
-            hint: if cfg!(windows) && error.kind() == ErrorKind::PermissionDenied {
-                "; it may be open in another program"
-            } else {
-                ""
-            },
-            error,
-        })
-    };
-    attempt().map_err(|reason| Failure {
-        path: path.to_path_buf(),
-        reason,
+) -> Result<(), Reason> {
+    let file = examine(path, analyzed)?;
+    let staged = Staged::fill(&file, write)
+        .map_err(|e| Reason::io("a temporary file cannot be written in its directory: ", e))?;
+    after(Step::Written);
+    // Writing takes time. What changes after this comparison is lost.
+    if examine(path, analyzed)? != file {
+        return Err(Reason::Changed);
+    }
+    after(Step::Compared);
+    staged.replace().map_err(|error| Reason::Io {
+        step: "it cannot be replaced: ",
+        hint: if cfg!(windows) && error.kind() == ErrorKind::PermissionDenied {
+            "; it may be open in another program"
+        } else {
+            ""
+        },
+        error,
     })
 }
 
@@ -217,7 +364,7 @@ fn hard_links(_: &File, _: &Metadata) -> u64 {
 #[cfg(test)]
 mod tests {
     use madrguard_core::{Config, Linter};
-    use madrguard_fs::load;
+    use madrguard_fs::{FsError, load};
     use tempfile::TempDir;
 
     use super::*;
@@ -241,7 +388,7 @@ mod tests {
         fs::read_dir(dir).expect("directory").count()
     }
 
-    fn fix(path: &Path) -> Result<(), Failure> {
+    fn fix(path: &Path) -> Result<(), Reason> {
         replace(path, OLD.as_bytes(), NEW.as_bytes())
     }
 
@@ -408,33 +555,140 @@ mod tests {
         assert_eq!(name, "0001-x.md");
     }
 
+    /// Analyzes the directory like a run with `--fix`.
+    fn analyze(inputs: &Inputs) -> (Workspace, Report) {
+        let linter = Linter::new(Config::default()).expect("configuration");
+        let (workspace, failures) = load::build_workspace(inputs);
+        let resources = madrguard_core::ResourceResults::disabled();
+        let mut report = linter.analyze(&workspace, &resources).report;
+        report.failures.extend(failures);
+        (workspace, report)
+    }
+
+    fn discover(root: &Path) -> Result<Inputs, FsError> {
+        load::discover(root, &[root.to_path_buf()], &Config::default())
+    }
+
+    /// Runs all passes; `interfere` runs after each pass that changed a file.
+    fn run(root: &Path, mut interfere: impl FnMut()) -> (Fixes, Result<(), FsError>) {
+        let mut fixes = Fixes::new(root);
+        let mut inputs = discover(root).expect("inputs");
+        let rediscover = || {
+            interfere();
+            discover(root)
+        };
+        let result = fixes.apply_all(&mut inputs, analyze, rediscover);
+        (fixes, result)
+    }
+
     /// The passes of a run, with changes by others between analysis and writing.
     #[test]
     fn every_pass_compares_with_its_own_analysis() {
         let (dir, file) = document();
-        let linter = Linter::new(Config::default()).expect("configuration");
-        let analyze = || {
-            let paths = [dir.path().to_path_buf()];
-            let inputs = load::discover(dir.path(), &paths, linter.config()).expect("inputs");
-            let (workspace, _) = load::build_workspace(&inputs);
-            let resources = madrguard_core::ResourceResults::disabled();
-            let report = linter.analyze(&workspace, &resources).report;
-            (workspace, report)
-        };
-        let mut applied = 0;
+        let analyze = || analyze(&discover(dir.path()).expect("inputs"));
+        let mut fixes = Fixes::new(dir.path());
 
         let (workspace, report) = analyze();
-        apply_all(dir.path(), &workspace, &report, &mut applied).expect("first pass");
-        assert_eq!((read(&file), applied), (NEW.to_owned(), 1));
+        fixes.apply(&workspace, &report);
+        assert_eq!((read(&file), fixes.applied()), (NEW.to_owned(), 1));
+        assert_eq!(fixes.failed(), 0);
 
         fs::write(&file, FOREIGN).expect("write");
         let (workspace, report) = analyze();
         let edited = "# Edited again \n";
         fs::write(&file, edited).expect("write");
-        apply_all(dir.path(), &workspace, &report, &mut applied).expect_err("changed");
-        assert_eq!((read(&file), applied), (edited.to_owned(), 1));
+        fixes.apply(&workspace, &report);
+        assert_eq!((read(&file), fixes.applied()), (edited.to_owned(), 1));
+        assert_eq!(fixes.failed(), 1);
 
         assert_eq!(entries(dir.path()), 1);
+    }
+
+    #[test]
+    fn a_file_that_fails_in_a_later_pass_is_partly_fixed() {
+        let (dir, file) = document();
+        let other = dir.path().join("0002-y.md");
+        fs::write(&other, OLD).expect("write");
+        let elsewhere = tempfile::tempdir().expect("tempdir");
+        let link = elsewhere.path().join("link.md");
+        let (fixes, result) = run(dir.path(), || {
+            if !link.exists() {
+                fs::write(&file, OLD).expect("write");
+                fs::hard_link(&file, &link).expect("hard link");
+            }
+        });
+        result.expect("discovery");
+        let expected = format!(
+            "x; 2 fixes were already applied:\n  \
+             fixed: `{}` (1 fix)\n  \
+             partly fixed: `{}` (1 fix before this error): {}",
+            other.display(),
+            file.display(),
+            Reason::HardLinks(2)
+        );
+        assert_eq!(fixes.append_to("x"), expected);
+        assert_eq!((read(&file), read(&other)), (OLD.into(), NEW.into()));
+    }
+
+    /// The reason is gone in the second pass, but the file stays as it is.
+    #[test]
+    fn a_failed_file_is_not_tried_again() {
+        let (dir, file) = document();
+        let other = dir.path().join("0002-y.md");
+        fs::write(&other, OLD).expect("write");
+        let elsewhere = tempfile::tempdir().expect("tempdir");
+        let link = elsewhere.path().join("link.md");
+        fs::hard_link(&file, &link).expect("hard link");
+        let mut passes = 0;
+        let (fixes, result) = run(dir.path(), || {
+            passes += 1;
+            fs::remove_file(&link).expect("remove");
+        });
+        result.expect("discovery");
+        assert_eq!((passes, fixes.applied(), fixes.failed()), (1, 1, 1));
+        assert_eq!((read(&file), read(&other)), (OLD.into(), NEW.into()));
+    }
+
+    #[test]
+    fn a_document_that_disappears_after_its_fix_is_one_file() {
+        let (dir, file) = document();
+        let mut fixes = Fixes::new(dir.path());
+        let inputs = discover(dir.path()).expect("inputs");
+        let (workspace, report) = analyze(&inputs);
+        fixes.apply(&workspace, &report);
+        fs::remove_file(&file).expect("remove");
+        fixes.apply(&workspace, &report);
+        let message = fixes.append_to("x");
+        assert!(message.contains("partly fixed: "), "{message}");
+        assert!(message.ends_with("the file no longer exists"), "{message}");
+        assert_eq!(message.lines().count(), 2, "{message}");
+    }
+
+    /// The directory disappears while files are discovered again.
+    #[test]
+    fn an_error_between_passes_keeps_the_results() {
+        let outer = tempfile::tempdir().expect("tempdir");
+        let root = outer.path().join("adr");
+        fs::create_dir(&root).expect("directory");
+        for name in ["0002-y.md", "0001-x.md"] {
+            fs::write(root.join(name), OLD).expect("write");
+        }
+        fs::write(root.join("0003-z.md"), [0xff]).expect("write");
+        let (fixes, result) = run(&root, || {
+            fs::rename(&root, outer.path().join("moved")).expect("rename");
+        });
+        result.expect_err("the directory is gone");
+        let show = |name| root.join(name).display().to_string();
+        assert_eq!(
+            fixes.append_to("x"),
+            format!(
+                "x; 2 fixes were already applied:\n  fixed: `{}` (1 fix)\n  \
+                 fixed: `{}` (1 fix)\n  not analyzed: `{}`: file is not valid UTF-8",
+                show("0001-x.md"),
+                show("0002-y.md"),
+                show("0003-z.md")
+            )
+        );
     }
 
     /// Windows refuses to replace a file that another program has opened

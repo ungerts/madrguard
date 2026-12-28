@@ -843,7 +843,9 @@ fn a_report_that_cannot_be_written_tells_about_fixes() {
 
     let unchanged = "the existing file is unchanged";
     assert!(without_fix.ends_with(&format!("; {unchanged}\n")));
-    assert!(first.ends_with(&format!("; {unchanged}; 1 fix was already applied\n")));
+    let (error, files) = first.split_once(":\n").expect("a list of files");
+    assert!(error.ends_with(&format!("; {unchanged}; 1 fix was already applied")));
+    assert_eq!(statuses(files), ["fixed: 0001-x.md (1 fix)"]);
     assert!(second.ends_with(&format!("; {unchanged}; no fixes were applied\n")));
     let adr = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
     assert!(adr.contains("* PostgreSQL"));
@@ -998,40 +1000,72 @@ fn documents_without_fixes_are_not_written() {
     assert_eq!(kept, "# A \n\n# B\n");
 }
 
-/// Runs `check adr -f json --fix`, which must fail; returns stderr.
-fn failing_fix(dir: &Path) -> String {
+/// Runs `check adr -f json --fix`, of which a fix must fail; returns the
+/// report and stderr.
+fn failing_fix(dir: &Path) -> (serde_json::Value, String) {
     let assert = madrguard(dir)
         .args(["check", "adr", "-f", "json", "--fix"])
         .assert()
-        .code(2)
-        .stdout("");
-    String::from_utf8(assert.get_output().stderr.clone()).expect("UTF-8")
+        .code(2);
+    let output = assert.get_output();
+    let report = serde_json::from_slice(&output.stdout).expect("a JSON report");
+    let stderr = String::from_utf8(output.stderr.clone()).expect("UTF-8");
+    (report, stderr)
 }
+
+/// The lines about single files, with the file names instead of the paths: the
+/// temporary directory can have another spelling, for example on macOS.
+fn statuses(lines: &str) -> Vec<String> {
+    let shorten = |line: &str| {
+        let line = line.strip_prefix("  ").expect("indented");
+        let mut parts = line.splitn(3, '`');
+        let mut next = || parts.next().expect("a path in backticks");
+        let (status, path, rest) = (next(), Path::new(next()), next());
+        assert!(path.is_absolute(), "{line}");
+        let name = path.file_name().expect("name").to_string_lossy();
+        format!("{status}{name}{rest}")
+    };
+    lines.lines().map(shorten).collect()
+}
+
+const TWO_HARD_LINKS: &str = "the file has 2 hard links, and replacing it would separate this \
+    one from the others; the existing file is unchanged; edit it by hand, or replace the hard \
+    links with copies or symbolic links";
 
 #[test]
 fn a_document_with_hard_links_is_not_fixed() {
     let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
     let dir = project(&[("adr/0001-x.md", &fixable), ("adr/0002-y.md", &fixable)]);
     let at = |path: &str| dir.path().join(path);
-    fs::hard_link(at("adr/0002-y.md"), at("shared.md")).expect("hard link");
-    let message = |fixes: &str| {
-        format!(
-            "error: cannot write `{}`: the file has 2 hard links, and replacing it would \
-             separate this one from the others; the existing file is unchanged; edit it by hand, \
-             or replace the hard links with copies or symbolic links; {fixes}\n",
-            dir.path().join("adr").join("0002-y.md").display()
-        )
-    };
-    let first = failing_fix(dir.path());
-    let second = failing_fix(dir.path());
-    // The temporary directory can have another spelling, for example on macOS.
-    let end = |message: String| message.split_once("`: ").expect("path").1.to_owned();
-    assert_eq!(end(first), end(message("1 fix was already applied")));
-    assert_eq!(end(second), end(message("no fixes were applied")));
+    fs::hard_link(at("adr/0001-x.md"), at("shared.md")).expect("hard link");
+    let not_fixed = format!("not fixed: 0001-x.md: {TWO_HARD_LINKS}");
+
+    // The document after the refused one is fixed nevertheless.
+    let (report, message) = failing_fix(dir.path());
+    let (error, files) = message.split_once(":\n").expect("a list of files");
+    assert_eq!(
+        error,
+        "error: 1 file could not be fixed; 1 fix was already applied"
+    );
+    assert_eq!(statuses(files), ["fixed: 0002-y.md (1 fix)", &not_fixed]);
+    assert_eq!(report["summary"]["fixes_applied"], 1);
+    assert_eq!(
+        report["diagnostics"][0]["location"]["path"],
+        "adr/0001-x.md"
+    );
+
+    let (report, message) = failing_fix(dir.path());
+    let (error, files) = message.split_once(":\n").expect("a list of files");
+    assert_eq!(
+        error,
+        "error: 1 file could not be fixed; no fixes were applied"
+    );
+    assert_eq!(statuses(files), [not_fixed]);
+    assert_eq!(report["summary"]["fixes_applied"], 0);
 
     let read = |path| fs::read_to_string(at(path)).expect("read");
-    assert_eq!(read("adr/0001-x.md"), VALID);
-    assert_eq!(read("adr/0002-y.md"), fixable);
+    assert_eq!(read("adr/0002-y.md"), VALID);
+    assert_eq!(read("adr/0001-x.md"), fixable);
     assert_eq!(read("shared.md"), fixable);
     assert_eq!(entries(&at("adr")), ["0001-x.md", "0002-y.md"]);
 }
@@ -1039,7 +1073,7 @@ fn a_document_with_hard_links_is_not_fixed() {
 #[test]
 fn a_read_only_document_is_not_fixed() {
     let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
-    let dir = project(&[("adr/0001-x.md", &fixable)]);
+    let dir = project(&[("adr/0001-x.md", &fixable), ("adr/0002-y.md", &fixable)]);
     let adr = dir.path().join("adr/0001-x.md");
     let writable = fs::metadata(&adr).expect("file").permissions();
     let mut read_only = writable.clone();
@@ -1049,17 +1083,133 @@ fn a_read_only_document_is_not_fixed() {
         eprintln!("not tested: this user may write protected files");
         return;
     }
-    let message = failing_fix(dir.path());
+    let (_, message) = failing_fix(dir.path());
     let still_read_only = fs::metadata(&adr).expect("file").permissions().readonly();
     // Windows removes no read-only files.
     fs::set_permissions(&adr, writable).expect("writable");
+    let (_, files) = message.split_once(":\n").expect("a list of files");
+    let files = statuses(files);
+    assert_eq!(files.len(), 2, "{message}");
+    assert_eq!(files[0], "fixed: 0002-y.md (1 fix)");
+    assert!(files[1].starts_with("not fixed: 0001-x.md: "), "{message}");
     assert!(
-        message.ends_with("; the existing file is unchanged; no fixes were applied\n"),
+        files[1].ends_with("; the existing file is unchanged"),
         "{message}"
     );
     assert!(still_read_only);
     assert_eq!(fs::read_to_string(&adr).expect("read"), fixable);
-    assert_eq!(entries(&dir.path().join("adr")), ["0001-x.md"]);
+    let other = fs::read_to_string(dir.path().join("adr/0002-y.md")).expect("read");
+    assert_eq!(other, VALID);
+    assert_eq!(entries(&dir.path().join("adr")), ["0001-x.md", "0002-y.md"]);
+}
+
+/// The report shows the state after the run, on stdout or in the file, and
+/// stderr is the same for every format and also with `--quiet`.
+#[test]
+fn a_failed_fix_does_not_suppress_the_report() {
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[("adr/0001-x.md", &fixable), ("adr/0002-y.md", &fixable)]);
+    let at = |path: &str| dir.path().join(path);
+    fs::hard_link(at("adr/0001-x.md"), at("shared.md")).expect("hard link");
+    let check = |args: &[&str], code| {
+        let assert = madrguard(dir.path())
+            .args(["check", "adr"])
+            .args(args)
+            .assert()
+            .code(code);
+        let output = assert.get_output();
+        let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("UTF-8");
+        (text(&output.stdout), text(&output.stderr))
+    };
+    let mut messages = std::collections::BTreeSet::new();
+    for format in ["human", "json", "github", "errorformat", "sarif", "gitlab"] {
+        for options in [&["-f", format][..], &["-f", format, "--quiet"]] {
+            let mut fix = |more: &[&str]| {
+                fs::write(at("adr/0002-y.md"), &fixable).expect("undo --fix");
+                let (stdout, stderr) = check(&[options, &["--fix"], more].concat(), 2);
+                messages.insert(stderr);
+                stdout
+            };
+            let report = fix(&[]);
+            assert_eq!(fix(&["--fail-on", "error", "-o", "report"]), "");
+            let file = fs::read_to_string(at("report")).expect("report");
+            fs::remove_file(at("report")).expect("remove");
+            if ["json", "sarif", "gitlab"].contains(&format) {
+                for text in [&report, &file] {
+                    serde_json::from_str::<serde_json::Value>(text).expect("JSON");
+                }
+            } else {
+                assert_eq!(report, file);
+                // Apart from the number of fixes, the report of a run without --fix.
+                let (expected, _) = check(options, 1);
+                let report = report.replace("Fixed 1 problem.\n", "");
+                assert_eq!(report, expected);
+            }
+        }
+    }
+    assert_eq!(messages.len(), 1, "{messages:?}");
+}
+
+#[test]
+fn a_report_that_cannot_be_written_tells_about_failed_fixes() {
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[
+        ("adr/0001-x.md", &fixable),
+        ("adr/0002-y.md", &fixable),
+        ("report.json", "old"),
+    ]);
+    let at = |path: &str| dir.path().join(path);
+    fs::hard_link(at("adr/0001-x.md"), at("shared.md")).expect("hard link");
+    let report = at("report.json");
+    let writable = fs::metadata(&report).expect("file").permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&report, read_only).expect("read-only");
+    if fs::OpenOptions::new().write(true).open(&report).is_ok() {
+        eprintln!("not tested: this user may write protected files");
+        return;
+    }
+    let assert = madrguard(dir.path())
+        .args(["check", "adr", "--fix", "-o", "report.json", "--force"])
+        .assert()
+        .code(2)
+        .stdout("");
+    // Windows removes no read-only files.
+    fs::set_permissions(&report, writable).expect("writable");
+    let message = String::from_utf8(assert.get_output().stderr.clone()).expect("UTF-8");
+    let (error, files) = message.split_once(":\n").expect("a list of files");
+    assert!(error.contains("report.json"), "{message}");
+    assert_eq!(
+        statuses(files),
+        [
+            "fixed: 0002-y.md (1 fix)".to_owned(),
+            format!("not fixed: 0001-x.md: {TWO_HARD_LINKS}")
+        ]
+    );
+}
+
+/// Whether an input that cannot be analyzed needs fixes is unknown.
+#[test]
+fn inputs_that_cannot_be_analyzed_are_named_after_fixes() {
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[("adr/0002-y.md", &fixable)]);
+    fs::write(dir.path().join("adr/0001-x.md"), [0xff]).expect("write");
+    let (_, message) = failing_fix(dir.path());
+    let (error, files) = message.split_once(":\n").expect("a list of files");
+    assert_eq!(
+        error,
+        "error: 1 input could not be analyzed; 1 fix was already applied"
+    );
+    assert_eq!(
+        statuses(files),
+        [
+            "fixed: 0002-y.md (1 fix)",
+            "not analyzed: 0001-x.md: file is not valid UTF-8"
+        ]
+    );
+    // Without a changed file, the report says everything.
+    let (_, message) = failing_fix(dir.path());
+    assert_eq!(message, "");
 }
 
 /// Both paths lead to the same file: it is fixed once, and the second path does
@@ -1082,6 +1232,25 @@ fn a_document_checked_through_two_paths_is_fixed_once() {
     let adr = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
     assert_eq!(adr, VALID);
     assert!(link.is_symlink());
+
+    // A file that cannot be fixed is named once, by the first path.
+    let adr = dir.path().join("adr/0001-x.md");
+    fs::write(&adr, &fixable).expect("write");
+    fs::hard_link(&adr, dir.path().join("shared.md")).expect("hard link");
+    let assert = madrguard(dir.path())
+        .args(["check", "linked/0001-x.md", "adr", "0001-x.md", "--fix"])
+        .assert()
+        .code(2);
+    let message = String::from_utf8(assert.get_output().stderr.clone()).expect("UTF-8");
+    let (error, files) = message.split_once(":\n").expect("a list of files");
+    assert!(
+        error.starts_with("error: 1 file could not be fixed; "),
+        "{message}"
+    );
+    assert_eq!(
+        statuses(files),
+        [format!("not fixed: 0001-x.md: {TWO_HARD_LINKS}")]
+    );
 }
 
 /// A limit of the file size makes the operating system refuse a part of the
@@ -2048,6 +2217,7 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
         ("broken/0001-x.yaml", "title: [x\n"),
         ("broken/0002-y.md", VALID),
         ("mixed/0001-x.md", VALID),
+        ("linked/0001-x.md", &list_marker),
         ("own/madrguard.toml", ""),
         ("own/0001-x.md", VALID),
         (
@@ -2057,6 +2227,9 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
     ]);
     fs::create_dir(dir.path().join("empty")).expect("mkdir");
     fs::write(dir.path().join("mixed/0002-y.md"), [0xff]).expect("write");
+    // Refused by --fix.
+    let link = dir.path().join("link");
+    fs::hard_link(dir.path().join("linked/0001-x.md"), link).expect("hard link");
 
     // Arguments, exit code, end of the human output, part of stderr.
     let skipped = format!("no applicable check could be performed: MG503 skipped ({LISTING})");
@@ -2104,6 +2277,19 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             2,
             "analyzed.\n",
             &skipped.replace("adr", "mixed"),
+        ),
+        // A fix could not be written: with and without findings that count.
+        (
+            "linked --fix",
+            2,
+            "1 fixable with --fix.\n",
+            "error: 1 file could not be fixed; no fixes were applied:\n",
+        ),
+        (
+            "linked marker --fix --fail-on error",
+            2,
+            "1 fixable with --fix.\n",
+            "error: 1 file could not be fixed; 1 fix was already applied:\n",
         ),
         // Findings, with and without skipped checks.
         ("marker", 1, "1 fixable with --fix.\n", ""),

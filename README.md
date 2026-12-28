@@ -128,8 +128,29 @@ which then takes the place of the original. An ADR therefore has its complete ol
 or its complete new content, also if the disk is full or the run is interrupted.
 ADRs without fixes are not written.
 
-If an ADR cannot be fixed safely, it stays as it is, and the run ends with exit
-code 2. The message states how many fixes were already applied; these stay.
+If an ADR cannot be fixed safely, it stays as it is. The other ADRs are fixed
+nevertheless, the report is written as usual, and the run ends with exit code 2,
+also if `--fail-on` ignores the findings. A message on stderr names every ADR
+that was changed or could not be fixed:
+
+```text
+error: 1 file could not be fixed; 3 fixes were already applied:
+  fixed: `/work/adr/0001-use-rust.md` (2 fixes)
+  fixed: `/work/adr/0003-use-git.md` (1 fix)
+  not fixed: `/work/adr/0002-use-x.md`: Permission denied (os error 13); the existing file is unchanged
+```
+
+* `partly fixed` means that an ADR was changed first, but could not be written
+  when it was fixed again; its earlier fixes stay. Fixes that overlap need
+  several rounds. An ADR that could not be written is not tried again in the
+  same run.
+* `not analyzed` names inputs that could not be read, so nobody knows whether they
+  need fixes.
+* The list also appears if the run fails after changing ADRs for another reason,
+  for example because the report cannot be written. It is never shortened. A file
+  that is checked through several paths is named once.
+
+Details and limits:
 
 * An ADR that was changed, deleted or replaced by something else since it was
   analyzed is not written. The last comparison takes place immediately before
