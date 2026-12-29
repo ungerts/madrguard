@@ -406,7 +406,7 @@ All rules are listed once, sorted by ID, in the static `REGISTRY` in
 flowchart TB
     config["Validated Config<br/>lint.select, lint.ignore, severity"]
     registry["Static REGISTRY"]
-    select["Linter::new: resolve_rules<br/>enabled rules with effective severity"]
+    select["Linter::new: validation, compiled globs,<br/>resolve_rules: enabled rules with effective severity"]
     config --> select
     registry --> select
 
@@ -418,9 +418,9 @@ flowchart TB
     fmt -->|"no"| notrun["Not run, nothing recorded"]
     fmt -->|"yes"| comp{"Document complete, or<br/>rule not Formats::Any?"}
     comp -->|"no"| engskip["Engine records a Skip"]
-    comp -->|"yes"| dctx["DocumentContext<br/>source, parsed, workspace,<br/>config, resources"]
+    comp -->|"yes"| dctx["DocumentContext<br/>source, parsed, workspace,<br/>config, compiled globs, resources"]
 
-    kind -->|"Check::Workspace"| wctx["WorkspaceContext<br/>workspace, config, resources"]
+    kind -->|"Check::Workspace"| wctx["WorkspaceContext<br/>workspace, config,<br/>compiled globs, resources"]
 
     dctx --> fn["Pure check function"]
     wctx --> fn
@@ -641,7 +641,7 @@ skipped: a single file says nothing about its neighbors.
 | `rules` | `Rule`, `RuleMeta`, `Check`, `Needs`, contexts, `Finding`, `Skip`, `Sink`, the static `REGISTRY` |
 | `engine` | `Linter`: rule selection, requirement collection, format and completeness gating, execution, conversion to diagnostics |
 | `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` (non-overlapping edits) |
-| `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher`, metadata field policies (`FieldPolicy`) |
+| `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher`, metadata field policies (`FieldPolicy`). Validation also compiles the globs that rules evaluate (`Matchers`): an invalid one is an error with its key, and `Linter` keeps the result next to the configuration, which cannot change afterwards |
 | `date` | `CalendarDate`, a validated `YYYY-MM-DD` date, used for metadata and for the current date supplied by the caller |
 | `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly; SARIF and GitLab Code Quality mappings; `AdrOutput`, the content of a parsed ADR for display |
 

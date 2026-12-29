@@ -5,7 +5,7 @@
 //! every analyzable target whose format they support, runs workspace rules
 //! once, and converts findings into deterministic, ordered diagnostics.
 
-use crate::config::{Config, ConfigError, resolve_rules};
+use crate::config::{Config, ConfigError, Matchers, resolve_rules};
 use crate::diagnostics::{
     Diagnostic, Location, OperationalFailure, RelatedLocation, Report, Severity, SkippedCheck,
 };
@@ -77,6 +77,8 @@ impl Analysis {
 #[derive(Debug, Clone)]
 pub struct Linter {
     config: Config,
+    /// Compiled from `config`, which therefore must not change.
+    matchers: Matchers,
     rules: Vec<(&'static Rule, Severity)>,
 }
 
@@ -87,9 +89,13 @@ impl Linter {
     ///
     /// Returns [`ConfigError`] if the configuration is invalid.
     pub fn new(config: Config) -> Result<Self, ConfigError> {
-        config.validate()?;
+        let matchers = config.compile()?;
         let rules = resolve_rules(&config)?;
-        Ok(Self { config, rules })
+        Ok(Self {
+            config,
+            matchers,
+            rules,
+        })
     }
 
     /// The effective configuration.
@@ -125,6 +131,7 @@ impl Linter {
                             parsed: document.parsed,
                             workspace,
                             config: &self.config,
+                            matchers: &self.matchers,
                             resources: &resources,
                         };
                         needs(&ctx, &mut requirements);
@@ -134,6 +141,7 @@ impl Linter {
                     let ctx = WorkspaceContext {
                         workspace,
                         config: &self.config,
+                        matchers: &self.matchers,
                         resources: &resources,
                     };
                     needs(&ctx, &mut requirements);
@@ -184,6 +192,7 @@ impl Linter {
                             parsed: document.parsed,
                             workspace,
                             config: &self.config,
+                            matchers: &self.matchers,
                             resources,
                         };
                         check(&ctx, &mut sink);
@@ -194,6 +203,7 @@ impl Linter {
                     let ctx = WorkspaceContext {
                         workspace,
                         config: &self.config,
+                        matchers: &self.matchers,
                         resources,
                     };
                     let mut sink = Sink::default();

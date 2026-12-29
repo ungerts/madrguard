@@ -63,6 +63,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   details.
 - Project and file discovery moved from `madrguard-cli` to the new crate
   `madrguard-fs`. The behavior of the CLI is unchanged.
+- `RequiredWhen::applies` in `madrguard-core` is removed. It treated an invalid
+  glob as one that matches nothing. `Linter::new` compiles the globs of
+  `required_when.paths` and `organization.ignore` and rejects invalid ones, as
+  before. `DocumentContext` and `WorkspaceContext` have a private field for them
+  and can no longer be created outside the crate. `madrguard.toml` and its error
+  messages are unchanged.
 - YAML nested more than 100 levels deep, and YAML whose aliases repeat more than
   1 MiB of text, are reported as syntax errors.
 

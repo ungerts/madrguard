@@ -45,8 +45,8 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         MetadataBlock::Unreadable => return skip_unreadable(ctx.path(), sink),
     };
     let status = ctx.adr().metadata.status.as_ref().map(|s| s.value.as_str());
-    for field in fields {
-        let required = match &field.required_when {
+    for (field, condition) in fields.iter().zip(&ctx.matchers.required_when) {
+        let required = match condition {
             Some(when) => when.decide(status, ctx.known_path()),
             None if field.required => Some(true),
             None => continue,
@@ -262,6 +262,25 @@ mod tests {
                 "The configuration requires `ticket` for status `accepted` and path `docs/web/**`."
             )
         );
+    }
+
+    #[test]
+    fn every_field_has_its_own_condition() {
+        let fields = "name = \"a\"\nrequired_when = { paths = [\"docs/web/**\"] }\n\
+             [[metadata.fields]]\nname = \"b\"\n\
+             [[metadata.fields]]\nname = \"c\"\nrequired = true\n\
+             [[metadata.fields]]\nname = \"d\"\nrequired_when = { paths = [\"x/**\", \"docs/api/*\"] }";
+        let missing = |file: &str| -> Vec<String> {
+            run_at(file, fields, "# T\n")
+                .diagnostics
+                .into_iter()
+                .map(|d| d.message)
+                .collect()
+        };
+        let message = |name: &str| format!("required metadata field `{name}` is missing");
+        assert_eq!(missing("docs/web/0001-a.md"), ["a", "c"].map(message));
+        assert_eq!(missing("docs/api/0001-a.md"), ["c", "d"].map(message));
+        assert_eq!(missing("docs/0001-a.md"), ["c"].map(message));
     }
 
     #[test]
