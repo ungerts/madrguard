@@ -254,6 +254,25 @@ such as `MADRGUARD_SERVER_LISTEN`.
 An analysis that has started cannot be interrupted. It counts towards
 `max_concurrent_analyses` until it ends, even if its request has timed out.
 
+These limits for the configuration in a request (`config`) are fixed. Beyond
+them, the status is 400 and the problem names the setting. They apply only to the
+web service, not to a `madrguard.toml` that the CLI or an editor reads.
+
+| Part of the configuration | Limit in total |
+|---|---|
+| `metadata.fields.pattern` | 256 patterns |
+| | 32 KiB of text. Each class such as `\w`, `\d` or `\p{L}` counts as 32 bytes more. In a pattern with `(?i)`, every class, also `[a-z]`, and each operation such as `&&` counts as 128 bytes more. |
+| | 32 MiB for the compiled patterns. The size of each is rounded up to a power of two, at least 4 KiB. |
+| `files.include`, `files.exclude`, `organization.ignore`, `metadata.fields.required_when.paths` | 64 KiB of text |
+| Comparing values and paths with patterns and globs | 4 × 10<sup>10</sup>: the length of each value, multiplied by the compiled size of the pattern; the length of each path, multiplied by the length of the globs and by 64; and 1000 for each byte of a pattern that a finding repeats |
+
+Compiled sizes of some patterns: `[A-Z]+-[0-9]+` 4 KiB, `\d{4}-\d{2}-\d{2}`
+64 KiB, `\p{Lu}[\p{L} .'-]*` 128 KiB, 500 alternative words 256 KiB, `\w{40}`
+2 MiB, `[\w .-]{1,80}` 4 MiB. Repeated Unicode classes are large; `[A-Za-z0-9_]`
+or `(?-u:\w)` instead of `\w` need only a small part. The last limit matters only
+for large patterns: 300 documents may contain values of 30 bytes for a pattern of
+4 MiB, or of 2,000 bytes for one of 64 KiB.
+
 ### `[auth]`
 
 With this section, every operation except the specification and the health

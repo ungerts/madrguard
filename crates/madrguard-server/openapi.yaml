@@ -351,6 +351,22 @@ components:
         object with the same structure. Without it, the defaults apply. The
         keys are described in the
         [documentation](https://github.com/ungerts/madrguard/blob/main/docs/configuration.md).
+
+        The service limits the cost of a configuration. Beyond one of these
+        limits, the status is 400, and `detail` names the setting:
+
+        * `metadata.fields.pattern`: 256 patterns, 32 KiB of text in total, and
+          32 MiB for all compiled patterns. In the text, each class such as
+          `\w` or `\p{L}` counts as 32 bytes more; in a pattern with `(?i)`,
+          every class, also `[a-z]`, counts as 128 bytes more. The compiled size
+          of each pattern is rounded up to a power of two, at least 4 KiB:
+          `[A-Z]+-[0-9]+` needs 4 KiB, `\w{40}` needs 2 MiB.
+        * `files.include`, `files.exclude`, `organization.ignore` and
+          `metadata.fields.required_when.paths`: 64 KiB of text in total.
+        * The effort of comparing metadata values and paths with patterns and
+          globs. It grows with the length of the values and paths and with the
+          size of the patterns and globs. Only large patterns together with very
+          long or very many values reach the limit.
       oneOf:
         - type: string
         - type: object

@@ -641,7 +641,7 @@ skipped: a single file says nothing about its neighbors.
 | `rules` | `Rule`, `RuleMeta`, `Check`, `Needs`, contexts, `Finding`, `Skip`, `Sink`, the static `REGISTRY` |
 | `engine` | `Linter`: rule selection, requirement collection, format and completeness gating, execution, conversion to diagnostics |
 | `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` (non-overlapping edits) |
-| `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher`, metadata field policies (`FieldPolicy`). Validation also compiles the globs that rules evaluate (`Matchers`): an invalid one is an error with its key, and `Linter` keeps the result next to the configuration, which cannot change afterwards |
+| `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher`, metadata field policies (`FieldPolicy`). Validation also compiles the globs that rules evaluate (`Matchers`): an invalid one is an error with its key, and `Linter` keeps the result next to the configuration, which cannot change afterwards. `Limits` bounds the cost of patterns and globs for front ends that accept configurations from others; nothing is limited unless the caller asks for it |
 | `date` | `CalendarDate`, a validated `YYYY-MM-DD` date, used for metadata and for the current date supplied by the caller |
 | `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly; SARIF and GitLab Code Quality mappings; `AdrOutput`, the content of a parsed ADR for display |
 
@@ -865,7 +865,9 @@ service](web-service.md) describes what operators have to take care of.
   checks. The current date is filled in if it is absent.
 * External URLs are recorded as not checked, so that they appear as skipped
   checks too, whatever the configuration in the request says.
-* Analyses run on threads for blocking work, limited by a semaphore.
+* Analyses run on threads for blocking work, limited by a semaphore. This
+  includes parsing the body, because reading a configuration compiles its
+  patterns. `config::Limits` of the core bounds what the configuration costs.
 * Documents come from other systems. The core therefore limits the nesting of
   YAML and the text repeated by aliases, and converts positions in constant
   time even in very long lines.

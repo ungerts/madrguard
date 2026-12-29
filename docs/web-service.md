@@ -101,6 +101,9 @@ what one instance does at the same time:
 | `max_concurrent_requests` | 64 | status 503 |
 | `max_concurrent_analyses` | number of processors | analyses wait, up to the timeout |
 
+The cost of the configuration in a request is limited as well (status 400); see
+[Configuration](configuration.md#server).
+
 An analysis that has started cannot be interrupted and uses a processor until
 it ends, even after a timeout. Also limit processors and memory of the process
 or container.

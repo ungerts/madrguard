@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
-use super::{ConfigError, FileMatcher};
+use super::{ConfigError, FileMatcher, limits};
 use crate::source::RelPath;
 
 /// What a project expects of one metadata field.
@@ -64,6 +64,8 @@ pub enum FieldType {
 pub struct Pattern {
     source: String,
     regex: Regex,
+    /// Compiled size, if [`Limits`](super::Limits) apply.
+    size: usize,
 }
 
 impl Pattern {
@@ -76,10 +78,16 @@ impl Pattern {
         // Compiled alone first: errors then quote the pattern as written, and
         // an unbalanced `)` cannot escape the group added below.
         Regex::new(source).map_err(|e| e.to_string())?;
+        Self::anchored(source, 0)
+    }
+
+    /// Compiles a pattern that is valid on its own.
+    fn anchored(source: &str, size: usize) -> Result<Self, String> {
         let regex = Regex::new(&format!(r"\A(?:{source})\z")).map_err(|e| e.to_string())?;
         Ok(Self {
             source: source.to_owned(),
             regex,
+            size,
         })
     }
 
@@ -92,7 +100,14 @@ impl Pattern {
     /// Whether the whole of `value` matches.
     #[must_use]
     pub fn matches(&self, value: &str) -> bool {
-        self.regex.is_match(value)
+        if !limits::admit_match(value, self.size) {
+            return false;
+        }
+        let matches = self.regex.is_match(value);
+        if !matches {
+            limits::record_mismatch(&self.source);
+        }
+        matches
     }
 }
 
@@ -113,8 +128,11 @@ impl Serialize for Pattern {
 impl<'de> Deserialize<'de> for Pattern {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let source = String::deserialize(deserializer)?;
-        Pattern::new(&source)
-            .map_err(|e| de::Error::custom(format!("invalid pattern `{source}`: {e}")))
+        let pattern = match limits::admit_pattern(&source).map_err(de::Error::custom)? {
+            0 => Pattern::new(&source),
+            size => Pattern::anchored(&source, size),
+        };
+        pattern.map_err(|e| de::Error::custom(format!("invalid pattern `{source}`: {e}")))
     }
 }
 

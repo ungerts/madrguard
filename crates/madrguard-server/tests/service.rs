@@ -338,6 +338,142 @@ async fn invalid_requests_are_problems() {
     assert_eq!(response.status, StatusCode::METHOD_NOT_ALLOWED);
 }
 
+/// A policy for one field per pattern.
+fn policy(patterns: &[String]) -> Value {
+    let field = |(i, pattern)| json!({ "name": format!("f{i}"), "pattern": pattern });
+    let fields: Vec<Value> = patterns.iter().enumerate().map(field).collect();
+    json!({ "metadata": { "fields": fields } })
+}
+
+fn globs(length: usize) -> Value {
+    // The default of `files.include` counts as well.
+    json!({ "files": { "include": ["a"] }, "organization": { "ignore": ["a".repeat(length - 1)] } })
+}
+
+/// The configuration as an object and as TOML text.
+fn both_forms(config: &Value) -> [Value; 2] {
+    [
+        config.clone(),
+        toml::to_string(config).expect("serializable").into(),
+    ]
+}
+
+async fn parse_with(app: &Router, config: &Value) -> Response {
+    let body = json!({ "path": "0001-x.md", "text": "# X\n", "config": config });
+    send(app, post("/parsed-documents", &body)).await
+}
+
+async fn lint_with(app: &Router, config: &Value) -> Response {
+    let mut body = lint_request();
+    body["config"] = config.clone();
+    send(app, post("/lint-reports", &body)).await
+}
+
+#[track_caller]
+fn assert_rejected(response: &Response, setting: &str, limit: &str) {
+    assert_eq!(response.status, StatusCode::BAD_REQUEST, "{limit}");
+    let problem = response.json();
+    let detail = problem["detail"].as_str().expect("detail");
+    assert!(detail.contains(setting), "{detail}");
+    assert!(detail.contains(limit), "{detail}");
+}
+
+const PATTERN: &str = "`metadata.fields.pattern`";
+
+#[tokio::test]
+async fn number_and_length_of_patterns_and_globs_are_limited() {
+    let app = open_service();
+    let (short, long) = ("a".to_owned(), "a".repeat(32 * 1024));
+    for (accepted, rejected, setting, limit) in [
+        (
+            policy(&vec![short.clone(); 256]),
+            policy(&vec![short.clone(); 257]),
+            PATTERN,
+            "more than 256 patterns",
+        ),
+        (
+            policy(std::slice::from_ref(&long)),
+            policy(&[long.clone(), short]),
+            PATTERN,
+            "longer than 32768 bytes",
+        ),
+        (
+            globs(64 * 1024),
+            globs(64 * 1024 + 1),
+            "`organization.ignore`",
+            "longer than 65536 bytes",
+        ),
+    ] {
+        for config in both_forms(&accepted) {
+            assert_eq!(lint_with(&app, &config).await.status, StatusCode::OK);
+            assert_eq!(parse_with(&app, &config).await.status, StatusCode::OK);
+        }
+        for config in both_forms(&rejected) {
+            assert_rejected(&lint_with(&app, &config).await, setting, limit);
+            assert_rejected(&parse_with(&app, &config).await, setting, limit);
+        }
+    }
+}
+
+#[tokio::test]
+async fn size_of_compiled_patterns_is_limited() {
+    let app = open_service();
+    // 8 MiB each.
+    let config = |count| both_forms(&policy(&vec!["(?:[ab]{1000}){100}".to_owned(); count]));
+    let [object, _] = config(4);
+    assert_eq!(parse_with(&app, &object).await.status, StatusCode::OK);
+    for config in config(5) {
+        let response = parse_with(&app, &config).await;
+        assert_rejected(&response, PATTERN, "more than 33554432 bytes");
+    }
+}
+
+#[tokio::test]
+async fn effort_of_comparing_with_patterns_is_limited() {
+    let app = open_service();
+    // 2 MiB. Comparing ends after 41 characters, but could take longer.
+    let config = policy(&[r"\w{40}".to_owned()]);
+    for (length, expected) in [(18_500, StatusCode::OK), (19_500, StatusCode::BAD_REQUEST)] {
+        for config in both_forms(&config) {
+            let text = format!("---\nf0: {}\n---\n\n# X\n", "a".repeat(length));
+            let request = json!({
+                "targets": [{ "path": "0001-x.md", "text": text }],
+                "config": config,
+            });
+            let response = send(&app, post("/lint-reports", &request)).await;
+            assert_eq!(response.status, expected, "{length}");
+            if expected == StatusCode::BAD_REQUEST {
+                assert_rejected(&response, PATTERN, "comparing the documents");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn ordinary_policies_are_far_from_the_limits() {
+    let words: Vec<String> = (0..500).map(|i| format!("component{i}")).collect();
+    let kinds = [
+        "[A-Z]+-[0-9]+",
+        r"\d{4}-\d{2}-\d{2}",
+        r"https?://[^\s]+",
+        r"\p{Lu}[\p{L} .'-]*",
+        r"(?i)[a-z]+(, *[a-z]+)*",
+    ];
+    let mut patterns: Vec<String> = (0..20).flat_map(|_| kinds.map(str::to_owned)).collect();
+    patterns.push(words.join("|"));
+    let targets: Vec<Value> = (0..300)
+        .map(|i| {
+            json!({
+                "path": format!("docs/decisions/{i:04}-x.md"),
+                "text": "---\nf0: ARCH-12\nf3: Ada Lovelace\nf100: component7\n---\n\n# X\n",
+            })
+        })
+        .collect();
+    let request = json!({ "targets": targets, "config": policy(&patterns) });
+    let response = send(&open_service(), post("/lint-reports", &request)).await;
+    assert_eq!(response.status, StatusCode::OK);
+}
+
 #[tokio::test]
 async fn hostile_documents_do_not_stop_the_service() {
     let app = open_service();
