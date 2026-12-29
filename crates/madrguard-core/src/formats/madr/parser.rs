@@ -26,27 +26,29 @@ struct LinkAcc {
     depth: usize,
 }
 
+/// The syntax extensions of GitHub that MADR documents use.
+pub(super) const OPTIONS: Options = Options::ENABLE_TABLES
+    .union(Options::ENABLE_STRIKETHROUGH)
+    .union(Options::ENABLE_TASKLISTS)
+    .union(Options::ENABLE_FOOTNOTES);
+
 /// Parses the Markdown body `text[body.start..body.end]` and fills the
 /// structural fields of `syntax`. All spans are absolute offsets in `text`.
 pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
     let source = &text[body.start..body.end];
     let base = body.start;
-    let options = Options::ENABLE_TABLES
-        | Options::ENABLE_STRIKETHROUGH
-        | Options::ENABLE_TASKLISTS
-        | Options::ENABLE_FOOTNOTES;
-
     let mut stack: Vec<Tag<'_>> = Vec::new();
-    // Number of lists on the stack; counting them for every item would take
+    // The lists on the stack; searching the stack for every item would take
     // quadratic time in deeply nested lists.
-    let mut list_depth = 0;
+    let mut open_lists: Vec<usize> = Vec::new();
+    let mut list_count = 0;
     let mut current_block: Option<usize> = None;
     let mut heading: Option<HeadingAcc> = None;
     let mut items: Vec<usize> = Vec::new();
     let mut links: Vec<LinkAcc> = Vec::new();
     let mut slugger = Slugger::default();
 
-    for (event, range) in Parser::new_ext(source, options).into_offset_iter() {
+    for (event, range) in Parser::new_ext(source, OPTIONS).into_offset_iter() {
         let span = trim_line_end(text, Span::new(range.start + base, range.end + base));
         match event {
             Event::Start(tag) => {
@@ -69,7 +71,7 @@ pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
                         });
                     }
                     Tag::Item => {
-                        let depth = list_depth;
+                        let depth = open_lists.len();
                         let ordered = matches!(stack.last(), Some(Tag::List(Some(_))));
                         let (marker, marker_span) = item_marker(text, span, ordered);
                         syntax.list_items.push(ListItem {
@@ -77,6 +79,7 @@ pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
                             marker,
                             marker_span,
                             depth,
+                            list: open_lists.last().copied().unwrap_or_default(),
                             text: String::new(),
                         });
                         let index = syntax.list_items.len() - 1;
@@ -133,14 +136,17 @@ pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
                         });
                     }
                     Tag::CodeBlock(_) => syntax.code_blocks.push(span),
-                    Tag::List(_) => list_depth += 1,
+                    Tag::List(_) => {
+                        open_lists.push(list_count);
+                        list_count += 1;
+                    }
                     _ => {}
                 }
                 stack.push(tag);
             }
             Event::End(end) => {
                 if matches!(stack.pop(), Some(Tag::List(_))) {
-                    list_depth -= 1;
+                    open_lists.pop();
                 }
                 match end {
                     TagEnd::Heading(_) => {
@@ -406,6 +412,13 @@ mod tests {
         let mut syntax = MarkdownSyntax::default();
         parse_body(text, Span::new(0, text.len()), &mut syntax);
         syntax
+    }
+
+    #[test]
+    fn items_know_their_list() {
+        let s = parse("- a\n  1. b\n- c\n+ d\n\ne\n\n+ f\n");
+        let lists: Vec<_> = s.list_items.iter().map(|i| (i.list, i.depth)).collect();
+        assert_eq!(lists, [(0, 1), (1, 2), (0, 1), (2, 1), (3, 1)]);
     }
 
     #[test]

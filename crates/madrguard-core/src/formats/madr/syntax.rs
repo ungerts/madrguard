@@ -157,6 +157,10 @@ pub struct ListItem {
     pub marker_span: Span,
     /// Nesting depth; 1 for items of a top-level list.
     pub depth: usize,
+    /// Number of the list that the item belongs to, in document order from 0.
+    /// Items of one list are not necessarily adjacent in
+    /// [`MarkdownSyntax::list_items`], because nested items are between them.
+    pub list: usize,
     /// Plain text of the item itself, excluding nested lists.
     pub text: String,
 }

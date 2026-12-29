@@ -298,6 +298,8 @@ fn to_skipped(workspace: &Workspace, rule: &Rule, skip: Skip) -> SkippedCheck {
 }
 
 #[cfg(test)]
+mod fix_structure;
+#[cfg(test)]
 mod hostile_input;
 
 #[cfg(test)]
