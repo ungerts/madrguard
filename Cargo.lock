@@ -1221,7 +1221,7 @@ dependencies = [
 
 [[package]]
 name = "madrguard-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "madrguard-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "globset",
  "pulldown-cmark",
@@ -1259,7 +1259,7 @@ dependencies = [
 
 [[package]]
 name = "madrguard-fs"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ignore",
  "madrguard-core",
@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "madrguard-lsp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "lsp-server",
  "lsp-types",
@@ -1283,7 +1283,7 @@ dependencies = [
 
 [[package]]
 name = "madrguard-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "assert_cmd",
  "aws-lc-rs",
@@ -1309,7 +1309,7 @@ dependencies = [
 
 [[package]]
 name = "madrguard-wasm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "madrguard-core",
  "serde",
