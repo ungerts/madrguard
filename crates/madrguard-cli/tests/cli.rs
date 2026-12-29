@@ -1309,6 +1309,37 @@ fn fix_is_safe_and_idempotent() {
 
 /// Everything outside the fixed places stays as it is, byte for byte.
 #[test]
+fn a_fix_that_would_change_the_structure_is_not_applied() {
+    for (text, fixed, finding, help) in [
+        (
+            "+ * -\n\na \n",
+            "+ * -\n\na\n",
+            "list item uses `+` as marker; expected `*`",
+            "line 1 could become a thematic break",
+        ),
+        (
+            "f\r\t\n-\n",
+            "f\r\t\n*\n",
+            "trailing whitespace",
+            "become one line ending",
+        ),
+    ] {
+        let dir = project(&[("adr/0001-x.md", text)]);
+        madrguard(dir.path())
+            .args(["check", "adr", "--select", "MG4", "--fix"])
+            .assert()
+            .code(1)
+            .stdout(predicate::str::contains(finding))
+            .stdout(predicate::str::contains(help))
+            .stdout(predicate::str::contains("Fixed 1 problem."))
+            .stdout(predicate::str::contains("fixable with --fix").not())
+            .stdout(predicate::str::contains("fix available").not());
+        let file = dir.path().join("adr/0001-x.md");
+        assert_eq!(fs::read_to_string(file).expect("read"), fixed);
+    }
+}
+
+#[test]
 fn fixes_keep_line_endings_byte_order_mark_and_missing_final_newline() {
     let text = format!("\u{feff}{}", VALID.replace("* MongoDB", "- MongoDB"))
         .replace('\n', "\r\n")

@@ -10,7 +10,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: MADR_ONLY,
         summary: "Markdown lines must not end with unnecessary whitespace",
-        description: "Reports spaces and tabs at the end of lines in the Markdown body. Trailing whitespace that forms a hard line break (two or more spaces before a line end inside a paragraph) and whitespace inside code blocks are content and are not reported. Front matter is checked by MG203. The fix removes the whitespace.",
+        description: "Reports spaces and tabs at the end of lines in the Markdown body. Trailing whitespace that forms a hard line break (two or more spaces before a line end inside a paragraph) and whitespace inside code blocks are content and are not reported. Front matter is checked by MG203. The fix removes the whitespace. There is no fix if removing it could change the meaning of the text, for example after a backslash, which would become a hard line break.",
         rationale: "Trailing whitespace is invisible noise that causes spurious diffs.",
         valid_example: "## Context and Problem Statement\n\nOrders must survive a restart.",
         invalid_example: "## Context and Problem Statement \n\nOrders must survive a restart.\t",
@@ -27,6 +27,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(md) = ctx.markdown() else { return };
     let text = ctx.source.text();
     let index = ctx.source.line_index();
+    let has_link_definitions = text.contains("]:");
     for line in 1..=index.line_count() {
         let Some(span) = index.line_span(text, line) else {
             continue;
@@ -43,11 +44,79 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         if md.in_code_block(ws.start) || md.hard_breaks.iter().any(|b| b.overlaps(&ws)) {
             continue;
         }
-        sink.report(
-            ctx.finding(ws, "trailing whitespace")
+        let in_heading = || {
+            let next = md.headings.partition_point(|h| h.span.start < ws.start);
+            next > 0 && ws.start <= md.headings[next - 1].span.end
+        };
+        let whitespace = &text[ws.start..ws.end];
+        let obstacle = obstacle(trimmed, whitespace, &text[ws.end..]).or_else(|| {
+            // The parser recognizes no reference before a tab in a heading.
+            (has_link_definitions
+                && trimmed.ends_with(']')
+                && whitespace.contains('\t')
+                && in_heading())
+            .then_some(
+                "the brackets before it could become a link; remove it if you want one, or write \
+                 `\\]`",
+            )
+        });
+        let finding = ctx.finding(ws, "trailing whitespace");
+        sink.report(match obstacle {
+            None => finding
                 .help("remove the whitespace at the end of the line")
                 .fix(Fix::replace("remove trailing whitespace", ws, "")),
-        );
+            Some(reason) => finding.help(format!(
+                "change this by hand: without the whitespace, {reason}"
+            )),
+        });
+    }
+}
+
+/// What could happen if `whitespace` is removed between `content`, the
+/// beginning of its line, and `after`, and how to avoid it. `None` if nothing
+/// changes but the whitespace.
+///
+/// Does not check whether the surrounding lines really have this effect.
+fn obstacle(content: &str, whitespace: &str, after: &str) -> Option<&'static str> {
+    // A line of the parser also ends at a lone carriage return.
+    let line = content.rsplit('\r').next().unwrap_or(content);
+    let has_tab = whitespace.contains('\t');
+    let without_hashes = line.trim_end_matches('#');
+    if content.ends_with('\r') && after.starts_with('\n') {
+        Some(
+            "the carriage return before it and the line feed after it become one line ending; \
+             first replace the carriage return with a line feed",
+        )
+    } else if line.ends_with('\\') {
+        Some(
+            "the backslash before it could become a hard line break; remove the backslash too, or \
+             write `\\\\`",
+        )
+    } else if after.is_empty() && ["[ ]", "[x]", "[X]"].iter().any(|b| line.ends_with(b)) {
+        Some("the checkbox before it could become text; add a line ending or the text of the task")
+    } else if has_tab
+        && line.contains('|')
+        && line
+            .chars()
+            .all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t' | '>' | '*' | '+'))
+    {
+        // The parser accepts no tab in a delimiter row, which can also follow
+        // the markers of block quotes and list items.
+        Some(
+            "this line and the one above it could become a table; remove it if you want one, or \
+             write `\\|`",
+        )
+    } else if has_tab
+        && without_hashes.len() < line.len()
+        && without_hashes.ends_with(char::is_whitespace)
+    {
+        // The parser recognizes no closing sequence before a tab.
+        Some(
+            "the `#` before it could disappear from the text of the heading; remove both, or \
+             write `\\#`",
+        )
+    } else {
+        None
     }
 }
 
@@ -80,6 +149,49 @@ mod tests {
     fn hard_break_at_paragraph_end_is_not_a_break() {
         // Two spaces at the end of a paragraph do not form a hard break.
         assert_eq!(run("MG402", "last line  \n\nnext paragraph\n").len(), 1);
+    }
+
+    #[test]
+    fn no_fix_that_changes_the_meaning() {
+        for (text, reason) in [
+            ("f\r\t\n-\n", "one line ending"),
+            ("f\\ \ng\n", "hard line break"),
+            ("f\\\t\r\ng\n", "hard line break"),
+            ("* [ ] ", "checkbox"),
+            ("a|b\n-|-\t\nc|d\n", "table"),
+            ("> |a|\r> |-|\t\n", "table"),
+            ("a\n* -|-\t\n", "table"),
+            ("# T #\t\n", "heading"),
+            ("# [a]\t\n\n[a]: b\n", "link"),
+        ] {
+            let d = run("MG402", text);
+            assert_eq!(d.len(), 1, "{text:?}");
+            assert!(d[0].fix.is_none(), "{text:?}");
+            let help = d[0].help.as_deref().unwrap_or_default();
+            assert!(help.contains(reason), "{text:?}: {help}");
+        }
+    }
+
+    #[test]
+    fn similar_lines_are_fixed() {
+        for text in [
+            "f\r\t\r\n",
+            "f\r\t",
+            "f\\g \n",
+            "* [ ] \n",
+            "|a|b|\t\n|-|-| \n|c|d|\t\n",
+            "# T # \n",
+            "# C#\t\n",
+            "in C#\t\n",
+            "# [a]\t\n",
+            "[a]\t\n\n[a]: b\n",
+        ] {
+            let d = run("MG402", text);
+            assert!(
+                !d.is_empty() && d.iter().all(|d| d.fix.is_some()),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]

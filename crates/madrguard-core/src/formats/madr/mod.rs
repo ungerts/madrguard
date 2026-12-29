@@ -9,6 +9,8 @@ mod normalization;
 mod parser;
 pub mod sections;
 pub mod slug;
+#[cfg(test)]
+pub(crate) mod structure;
 pub mod syntax;
 
 pub use sections::MadrSection;

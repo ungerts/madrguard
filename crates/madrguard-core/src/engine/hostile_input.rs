@@ -271,7 +271,7 @@ fn whole_documents(format: InputFormat) -> Vec<String> {
     }
 }
 
-fn documents(format: InputFormat) -> Vec<String> {
+pub(super) fn documents(format: InputFormat) -> Vec<String> {
     let (valid, parts, line) = match format {
         InputFormat::Madr => (VALID_MADR.to_owned(), MADR_PARTS, "\n---\n\n"),
         InputFormat::Yadr => {

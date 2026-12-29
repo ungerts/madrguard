@@ -1156,7 +1156,7 @@ Unordered lists must use the configured marker.
 * madrlint equivalent: `MADR31`
 * Setting `style.list_marker`: `*` (default), `-`, `+` or `consistent`.
 
-Reports unordered list items, at any nesting depth, whose marker differs from `style.list_marker`: `*` (default, the MADR convention), `-`, `+`, or `consistent` (the marker of the first item in the document). Ordered lists and list-like text in code blocks are ignored. The fix replaces the marker character. Note that in CommonMark, adjacent lists with different markers are separate lists; unifying the markers joins them.
+Reports unordered list items, at any nesting depth, whose marker differs from `style.list_marker`: `*` (default, the MADR convention), `-`, `+`, or `consistent` (the marker of the first item in the document). Ordered lists and list-like text in code blocks are ignored. The fix replaces the marker character. Note that in CommonMark, adjacent lists with different markers are separate lists; unifying the markers joins them. There is no fix if the replacement could turn a line into another element, such as `+ * -` into a thematic break.
 
 **Why:** An asterisk is neutral, whereas a hyphen or a plus can be read as a judgement of the item (MADR decision 0011).
 
@@ -1190,7 +1190,7 @@ Markdown lines must not end with unnecessary whitespace.
 * Formats: madr
 * Fixable: yes
 
-Reports spaces and tabs at the end of lines in the Markdown body. Trailing whitespace that forms a hard line break (two or more spaces before a line end inside a paragraph) and whitespace inside code blocks are content and are not reported. Front matter is checked by MG203. The fix removes the whitespace.
+Reports spaces and tabs at the end of lines in the Markdown body. Trailing whitespace that forms a hard line break (two or more spaces before a line end inside a paragraph) and whitespace inside code blocks are content and are not reported. Front matter is checked by MG203. The fix removes the whitespace. There is no fix if removing it could change the meaning of the text, for example after a backslash, which would become a hard line break.
 
 **Why:** Trailing whitespace is invisible noise that causes spurious diffs.
 

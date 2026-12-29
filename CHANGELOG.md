@@ -143,6 +143,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unchanged.
 - `numbering-gap` (MG504) no longer reports a gap between two files that both
   have the number 4294967295, the largest supported one.
+- The fixes of MG401 (`list-marker`) and MG402 (`trailing-whitespace`) no longer
+  change the structure of a document. If replacing a marker or removing
+  whitespace could turn a part of the document into something else, for example
+  `+ * -` into a thematic break or a backslash into a hard line break, the
+  finding has no fix, and its help text says how to change the document by hand.
+  Such a finding remains after `check --fix`, so exit code 0 can become 1.
+  Previously, the document was changed and reported as passed. Findings and all
+  other fixes are unchanged.
+- `ListItem` in `madrguard-core` has the new field `list`, which tells the items
+  of different lists apart.
 
 ## [0.3.0] - 2026-12-23
 
