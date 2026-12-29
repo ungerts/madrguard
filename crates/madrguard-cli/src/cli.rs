@@ -26,8 +26,9 @@ Exit codes:
   2  invalid invocation, paths of different projects (see --config and --root),
      configuration error, no active rule (all selected rules are ignored), an
      input that could not be analyzed, no ADR file found to check (see
-     --allow-empty), or every applicable check was skipped, for example
-     --select MG305 without --check-links";
+     --allow-empty), every applicable check was skipped, for example
+     --select MG305 without --check-links, or a fix or the report could not be
+     written";
 
 /// madrguard: a linter for Architectural Decision Records (MADR).
 #[derive(Debug, Parser)]
