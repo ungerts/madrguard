@@ -19,8 +19,8 @@ pub(crate) enum Lists {
     Joined,
 }
 
-/// The front matter and the sequence of block and inline elements with their
-/// texts, one per line.
+/// The sequence of block and inline elements in the body with their texts, one
+/// per line.
 ///
 /// Not part of it, because they do not change what a reader sees: how an
 /// element is written (such as the marker of an item), whitespace at line ends
@@ -29,7 +29,7 @@ pub(crate) fn structure(text: &str, lists: Lists) -> String {
     let path = RelPath::new("0001-x.md").expect("path");
     let parsed = super::parse(&SourceDocument::new(path, text));
     let body = parsed.markdown().expect("Markdown").body;
-    let mut out = format!("front matter {:?}\n", &text[..body.start]);
+    let mut out = String::new();
 
     let parser = Parser::new_ext(&text[body.start..], OPTIONS);
     let mut definitions: Vec<String> = parser

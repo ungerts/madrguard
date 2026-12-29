@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use saphyr_parser::{Event, Parser, ScalarStyle};
+use saphyr_parser::{Event, Marker, Parser, ScalarStyle};
 
 use crate::source::{LineIndex, Span};
 
@@ -202,6 +202,18 @@ pub struct YamlDocument {
     pub multiple_documents: bool,
 }
 
+impl From<ScalarStyle> for ScalarKind {
+    fn from(style: ScalarStyle) -> Self {
+        match style {
+            ScalarStyle::SingleQuoted => ScalarKind::SingleQuoted,
+            ScalarStyle::DoubleQuoted => ScalarKind::DoubleQuoted,
+            ScalarStyle::Literal => ScalarKind::Literal,
+            ScalarStyle::Folded => ScalarKind::Folded,
+            _ => ScalarKind::Plain,
+        }
+    }
+}
+
 enum Frame {
     Seq(Vec<YamlNode>, Option<String>, Span),
     Map(
@@ -286,13 +298,7 @@ pub fn parse(text: &str, base: usize) -> YamlDocument {
                 None
             }
             Event::Scalar(value, style, anchor_id, _) => {
-                let kind = match style {
-                    ScalarStyle::SingleQuoted => ScalarKind::SingleQuoted,
-                    ScalarStyle::DoubleQuoted => ScalarKind::DoubleQuoted,
-                    ScalarStyle::Literal => ScalarKind::Literal,
-                    ScalarStyle::Folded => ScalarKind::Folded,
-                    _ => ScalarKind::Plain,
-                };
+                let kind = ScalarKind::from(style);
                 let empty = span.is_empty() && kind == ScalarKind::Plain;
                 let value = Cow::into_owned(value);
                 let anchor = anchor_name(anchor_id, span.start);
@@ -384,9 +390,107 @@ pub fn parse(text: &str, base: usize) -> YamlDocument {
     }
 }
 
+/// Where the scalars are in a text, see [`scalars`].
+#[derive(Debug, PartialEq)]
+pub(crate) struct Scalars {
+    /// Kinds and locations in document order. The location of a quoted scalar
+    /// includes whitespace and a comment after it.
+    pub(crate) found: Vec<(ScalarKind, Span)>,
+    /// The scalars after this offset are unknown because of a syntax error.
+    pub(crate) known_to: usize,
+}
+
+/// Finds the scalars in `text`, whose first byte lies at absolute offset `base`.
+///
+/// In contrast to [`parse`], this includes scalars before a syntax error and in
+/// further YAML documents, and the locations are also right after a lone
+/// carriage return, which ends a line in YAML but not in a [`LineIndex`].
+pub(crate) fn scalars(text: &str, base: usize) -> Scalars {
+    // The markers count characters and never go back.
+    let mut chars = text.char_indices().map(|(offset, _)| offset).enumerate();
+    let mut last = (0, 0);
+    let mut to_offset = |marker: Marker| {
+        while last.0 < marker.index() {
+            last = chars
+                .find(|(index, _)| *index == marker.index())
+                .unwrap_or((usize::MAX, text.len()));
+        }
+        base + last.1
+    };
+    let mut found = Vec::new();
+    let mut known_to = base;
+    let mut depth = 0;
+    for item in Parser::new_from_str(text) {
+        let Ok((event, span)) = item else {
+            return Scalars { found, known_to };
+        };
+        match event {
+            Event::Scalar(_, style, ..) => {
+                let start = to_offset(span.start);
+                known_to = to_offset(span.end);
+                found.push((style.into(), Span::new(start, known_to)));
+            }
+            Event::SequenceStart(..) | Event::MappingStart(..) if depth == MAX_DEPTH => {
+                return Scalars { found, known_to };
+            }
+            Event::SequenceStart(..) | Event::MappingStart(..) => depth += 1,
+            Event::SequenceEnd | Event::MappingEnd => depth -= 1,
+            _ => {}
+        }
+    }
+    Scalars {
+        found,
+        known_to: base + text.len(),
+    }
+}
+
+/// What `text` means, one parser event per item: every value with its kind, tag
+/// and anchor, in all YAML documents. The last item is the syntax error, if any.
+#[cfg(test)]
+pub(crate) fn events(text: &str) -> Vec<String> {
+    let mut events = Vec::new();
+    for item in Parser::new_from_str(text) {
+        match item {
+            Ok((event, _)) => events.push(format!("{event:?}")),
+            Err(error) => {
+                // The parser would repeat it forever.
+                events.push(format!("error {}", error.info()));
+                break;
+            }
+        }
+    }
+    events
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_scalars() {
+        let text = "é: 'a'\r'b': \"é\"\nc: |+\n  d \n\n--- >\n e\n---\nf: \"g\"\nh: [\n";
+        let Scalars { found, known_to } = scalars(text, 0);
+        let found: Vec<_> = found
+            .iter()
+            .filter(|(kind, _)| *kind != ScalarKind::Plain)
+            .map(|(kind, span)| (*kind, span.slice(text).expect("in the text")))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (ScalarKind::SingleQuoted, "'a'"),
+                (ScalarKind::SingleQuoted, "'b'"),
+                (ScalarKind::DoubleQuoted, "\"é\""),
+                (ScalarKind::Literal, "|+\n  d \n\n"),
+                (ScalarKind::Folded, ">\n e\n"),
+                (ScalarKind::DoubleQuoted, "\"g\""),
+            ]
+        );
+        assert_eq!(text[known_to..], *": [\n");
+        assert_eq!(scalars("a: b", 5).known_to, 9);
+        let deep = scalars(&format!("- 'a'\n- {}", "[".repeat(100_000)), 0);
+        assert_eq!((deep.found.len(), deep.known_to), (1, 5));
+    }
 
     #[test]
     fn builds_mapping_with_spans() {
