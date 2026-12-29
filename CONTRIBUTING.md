@@ -110,13 +110,17 @@ pass `madrguard check docs/decisions`.
 Releases are built by `.github/workflows/release.yml` when a tag `v<version>`
 is pushed. They are published on GitHub only, not on crates.io.
 
-1. Set `version` in the workspace `Cargo.toml` and update `Cargo.lock`
-   (`cargo check`).
+1. Set the new version in the workspace `Cargo.toml`: `version` under
+   `[workspace.package]` and the `version` of each `madrguard-*` crate under
+   `[workspace.dependencies]`. Update `Cargo.lock` (`cargo check`).
 2. Rename `## Unreleased` in `CHANGELOG.md` to `## [<version>] - <date>`, add an
    empty `## Unreleased` above it and a link at the end of the file.
-3. Commit on a branch, merge it through a pull request and wait for CI to pass
+3. Set the version of the container image in `README.md`.
+   `cargo test -p madrguard-cli --test documented_versions` names every place in
+   the README, this file and `docs/` with another version.
+4. Commit on a branch, merge it through a pull request and wait for CI to pass
    for the merge commit on `main`.
-4. Tag that merge commit and push the tag:
+5. Tag that merge commit and push the tag:
    `git fetch origin`,
    `git tag -a v<version> -m "madrguard <version>" <merge commit>` and
    `git push origin v<version>`.
