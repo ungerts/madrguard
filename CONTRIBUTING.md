@@ -68,6 +68,18 @@ checkers and a local HTTP server.
 4. **Write tests** in the rule file using `rules::testing` helpers: a valid
    example, an invalid example with expected positions, and boundary cases
    (code blocks, CRLF, Unicode, empty input).
+
+   The two examples in `meta` are executed for every registered rule by
+   `crates/madrguard-core/src/engine/rule_examples.rs`. The rule must judge the
+   valid example without a finding and report the invalid one, which must not
+   violate any other rule that the valid one satisfies. A fragment is enough.
+   The fix of a fixable rule must remove the finding. Write the examples of a
+   workspace rule as a directory tree. If an example needs facts, such as an
+   existing file, a web page or the date, add them to the constants at the
+   start of that file; a first line `# with: name = "team", required = true`
+   configures an entry of `metadata.fields`. Only if an example cannot be
+   tested this way, add the rule to `EXCEPTIONS` with the reason; the test fails
+   if the exception is not needed.
 5. **Regenerate the rule reference**:
    `cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md`
    (a test fails if it is outdated) and add a CHANGELOG entry.

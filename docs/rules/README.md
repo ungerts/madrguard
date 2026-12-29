@@ -606,15 +606,15 @@ Reports keys that the YADR schema (adr/yadr 0.1.0) does not define, at the top l
 Violation:
 
 ```markdown
-decision-driver:
-  - durability
+metadata:
+  decision-maker: Alice
 ```
 
 Compliant:
 
 ```markdown
-decision-drivers:
-  - durability
+metadata:
+  decision-makers: Alice
 ```
 
 <a name="mg116"></a>
@@ -666,6 +666,8 @@ Reports elements that the YADR schema (adr/yadr 0.1.0) requires and that are abs
 Violation:
 
 ```markdown
+decision-drivers:
+  - durability
 decision-outcome:
   consequences:
     positive: [fast]
@@ -674,6 +676,8 @@ decision-outcome:
 Compliant:
 
 ```markdown
+decision-drivers:
+  - durability
 decision-outcome:
   consequences:
     positive: [fast]
@@ -1044,12 +1048,22 @@ Violation:
 
 ```markdown
 The options are listed in [Considered Options](#considered-option).
+
+## Considered Options
+
+* PostgreSQL
+* MongoDB
 ```
 
 Compliant:
 
 ```markdown
 The options are listed in [Considered Options](#considered-options).
+
+## Considered Options
+
+* PostgreSQL
+* MongoDB
 ```
 
 <a name="mg303"></a>
