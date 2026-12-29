@@ -399,8 +399,10 @@ mod tests {
         assert!(!parsed.complete);
         let result = check_document("a/0001-x.yaml", "title: [X\n", Some(config)).expect("ok");
         assert_eq!(ids(&result.report), ["MG114"]);
-        let mut skipped = result.report.skipped.iter();
-        assert!(skipped.any(|s| s.rule_id == "MG305"));
+        for id in ["MG115", "MG305", "MG602"] {
+            let mut skipped = result.report.skipped.iter();
+            assert!(skipped.any(|s| s.rule_id == id), "{id}");
+        }
     }
 
     #[test]

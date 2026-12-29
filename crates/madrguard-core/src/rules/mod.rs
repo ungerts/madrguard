@@ -133,7 +133,9 @@ pub(crate) const MADR_ONLY: Formats = Formats::Only(&[InputFormat::Madr]);
 /// facts are unknown then, they record a skip ([`Sink::skip_incomplete`]).
 pub(crate) const ALL_FORMATS: Formats = Formats::Only(InputFormat::ALL);
 
-/// Shorthand for rules that only apply to YADR documents.
+/// Shorthand for rules that only apply to YADR documents. They also run on
+/// incomplete documents: `yadr-syntax` reports why the document cannot be read,
+/// every other rule records a skip ([`Sink::skip_incomplete`]).
 pub(crate) const YADR_ONLY: Formats = Formats::Only(&[InputFormat::Yadr]);
 
 /// A configuration setting that influences a rule.
@@ -569,7 +571,9 @@ pub fn find(key: &str) -> Option<&'static Rule> {
 mod tests {
     use std::collections::HashSet;
 
+    use super::testing::{path, unreadable_yadr, yadr_config};
     use super::*;
+    use crate::engine::Linter;
 
     #[test]
     fn ids_and_names_are_unique() {
@@ -643,6 +647,47 @@ mod tests {
                 m.id
             );
             assert_ne!(m.valid_example, m.invalid_example, "{}", m.id);
+        }
+    }
+
+    /// Also a rule that is added later has to skip, or to be `yadr-syntax`.
+    #[test]
+    fn every_rule_but_yadr_syntax_skips_unreadable_documents() {
+        // Without a required field, MG208 and MG209 are not applicable.
+        let policy = "[[metadata.fields]]\nname = \"team\"\nrequired = true\n";
+        let mut config = yadr_config();
+        config.metadata = Config::from_toml_str(policy).expect("valid").metadata;
+        let document_rules = REGISTRY
+            .iter()
+            .filter(|r| r.scope() == Scope::Document && r.meta.formats.includes(InputFormat::Yadr));
+        for rule in document_rules {
+            let id = rule.meta.id;
+            config.lint.select = vec![id.to_owned()];
+            let linter = Linter::new(config.clone()).expect("config");
+            for text in unreadable_yadr("text") {
+                let label = path("adr/0001-x.yaml");
+                let mut ws = Workspace::new();
+                ws.add_target(SourceDocument::new(label.clone(), text.as_str()));
+                let analysis = linter.analyze(&ws, &ResourceResults::disabled());
+                let report = &analysis.report;
+                if id == "MG114" {
+                    assert_eq!(report.diagnostics.len(), 1, "{text:.80}");
+                    assert_eq!(report.skipped, [], "{text:.80}");
+                    assert!(!analysis.all_skipped());
+                    continue;
+                }
+                assert_eq!(report.diagnostics, [], "{id} {text:.80}");
+                assert_eq!(report.skipped.len(), 1, "{id} {text:.80}");
+                assert!(analysis.all_skipped(), "{id} {text:.80}");
+                let skip = &report.skipped[0];
+                assert_eq!((&skip.location.path, skip.location.span), (&label, None));
+                let expected = if ["MG208", "MG209"].contains(&id) {
+                    "the metadata could not be read"
+                } else {
+                    "the document could not be read; see the format's syntax rule"
+                };
+                assert_eq!(skip.reason, expected, "{id}");
+            }
         }
     }
 

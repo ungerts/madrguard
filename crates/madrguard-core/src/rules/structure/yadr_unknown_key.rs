@@ -31,7 +31,7 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(root) = ctx.yadr().and_then(|y| y.root()) else {
-        return;
+        return sink.skip_incomplete(ctx.path());
     };
     schema::walk(root, &mut |visit| {
         let Visit::Unknown { parent, key, known } = visit else {

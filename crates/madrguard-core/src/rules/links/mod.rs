@@ -166,7 +166,7 @@ mod tests {
     use crate::diagnostics::Report;
     use crate::engine::Linter;
     use crate::resources::{Requirements, ResourceResults};
-    use crate::rules::testing::{path, yadr_config};
+    use crate::rules::testing::{path, unreadable_yadr, yadr_config};
     use crate::rules::{Category, REGISTRY};
     use crate::source::SourceDocument;
     use crate::workspace::Workspace;
@@ -231,20 +231,7 @@ mod tests {
     #[test]
     fn links_of_unreadable_documents_are_unknown() {
         let links = "[a](x.md) [b](/y.md#z) [c](#d) [e](C:\\f) <https://g.example/>";
-        let long = "x".repeat(1024);
-        let texts = [
-            format!("more-information: '{links}'\ntitle: [x\n"),
-            format!("- '{links}'\n"),
-            format!("'{links}'\n"),
-            String::new(),
-            "# only a comment\n".to_owned(),
-            // Limits of the YAML parser: depth, and text repeated by aliases.
-            format!("more-information: '{links}'\ntitle: {}\n", "[".repeat(200)),
-            format!(
-                "more-information: &a '{links} {long}'\nx: [{}]\n",
-                "*a, ".repeat(2000)
-            ),
-        ];
+        let texts = unreadable_yadr(links);
         // Also a link rule that is added later has to be among them.
         let rules: Vec<_> = REGISTRY
             .iter()
