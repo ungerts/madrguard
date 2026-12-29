@@ -23,7 +23,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::config::Config;
+use crate::config::{Config, Matchers};
 use crate::diagnostics::{Fix, Severity};
 use crate::formats::madr::MarkdownSyntax;
 use crate::formats::yadr::YadrSyntax;
@@ -257,6 +257,8 @@ pub struct DocumentContext<'a> {
     pub workspace: &'a Workspace,
     /// Effective configuration.
     pub config: &'a Config,
+    /// Compiled globs of the configuration.
+    pub(crate) matchers: &'a Matchers,
     /// Supplied external validation results.
     pub resources: &'a ResourceResults,
 }
@@ -341,6 +343,8 @@ pub struct WorkspaceContext<'a> {
     pub workspace: &'a Workspace,
     /// Effective configuration.
     pub config: &'a Config,
+    /// Compiled globs of the configuration.
+    pub(crate) matchers: &'a Matchers,
     /// Supplied external validation results.
     pub resources: &'a ResourceResults,
 }

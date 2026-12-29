@@ -15,6 +15,7 @@ pub use selector::{CancelledSelector, FileMatcher, cancelled_selectors, resolve_
 
 use std::collections::BTreeMap;
 
+use policy::Condition;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -266,6 +267,15 @@ pub struct Config {
     pub metadata: MetadataConfig,
 }
 
+/// The globs that rules evaluate, compiled from a validated [`Config`].
+#[derive(Debug, Clone)]
+pub(crate) struct Matchers {
+    /// `organization.ignore`.
+    pub organization_ignore: FileMatcher,
+    /// `required_when` of each entry of `metadata.fields`, in the same order.
+    pub required_when: Vec<Option<Condition>>,
+}
+
 impl Config {
     /// Parses and validates TOML configuration text.
     ///
@@ -286,11 +296,18 @@ impl Config {
     ///
     /// Returns the first problem found.
     pub fn validate(&self) -> Result<(), ConfigError> {
+        self.compile().map(|_| ())
+    }
+
+    /// Validates all values and returns the compiled globs, so that rules
+    /// cannot meet an invalid one.
+    pub(crate) fn compile(&self) -> Result<Matchers, ConfigError> {
         resolve_rules(self)?;
         self.validate_formats()?;
         FileMatcher::new(&self.files.include, "files.include")?;
         FileMatcher::new(&self.files.exclude, "files.exclude")?;
-        FileMatcher::new(&self.organization.ignore, "organization.ignore")?;
+        let organization_ignore =
+            FileMatcher::new(&self.organization.ignore, "organization.ignore")?;
         range("links.timeout_seconds", self.links.timeout_seconds, 1, 300)?;
         range(
             "links.max_concurrent",
@@ -317,7 +334,7 @@ impl Config {
             20,
             10_000,
         )?;
-        policy::validate(&self.metadata.fields)?;
+        let required_when = policy::compile(&self.metadata.fields)?;
         if self.organization.start_numbers.is_empty() {
             return Err(ConfigError::InvalidValue {
                 key: "organization.start_numbers".into(),
@@ -332,7 +349,10 @@ impl Config {
                 });
             }
         }
-        Ok(())
+        Ok(Matchers {
+            organization_ignore,
+            required_when,
+        })
     }
 }
 
@@ -383,6 +403,8 @@ fn range(key: &str, value: u64, min: u64, max: u64) -> Result<(), ConfigError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::Linter;
+    use crate::input::ConfigInput;
 
     #[test]
     fn formats_default_to_madr_and_yadr_is_opt_in() {
@@ -534,5 +556,69 @@ max_line_length = 100
             Config::from_toml_str("[organization]\nstart_numbers = []\n"),
             Err(ConfigError::InvalidValue { .. })
         ));
+    }
+
+    /// The error for `config`, which has to be the same whether it is written
+    /// as TOML, supplied as an object or built in Rust.
+    fn error_in_every_form(config: &Config) -> String {
+        let text = toml::to_string(config).expect("serializable");
+        let object = || ConfigInput::Object(Box::new(config.clone()));
+        let error = Linter::new(config.clone()).expect_err("built in Rust");
+        for (form, result) in [
+            ("validate", config.validate().err()),
+            ("TOML", Config::from_toml_str(&text).err()),
+            (
+                "TOML input",
+                ConfigInput::linter(Some(ConfigInput::Toml(text))).err(),
+            ),
+            ("object", object().into_config().err()),
+            ("object input", ConfigInput::linter(Some(object())).err()),
+        ] {
+            assert_eq!(result.as_ref(), Some(&error), "{form}");
+        }
+        error.to_string()
+    }
+
+    #[test]
+    fn invalid_globs_are_rejected_in_every_form() {
+        const IGNORE: &str = "invalid value for `organization.ignore`: invalid glob `a/{b`: error parsing glob 'a/{b': unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)";
+        const PATHS: &str = "invalid value for `metadata.fields.required_when.paths`: invalid glob `[`: error parsing glob '[': unclosed character class; missing ']'";
+        let field = |name: &str, status: &[&str], paths: &[&str]| FieldPolicy {
+            name: name.to_owned(),
+            required: false,
+            required_when: Some(RequiredWhen {
+                status: status.iter().map(|s| (*s).to_owned()).collect(),
+                paths: paths.iter().map(|p| (*p).to_owned()).collect(),
+            }),
+            field_type: None,
+            values: None,
+            pattern: None,
+        };
+
+        let mut ignore = Config::default();
+        ignore.organization.ignore = vec!["*.txt".into(), "a/{b".into(), "[".into()];
+        assert_eq!(error_in_every_form(&ignore), IGNORE);
+
+        // Also if the status alone would decide, and in a later field.
+        let mut paths = Config::default();
+        paths.metadata.fields = vec![
+            field("a", &[], &["docs/**"]),
+            field("b", &["accepted"], &["docs/**", "["]),
+        ];
+        assert_eq!(error_in_every_form(&paths), PATHS);
+
+        // Which of several errors is reported does not change.
+        let mut both = paths.clone();
+        both.organization = ignore.organization;
+        both.links.max_concurrent = 0;
+        assert_eq!(error_in_every_form(&both), IGNORE);
+        paths.organization.start_numbers.clear();
+        assert_eq!(error_in_every_form(&paths), PATHS);
+        paths.organization.number_width = 0;
+        assert!(error_in_every_form(&paths).contains("`organization.number_width`"));
+        // Unknown keys come before invalid values.
+        let error = Config::from_toml_str("[organization]\nignore = [\"[\"]\nignroe = []\n")
+            .expect_err("unknown key");
+        assert!(matches!(error, ConfigError::Parse(m) if m.contains("unknown field `ignroe`")));
     }
 }

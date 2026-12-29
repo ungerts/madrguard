@@ -118,24 +118,31 @@ impl<'de> Deserialize<'de> for Pattern {
     }
 }
 
-impl RequiredWhen {
-    /// Whether the conditions hold for a document.
-    #[must_use]
-    pub fn applies(&self, status: Option<&str>, path: &RelPath) -> bool {
-        self.decide(status, Some(path)).unwrap_or_default()
+/// A [`RequiredWhen`] with compiled globs.
+#[derive(Debug, Clone)]
+pub(crate) struct Condition {
+    status: Vec<String>,
+    paths: FileMatcher,
+}
+
+impl Condition {
+    fn new(when: &RequiredWhen) -> Result<Self, ConfigError> {
+        Ok(Self {
+            status: when.status.clone(),
+            paths: FileMatcher::new(&when.paths, "metadata.fields.required_when.paths")?,
+        })
     }
 
     /// Whether the conditions hold for a document whose path may be unknown;
     /// `None` if that depends on the path.
     #[must_use]
-    pub fn decide(&self, status: Option<&str>, path: Option<&RelPath>) -> Option<bool> {
+    pub(crate) fn decide(&self, status: Option<&str>, path: Option<&RelPath>) -> Option<bool> {
         let status_holds = self.status.is_empty()
             || status.is_some_and(|s| self.status.iter().any(|w| has_status(s, w)));
         if !status_holds || self.paths.is_empty() {
             return Some(status_holds);
         }
-        // Validated with the configuration; an invalid glob matches nothing.
-        path.map(|p| FileMatcher::new(&self.paths, "paths").is_ok_and(|m| m.matches(p)))
+        path.map(|p| self.paths.matches(p))
     }
 }
 
@@ -150,9 +157,10 @@ fn has_status(status: &str, wanted: &str) -> bool {
         })
 }
 
-/// Validates `metadata.fields`.
-pub(super) fn validate(fields: &[FieldPolicy]) -> Result<(), ConfigError> {
+/// Validates `metadata.fields` and compiles the condition of each field.
+pub(super) fn compile(fields: &[FieldPolicy]) -> Result<Vec<Option<Condition>>, ConfigError> {
     let mut names = BTreeSet::new();
+    let mut conditions = Vec::new();
     for field in fields {
         let name = &field.name;
         let invalid = |message: String| ConfigError::InvalidValue {
@@ -175,6 +183,7 @@ pub(super) fn validate(fields: &[FieldPolicy]) -> Result<(), ConfigError> {
             )));
         }
         let Some(when) = &field.required_when else {
+            conditions.push(None);
             continue;
         };
         if field.required {
@@ -192,9 +201,9 @@ pub(super) fn validate(fields: &[FieldPolicy]) -> Result<(), ConfigError> {
                 "`required_when.status` of field `{name}` must not contain empty texts"
             )));
         }
-        FileMatcher::new(&when.paths, "metadata.fields.required_when.paths")?;
+        conditions.push(Some(Condition::new(when)?));
     }
-    Ok(())
+    Ok(conditions)
 }
 
 #[cfg(test)]
@@ -232,19 +241,22 @@ mod tests {
         };
         let inside = RelPath::new("docs/platform/0001-a.md").expect("path");
         let outside = RelPath::new("docs/0001-a.md").expect("path");
-        assert!(when.applies(Some("proposed"), &inside));
-        assert!(!when.applies(Some("rejected"), &inside));
-        assert!(!when.applies(None, &inside));
-        assert!(!when.applies(Some("accepted"), &outside));
+        let condition = Condition::new(&when).expect("valid");
+        let decide = |status, path| condition.decide(status, path);
+        assert_eq!(decide(Some("proposed"), Some(&inside)), Some(true));
+        assert_eq!(decide(Some("rejected"), Some(&inside)), Some(false));
+        assert_eq!(decide(None, Some(&inside)), Some(false));
+        assert_eq!(decide(Some("accepted"), Some(&outside)), Some(false));
 
         // Without a path, only the status can decide.
-        assert_eq!(when.decide(Some("proposed"), None), None);
-        assert_eq!(when.decide(Some("rejected"), None), Some(false));
+        assert_eq!(decide(Some("proposed"), None), None);
+        assert_eq!(decide(Some("rejected"), None), Some(false));
         let when = RequiredWhen {
             paths: Vec::new(),
             ..when
         };
-        assert_eq!(when.decide(Some("proposed"), None), Some(true));
+        let condition = Condition::new(&when).expect("valid");
+        assert_eq!(condition.decide(Some("proposed"), None), Some(true));
     }
 
     #[test]

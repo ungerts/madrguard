@@ -24,7 +24,7 @@ pub(crate) mod unexpected_file;
 
 use std::collections::BTreeMap;
 
-use crate::config::{FileMatcher, FilesConfig};
+use crate::config::FilesConfig;
 use crate::model::AdrId;
 use crate::resources::Requirements;
 use crate::rules::{Sink, UNKNOWN_PATH, WorkspaceContext};
@@ -65,10 +65,6 @@ impl AdrDirectory {
     }
 }
 
-fn ignore_matcher(ctx: &WorkspaceContext<'_>) -> Option<FileMatcher> {
-    FileMatcher::new(&ctx.config.organization.ignore, "organization.ignore").ok()
-}
-
 /// Lint targets in enabled formats.
 fn adr_targets<'a>(ctx: &WorkspaceContext<'a>) -> impl Iterator<Item = &'a SourceDocument> {
     let WorkspaceContext {
@@ -104,8 +100,7 @@ pub(super) fn adr_directories(ctx: &WorkspaceContext<'_>, sink: &mut Sink) -> Ve
 }
 
 fn known_directories(ctx: &WorkspaceContext<'_>) -> Vec<AdrDirectory> {
-    let ignore = ignore_matcher(ctx);
-    let ignored = |p: &RelPath| ignore.as_ref().is_some_and(|m| m.matches(p));
+    let ignore = &ctx.matchers.organization_ignore;
     directory_paths(ctx)
         .into_iter()
         .map(|dir| {
@@ -134,7 +129,7 @@ fn known_directories(ctx: &WorkspaceContext<'_>) -> Vec<AdrDirectory> {
             AdrDirectory {
                 path: dir,
                 complete,
-                files: files.into_iter().filter(|p| !ignored(p)).collect(),
+                files: files.into_iter().filter(|p| !ignore.matches(p)).collect(),
                 files_config: ctx.config.files.clone(),
             }
         })
