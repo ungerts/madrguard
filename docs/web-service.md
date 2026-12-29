@@ -101,12 +101,16 @@ what one instance does at the same time:
 | `max_concurrent_requests` | 64 | status 503 |
 | `max_concurrent_analyses` | number of processors | analyses wait, up to the timeout |
 
-The cost of the configuration in a request is limited as well (status 400); see
-[Configuration](configuration.md#server).
+The cost of patterns and globs in the configuration of a request is limited as
+well (status 400); see [Configuration](configuration.md#server). Other lists in
+the configuration and the size of the report are not limited yet
+([#112](https://github.com/ungerts/madrguard/issues/112)): a constructed request
+of 42 KB leads to a response of 141 MB. Do not open the service to untrusted
+callers.
 
 An analysis that has started cannot be interrupted and uses a processor until
-it ends, even after a timeout. Also limit processors and memory of the process
-or container.
+it ends, even after a timeout. Therefore, also limit processors and memory of
+the process or container.
 
 ## Container
 

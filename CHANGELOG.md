@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Before you upgrade
+
+These changes can affect runs that work with 0.3.0, starting with those that
+affect the most users. The entries below contain the details.
+
+- **More findings of MG106:** a decision outcome with content but without a
+  chosen option can now fail a run that passed. Add `Chosen option: "..."`, or
+  ignore MG106.
+- **More findings of MG401:** list items indented with a tab can now fail a run
+  that passed. Run `check --fix`, or change the markers by hand.
+- **Checks of single files:** the summary says "No problems found" instead of
+  "All checks passed", and JSON and SARIF reports contain skipped checks. Adapt
+  scripts that evaluate them.
+- **Several projects in one run:** paths with different configuration files or
+  project roots now end with exit code 2. Run `check` once for each project, or
+  pass `--config` together with `--root`; `--root` alone does not help if the
+  configuration files differ.
+- **Runs that judge nothing:** exit code 2 replaces 0 if no rule is active or
+  every applicable check was skipped, for example with `--select MG503` for a
+  single file or `--select MG305` without `--check-links`. Check the whole
+  directory, pass `--check-links`, or correct the selection.
+- **Fewer findings of MG106:** an empty `## Decision Outcome` followed by
+  `## Consequences` at level 2 is reported only by MG105, a warning, so a run
+  with `--fail-on error` can now pass. To keep it failing, set
+  `MG105 = "error"` in `[severity]`.
+- **Withheld fixes:** `check --fix` no longer applies some fixes of MG203, MG401 and
+  MG402 that changed the meaning of a document, so exit code 0 can become 1.
+  Follow the help text of the finding.
+- **Refused files:** `check --fix` ends with exit code 2 for ADRs with several
+  hard links, in directories that permit no new files, mounted individually into
+  a container or, on Windows, open in another program. Replace hard links with
+  copies, mount the directory, or close the file.
+- **Other effects of `check --fix`:** fixed ADRs lose access control lists and, on
+  Windows, attributes such as "hidden"; set them again if you need them. A run that
+  ends with exit code 2 may have fixed other ADRs than before; read the list on
+  stderr.
+- **`check -` without `--stdin-filename`:** checks that need the path are skipped,
+  so exit code 1 can become 0, or 2 if nothing else is selected. Pass
+  `--stdin-filename` to keep them.
+- **`--stdin-filename` with `--root`:** a relative name now refers to the root, not
+  to the current directory. Pass a name relative to the root or an absolute one.
+- **`--output FILE --force`:** exit code 2 if FILE is a checked ADR, a document
+  read for link checks or the configuration file, or on Windows if another program
+  has it open. Choose another file, or close it.
+- **Unusual YAML:** nesting of more than 100 levels and aliases that repeat more
+  than 1 MiB of text are now syntax errors. Simplify the YAML.
+
 ### Added
 
 - Language server for editors: `madrguard lsp` shows findings while an ADR is
@@ -21,6 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configurable issuer. It has its own release archives and its own container
   image, `ghcr.io/ungerts/madrguard-server`; the CLI contains no HTTP server.
   `docs/web-service.md` explains how to operate it.
+  **Known gap:** patterns and globs in the configuration of a request are bounded,
+  but other lists and the size of the report are not yet
+  ([#112](https://github.com/ungerts/madrguard/issues/112)). A constructed request
+  of 42 KB leads to a response of 141 MB. This requires a valid token, or local
+  access if the service runs without authentication. Limit the memory of the
+  process or container, and do not open the service to untrusted callers.
 - `input` in `madrguard-core` contains the request structures that the
   WebAssembly bindings and the web service share.
 - `config::Limits` in `madrguard-core` bounds what patterns and globs of a
@@ -48,14 +101,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--stdin-filename` against DIR instead of the current directory, so that the
   result no longer depends on where madrguard runs. If you combine both options
   with a name relative to the current directory, pass an absolute name or a name
-  relative to DIR. Without `--root`, nothing changes. If the name lies outside
-  DIR, the message names both paths.
+  relative to DIR. Without `--root`, a relative name still refers to the current
+  directory. If the name lies outside DIR, the message names both paths.
 - `check` ends with exit code 2 instead of 0 if every applicable check was
   skipped, for example `--select MG503` for a single file, and names the rules
   and a reason on stderr. This includes `--select MG305` without `--check-links`
-  if there are external links to check. Runs in which any check was performed
-  keep their exit code, and rules that are not applicable are no error. The
-  report formats are unchanged. `docs/configuration.md` lists every case.
+  if there are external links to check, and `--select MG305 --check-links` if none
+  of them could be verified, for example because every request timed out. If any
+  check was performed, skipped checks do not affect the exit code, and rules that
+  are not applicable are no error. The reports get no new fields.
+  `docs/configuration.md` lists every case.
 - `check --fix` ends with exit code 2 for ADRs that it can no longer replace
   safely, and leaves them unchanged: files with several hard links, files in a
   directory that permits no new files, files mounted individually into a
@@ -64,13 +119,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data streams of a fixed ADR are not carried over. The README describes the
   details.
 - Project and file discovery moved from `madrguard-cli` to the new crate
-  `madrguard-fs`. The behavior of the CLI is unchanged.
+  `madrguard-fs`. The move itself does not change the CLI.
 - `RequiredWhen::applies` in `madrguard-core` is removed. It treated an invalid
   glob as one that matches nothing. `Linter::new` compiles the globs of
   `required_when.paths` and `organization.ignore` and rejects invalid ones, as
   before. `DocumentContext` and `WorkspaceContext` have a private field for them
-  and can no longer be created outside the crate. `madrguard.toml` and its error
-  messages are unchanged.
+  and can no longer be created outside the crate. For users of `madrguard.toml`,
+  this changes neither the accepted globs nor the error messages.
 - YAML nested more than 100 levels deep, and YAML whose aliases repeat more than
   1 MiB of text, are reported as syntax errors.
 
@@ -85,9 +140,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "All checks passed" although nothing was checked. `--allow-empty` does not
   suppress this error.
 - The human summary of `check` prints "All checks passed" only if every input
-  was analyzed and no check was skipped. Otherwise, it says "No problems found",
-  or "No documents checked" if there was none, also with `--allow-empty`. Exit
-  codes and the other formats are unchanged.
+  was analyzed, no check was skipped and every fix was written. Otherwise, it says
+  "No problems found", "No applicable check could be performed" if every one was
+  skipped, or "No documents checked" if there was none, also with `--allow-empty`.
+  This entry concerns only the text of the summary.
 - `check --output FILE --force` no longer replaces its own input. If FILE is a
   checked document, a document read for link checks or the active
   configuration file, the run ends with exit code 2 before anything is
@@ -125,15 +181,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time.
 - MG503, MG504 and MG505 are reported as skipped checks, once per rule and
   directory, if the complete listing of an ADR directory is unknown, for example
-  when a single file is checked. Previously, they were silently left out.
-  Findings and exit codes are unchanged.
+  when a single file is checked. Previously, they were silently left out. JSON and
+  SARIF reports of single files thus contain skipped checks. Findings are
+  unchanged, but `check` with only these rules, for example `--select MG503`, ends
+  with exit code 2 instead of 0 for a single file.
 - `check -` without `--stdin-filename` no longer reports findings about the
   invented name `stdin.md`: MG501 for the name, MG301 and MG302 for relative
   links, and MG208 for fields required by path. These checks, and MG502 to MG505,
   are skipped because the path of the document is unknown. Exit code 1 can thus
   become 0, or 2 if only such checks are selected, for example with
-  `--select MG501`. Findings about the content and runs with `--stdin-filename`
-  are unchanged. The document is read as MADR, as before.
+  `--select MG501`. Findings about the content do not depend on the name. The
+  document is read as MADR, as before.
 - MG301 to MG305 are reported as skipped checks for a YADR document that cannot
   be read, for example because of a YAML syntax error. Previously, they counted
   as passed. `check` with only such rules, for example `--select MG301`, ends with
@@ -144,7 +202,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   passed. `check` with only such rules, for example `--select MG115`, ends with
   exit code 2 instead of 0 if no document can be read. MG114 still reports why
   the document cannot be read. Findings are unchanged.
-- MG304 no longer counts as a performed check for a document whose links contain
+- MG304 does not count as a performed check for a document whose links contain
   no path, for example one without links or with only external ones. `check` ends
   with exit code 2 instead of 0 if every other applicable check was skipped, for
   example with `--select MG304,MG305` without `--check-links`. Findings are
@@ -157,8 +215,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `+ * -` into a thematic break or a backslash into a hard line break, the
   finding has no fix, and its help text says how to change the document by hand.
   Such a finding remains after `check --fix`, so exit code 0 can become 1.
-  Previously, the document was changed and reported as passed. Findings and all
-  other fixes are unchanged.
+  Previously, the document was changed and reported as passed. The conditions for
+  a finding do not change, except for tabs, see the next entry.
 - MG401 also reports and fixes unordered list items that are indented with a tab.
   Previously, it ignored many of them, and `check --fix` replaced only the other
   markers of the list. Exit code 0 can thus become 1. With `consistent`, such an
@@ -169,8 +227,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the text by hand. Whitespace in block scalars is now also kept before a YAML
   syntax error, in a second YAML document and in front matter with lone carriage
   returns, where block scalars were looked for in the wrong lines. Such a finding
-  remains after `check --fix`, so exit code 0 can become 1. Findings and all other
-  fixes are unchanged.
+  remains after `check --fix`, so exit code 0 can become 1. The findings of MG203
+  are unchanged.
 - The documented examples of MG117 (`yadr-missing-element`) and MG302
   (`invalid-anchor`) are correct: the compliant ones violated their own rule. The
   violation of MG115 (`yadr-unknown-key`) no longer violates MG117 as well. This
@@ -178,16 +236,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   findings. A test now runs the examples of all rules.
 - `explain`, the rule listings and the rule reference name all settings of MG502,
   MG503 and MG504: `organization.ignore`, and for MG504 also
-  `organization.number_width`. The rules themselves are unchanged. A test now
+  `organization.number_width`. This changes only the documentation. A test now
   checks that every setting named by a rule exists.
 - MG106 (`missing-chosen-option`) reports every MADR decision outcome that has
   content but names no chosen option. Previously, neither MG106 nor MG105
   (`empty-section`) reported many of them, for example an outcome with only a
   paragraph below `### Consequences`, or with only a code block, an HTML block or
-  an image. An empty `# Decision Outcome` at level 1, which MG105 does not check,
-  is now reported as well. Exit code 0 can thus become 1. Conversely, an empty
-  `## Decision Outcome` followed by `## Consequences` or `## Confirmation` at
-  level 2 is reported only by MG105, no longer by both rules. YADR is unchanged.
+  an image without alternative text. An empty `# Decision Outcome` at level 1,
+  which MG105 does not check, is now reported as well. Exit code 0 can thus
+  become 1. Conversely, an empty `## Decision Outcome` followed by
+  `## Consequences` with a list or by `## Confirmation` with text, both at level 2,
+  is reported only by MG105, no longer by both rules. Because MG105 is a warning,
+  exit code 1 can become 0 with `--fail-on error`, and also if only MG106 is
+  active. The findings for YADR are unchanged.
 - `ListItem` in `madrguard-core` has the new field `list`, which tells the items
   of different lists apart. Its `marker` can be the new value
   `ListMarker::Unknown`, instead of a marker that is not in the text.
