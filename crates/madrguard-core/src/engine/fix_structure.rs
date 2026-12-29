@@ -11,6 +11,7 @@ use crate::config::{Config, ListMarkerStyle};
 use crate::diagnostics::{Diagnostic, Fix, apply_fixes};
 use crate::formats::InputFormat;
 use crate::formats::madr::structure::{Lists, structure};
+use crate::formats::madr::{ListItem, ListMarker};
 use crate::resources::ResourceResults;
 use crate::rules::testing::{VALID_MADR, path};
 use crate::source::SourceDocument;
@@ -74,6 +75,9 @@ const LONGER: &[&str] = &[
     "# T #\t\n",
     "# [a]\t\n\n[a]: b\n",
     "- a \n\n+ b \n\n  c\\ \n  d\t\n* [x] ",
+    "- a\n\t- b\n\t\t+ * -\n\t1. c\n\n\t   + d\n",
+    ">\t- a\n>\t \t- b\r\n> \t+ c\r>\t  1) d\n>\t2) - e",
+    "[^1]: - a\n\t- b\n\n\t  + c\n\t\t- - d\n",
 ];
 
 /// All sequences of three fragments, and [`LONGER`].
@@ -84,6 +88,29 @@ fn combinations() -> Vec<String> {
             texts.extend(FRAGMENTS.iter().map(|c| format!("{a}{b}{c}")));
         }
     }
+    texts
+}
+
+/// Lists with items after tabs that belong partly to the indentation of the
+/// enclosing element.
+fn tab_lists() -> Vec<String> {
+    let mut texts = Vec::new();
+    for outer in ["- a", "+", "10. a", "> - a", "- > a", "[^1]: * a", "Ã©"] {
+        for line_end in ["\n", "\r", "\r\n", "\n\n", "\n>", "\n> "] {
+            for indent in ["\t", " \t", "  \t", "\t ", "\t\t", ">\t", "   >\t"] {
+                for item in ["- b", "* b\n\t- c", "1) b", "-", "+\t- b"] {
+                    texts.push(format!("{outer}{line_end}{indent}{item}"));
+                }
+            }
+        }
+    }
+    texts
+}
+
+fn texts() -> Vec<String> {
+    let mut texts = documents(InputFormat::Madr);
+    texts.extend(combinations());
+    texts.extend(tab_lists());
     texts
 }
 
@@ -187,11 +214,7 @@ fn assert_structure_is_kept(text: &str, style: ListMarkerStyle, findings: &[Diag
 }
 
 fn list_of_each_item(text: &str) -> impl Iterator<Item = usize> {
-    let document = SourceDocument::new(path("0001-x.md"), text);
-    let parsed = crate::formats::madr::parse(&document);
-    let items = &parsed.markdown().expect("Markdown").list_items;
-    let lists: Vec<usize> = items.iter().map(|item| item.list).collect();
-    lists.into_iter()
+    list_items(text).into_iter().map(|item| item.list)
 }
 
 /// Returns how many findings with and without a fix there were.
@@ -215,10 +238,80 @@ fn check(texts: &[String], style: ListMarkerStyle) -> (usize, usize) {
     (fixable, others)
 }
 
+fn list_items(text: &str) -> Vec<ListItem> {
+    let parsed = crate::formats::madr::parse(&SourceDocument::new(path("0001-x.md"), text));
+    parsed.markdown().expect("Markdown").list_items.clone()
+}
+
+/// Replaces tabs with spaces up to the next tab stop, which keeps the structure.
+/// Returns also the new offset of each byte.
+fn expand_tabs(text: &str) -> (String, Vec<usize>) {
+    let mut expanded = String::new();
+    let mut offsets = Vec::new();
+    let mut line_start = 0;
+    for c in text.chars() {
+        offsets.extend((0..c.len_utf8()).map(|byte| expanded.len() + byte));
+        if c == '\t' {
+            let width = 4 - (expanded.len() - line_start) % 4;
+            expanded.extend(std::iter::repeat_n(' ', width));
+        } else {
+            expanded.push(c);
+        }
+        if matches!(c, '\r' | '\n') {
+            line_start = expanded.len();
+        }
+    }
+    (expanded, offsets)
+}
+
+/// The parser reports markers precisely if there are no tabs, so the markers
+/// must be the same ones after replacing the tabs with spaces.
+#[test]
+fn every_marker_is_located() {
+    let mut compared = 0;
+    for text in &texts() {
+        let items = list_items(text);
+        let mut lists = BTreeMap::new();
+        let mut end = 0;
+        for item in &items {
+            let marker = item.marker_span.slice(text).expect("in the text");
+            let matches = match item.marker {
+                ListMarker::Bullet(c) => marker == c.to_string(),
+                ListMarker::Ordered => {
+                    let digits = marker.strip_suffix(['.', ')']).unwrap_or_default();
+                    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+                }
+                ListMarker::Unknown => false,
+            };
+            assert!(matches, "{text:?}: {item:?}");
+            // Each marker belongs to one item, and items of a list have the same.
+            assert!(end <= item.marker_span.start, "{text:?}: {item:?}");
+            end = item.marker_span.end;
+            assert_eq!(*lists.entry(item.list).or_insert(item.marker), item.marker);
+            // Nothing but the indentation precedes the marker in the item.
+            let indent = &text[item.span.start..item.marker_span.start];
+            assert_eq!(indent.trim_matches([' ', '\t']), "", "{text:?}: {item:?}");
+        }
+        if items.is_empty() || !text.contains('\t') {
+            continue;
+        }
+        let (expanded, offsets) = expand_tabs(text);
+        let expected = list_items(&expanded);
+        // Rarely, the parser treats a tab differently (see the rule MG402).
+        if expected.len() == items.len() {
+            compared += 1;
+            for (item, expected) in items.iter().zip(expected) {
+                let start = offsets[item.marker_span.start];
+                assert_eq!(start, expected.marker_span.start, "{text:?}: {item:?}");
+            }
+        }
+    }
+    assert!(compared > 1000, "{compared}");
+}
+
 #[test]
 fn fixes_keep_the_structure() {
-    let mut texts = documents(InputFormat::Madr);
-    texts.extend(combinations());
+    let texts = texts();
     // In parallel only to save time.
     thread::scope(|scope| {
         let texts = &texts;

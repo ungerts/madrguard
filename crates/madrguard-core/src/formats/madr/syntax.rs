@@ -144,6 +144,8 @@ pub enum ListMarker {
     Bullet(char),
     /// `1.` or `1)`.
     Ordered,
+    /// Not found in the text. No document is known for which this happens.
+    Unknown,
 }
 
 /// A list item.
@@ -153,7 +155,7 @@ pub struct ListItem {
     pub span: Span,
     /// Marker.
     pub marker: ListMarker,
-    /// Location of the marker character(s).
+    /// Location of the marker character(s); empty if the marker is unknown.
     pub marker_span: Span,
     /// Nesting depth; 1 for items of a top-level list.
     pub depth: usize,

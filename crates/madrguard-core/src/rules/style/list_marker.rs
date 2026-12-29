@@ -36,7 +36,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         .list_items
         .iter()
         .filter_map(|item| match item.marker {
-            ListMarker::Bullet(c) if !item.marker_span.is_empty() => Some((item, c)),
+            ListMarker::Bullet(c) => Some((item, c)),
             _ => None,
         })
         .collect();
@@ -45,7 +45,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     };
     let text = ctx.source.text();
     let wanted = ctx.config.style.list_marker.marker().unwrap_or(first);
-    let obstacles = obstacles(text, &md.list_items, &bullets, wanted);
+    let obstacles = obstacles(text, &bullets, wanted);
     for (item, marker) in bullets {
         if marker == wanted {
             continue;
@@ -61,18 +61,12 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
                 item.marker_span,
                 wanted.to_string(),
             )),
-            Some(&(offset, obstacle)) => {
+            Some(&(offset, element)) => {
                 let line = ctx.source.line_index().line_col(text, offset).line;
-                finding.help(match obstacle {
-                    Obstacle::Becomes(element) => format!(
-                        "{replace} by hand: line {line} could become a {element}, so first add \
-                         text to its last item or write its items on separate lines"
-                    ),
-                    Obstacle::UnknownMarker => format!(
-                        "{replace} by hand in the whole list: the marker in line {line} is not \
-                         recognized because of a tab before it; indent it with spaces instead"
-                    ),
-                })
+                finding.help(format!(
+                    "{replace} by hand: line {line} could become a {element}, so first add text \
+                     to its last item or write its items on separate lines"
+                ))
             }
         });
     }
@@ -81,27 +75,17 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
 /// A bullet list item and its marker.
 type Bullet<'a> = (&'a ListItem, char);
 
-/// Why the markers of a list cannot be replaced automatically.
-#[derive(Clone, Copy)]
-enum Obstacle {
-    /// A line could become this element.
-    Becomes(&'static str),
-    /// The parser did not locate the marker of an item.
-    UnknownMarker,
-}
-
 /// The lists whose markers must not be replaced automatically, with the offset
-/// of an item that prevents it.
+/// of an item that prevents it and the element that its line could become.
 ///
 /// This always applies to a whole list, because replacing only some of its
 /// markers would split it. Since each fix can be applied alone, a line counts if
 /// it changes its meaning with any of its markers replaced.
 fn obstacles(
     text: &str,
-    items: &[ListItem],
     bullets: &[Bullet<'_>],
     wanted: char,
-) -> BTreeMap<usize, (usize, Obstacle)> {
+) -> BTreeMap<usize, (usize, &'static str)> {
     let is_blank = |c| matches!(c, ' ' | '\t');
     let mut lists = BTreeMap::new();
     // Markers with only blanks between them, such as those in `- * a`.
@@ -110,12 +94,9 @@ fn obstacles(
             .is_some_and(|between| between.chars().all(is_blank))
     });
     for row in rows {
-        let ([(first, _), ..], [.., (last, _)]) = (row, row) else {
+        let [.., (last, _)] = row else {
             continue;
         };
-        // Usually empty. Contains markers that the parser did not locate.
-        let before = &text[..first.marker_span.start];
-        let before = &before[before.trim_end_matches([' ', '\t', wanted]).len()..];
         let after = &text[last.marker_span.end..];
         // Stops early, because a line can contain very many rows.
         let is_other = |c| !is_blank(c) && !matches!(c, '*' | '-' | ':' | '|');
@@ -125,27 +106,17 @@ fn obstacles(
             None => after,
         };
         let only = |chars: &[char]| after.chars().all(|c| is_blank(c) || chars.contains(&c));
-        let count = |part: &str| part.matches(wanted).count();
-        let element =
-            if wanted != '+' && only(&[wanted]) && count(before) + row.len() + count(after) >= 3 {
-                "thematic break"
-            } else if wanted == '-' && after.contains('|') && only(&['-', ':', '|']) {
-                // The delimiter row, if the line above has cells.
-                "table"
-            } else {
-                continue;
-            };
+        let markers = row.len() + after.matches(wanted).count();
+        let element = if wanted != '+' && only(&[wanted]) && markers >= 3 {
+            "thematic break"
+        } else if wanted == '-' && after.contains('|') && only(&['-', ':', '|']) {
+            // The delimiter row, if the line above has cells.
+            "table"
+        } else {
+            continue;
+        };
         for (item, _) in row {
-            let obstacle = (item.marker_span.start, Obstacle::Becomes(element));
-            lists.entry(item.list).or_insert(obstacle);
-        }
-    }
-    for item in items {
-        if item.marker != ListMarker::Ordered && item.marker_span.is_empty() {
-            // The span begins too early, possibly on the line above.
-            let start = item.marker_span.start;
-            let blank = text[start..].len() - text[start..].trim_start().len();
-            let obstacle = (start + blank, Obstacle::UnknownMarker);
+            let obstacle = (item.marker_span.start, element);
             lists.entry(item.list).or_insert(obstacle);
         }
     }
@@ -240,7 +211,6 @@ mod tests {
             (Dash, "+ ---\n", 1),
             (Dash, "+ * -\n", 2),
             (Consistent, "* a\n\n1. - + *\n", 2),
-            // The parser does not locate the first marker of line 2.
             (Dash, "- \n\t- - *\n", 1),
         ] {
             let (with, without) = fixable(style, text);
@@ -281,19 +251,33 @@ mod tests {
         let text = "- a\n- - -a\n- - *\n\nb\n\n- c\n  - d\n";
         let (with, without) = fixable(ListMarkerStyle::Asterisk, text);
         assert_eq!((with, without), (vec![2, 7, 8], vec![1, 2, 3, 3]));
+    }
 
-        // The marker after the tab is not located, and so not reported.
-        let text = "* a\n   - b\n\t- c\n";
-        assert_eq!(fixable(ListMarkerStyle::Asterisk, text), (vec![], vec![2]));
+    #[test]
+    fn items_after_a_tab() {
+        for text in [
+            "- a\n\t- b\n\t- c\n",
+            "* a\n   - b\n\t- c\n",
+            "1. a\n\t- b\n\t\t+ c\n",
+            ">\t- a\n>\t- b\n",
+            "- a\r\n\t- b\r\n\t- c\r\n",
+            "- a\r\t- b\r\t- c",
+            "- a\n\n\t-\n\t-\tb\n",
+        ] {
+            let d = run("MG401", text);
+            let markers = text.matches(['-', '+']).count();
+            assert_eq!(d.len(), markers, "{text:?}");
+            let fixed = apply_fixes(text, d.iter().filter_map(|d| d.fix.as_ref()));
+            assert_eq!(fixed.text, text.replace(['-', '+'], "*"));
+        }
         assert_eq!(
-            diagnostics(ListMarkerStyle::Asterisk, text)[0]
-                .help
-                .as_deref(),
-            Some(
-                "replace `-` with `*` by hand in the whole list: the marker in line 3 is not \
-                 recognized because of a tab before it; indent it with spaces instead"
-            )
+            positions(&run("MG401", "- a\n\t- b\n\t- c\n")),
+            [(1, 1), (2, 2), (3, 2)]
         );
+        // The first marker of the document is the one after the tab.
+        let text = ">\t- b\n\n* c\n";
+        let d = diagnostics(ListMarkerStyle::Consistent, text);
+        assert_eq!(positions(&d), [(3, 1)]);
     }
 
     #[test]

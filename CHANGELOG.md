@@ -151,8 +151,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Such a finding remains after `check --fix`, so exit code 0 can become 1.
   Previously, the document was changed and reported as passed. Findings and all
   other fixes are unchanged.
+- MG401 also reports and fixes unordered list items that are indented with a tab.
+  Previously, it ignored many of them, and `check --fix` replaced only the other
+  markers of the list. Exit code 0 can thus become 1. With `consistent`, such an
+  item can now be the first one of the document, whose marker is expected for all.
 - `ListItem` in `madrguard-core` has the new field `list`, which tells the items
-  of different lists apart.
+  of different lists apart. Its `marker` can be the new value
+  `ListMarker::Unknown`, instead of a marker that is not in the text.
 
 ## [0.3.0] - 2026-12-23
 

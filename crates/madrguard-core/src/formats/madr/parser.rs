@@ -73,7 +73,7 @@ pub(crate) fn parse_body(text: &str, body: Span, syntax: &mut MarkdownSyntax) {
                     Tag::Item => {
                         let depth = open_lists.len();
                         let ordered = matches!(stack.last(), Some(Tag::List(Some(_))));
-                        let (marker, marker_span) = item_marker(text, span, ordered);
+                        let (span, marker, marker_span) = locate_item(text, span, ordered);
                         syntax.list_items.push(ListItem {
                             span,
                             marker,
@@ -296,23 +296,34 @@ fn block_kind(tag: &Tag<'_>) -> BlockKind {
     }
 }
 
-/// Finds the marker at the start of an item span.
-fn item_marker(text: &str, item: Span, ordered: bool) -> (ListMarker, Span) {
+/// Finds the marker of an item. Returns the span of the item, the marker and its
+/// span.
+///
+/// `pulldown-cmark` begins an item at the offset of its marker minus the *width*
+/// of the indentation, at most three columns. After a tab, this is too early,
+/// because a tab is one byte but up to four columns wide: the span then begins at
+/// the line ending or the `>` before the tab. Only blanks and these characters
+/// can thus precede the marker, and the first other character is the marker.
+fn locate_item(text: &str, item: Span, ordered: bool) -> (Span, ListMarker, Span) {
+    const MAX_INDENT: usize = 3;
     let slice = item.slice(text).unwrap_or("");
-    let leading = slice.len() - slice.trim_start_matches([' ', '\t']).len();
-    let start = item.start + leading;
-    if ordered {
-        let digits = slice[leading..]
-            .bytes()
-            .take_while(u8::is_ascii_digit)
-            .count();
-        return (ListMarker::Ordered, Span::new(start, start + digits + 1));
+    let content = slice.trim_start_matches([' ', '\t', '>', '\r', '\n']);
+    let before = &slice[..slice.len() - content.len()];
+    let (marker, len) = match content.bytes().next() {
+        Some(c @ (b'*' | b'-' | b'+')) if !ordered => (ListMarker::Bullet(c.into()), 1),
+        Some(b'0'..=b'9') if ordered => {
+            let digits = content.bytes().take_while(u8::is_ascii_digit).count();
+            (ListMarker::Ordered, digits + 1)
+        }
+        _ => (ListMarker::Unknown, 0),
+    };
+    if len == 0 || before.len() > MAX_INDENT {
+        return (item, ListMarker::Unknown, Span::empty(item.start));
     }
-    match slice[leading..].chars().next() {
-        Some(c @ ('*' | '-' | '+')) => (ListMarker::Bullet(c), Span::new(start, start + 1)),
-        // Should not happen for bullet lists; keep a neutral marker.
-        _ => (ListMarker::Bullet('*'), Span::empty(start)),
-    }
+    let indent = before.rfind(['>', '\r', '\n']).map_or(0, |i| i + 1);
+    let start = item.start + before.len();
+    let item = Span::new(item.start + indent, item.end);
+    (item, marker, Span::new(start, start + len))
 }
 
 /// Whether an HTML block contains nothing but comments and whitespace.
