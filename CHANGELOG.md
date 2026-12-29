@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/web-service.md` explains how to operate it.
 - `input` in `madrguard-core` contains the request structures that the
   WebAssembly bindings and the web service share.
+- `config::Limits` in `madrguard-core` bounds what patterns and globs of a
+  configuration from another system may cost; the web service uses it.
 - `diagnostics::select_edits` in `madrguard-core` returns the edits that
   `apply_fixes` applies.
 - `config::cancelled_selectors` in `madrguard-core` returns the entries of

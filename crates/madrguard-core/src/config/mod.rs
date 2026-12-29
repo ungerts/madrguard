@@ -6,9 +6,11 @@
 //! built-in defaults, then repository configuration, then explicit caller
 //! overrides (applied by mutating the public fields before validation).
 
+mod limits;
 mod policy;
 mod selector;
 
+pub use limits::Limits;
 pub use policy::{FieldPolicy, FieldType, Pattern, RequiredWhen};
 pub(crate) use selector::edit_distance as edit_distance_for_suggestions;
 pub use selector::{CancelledSelector, FileMatcher, cancelled_selectors, resolve_rules};
@@ -304,6 +306,7 @@ impl Config {
     pub(crate) fn compile(&self) -> Result<Matchers, ConfigError> {
         resolve_rules(self)?;
         self.validate_formats()?;
+        limits::check_globs(self)?;
         FileMatcher::new(&self.files.include, "files.include")?;
         FileMatcher::new(&self.files.exclude, "files.exclude")?;
         let organization_ignore =

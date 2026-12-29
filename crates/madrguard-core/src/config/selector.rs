@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
-use super::{Config, ConfigError};
+use super::{Config, ConfigError, limits};
 use crate::diagnostics::Severity;
 use crate::rules::{REGISTRY, Rule};
 use crate::source::RelPath;
@@ -160,6 +160,9 @@ pub struct FileMatcher {
     path_globs: GlobSet,
     name_globs: GlobSet,
     empty: bool,
+    /// The configuration key and the length of all patterns.
+    key: Box<str>,
+    length: usize,
 }
 
 impl FileMatcher {
@@ -196,6 +199,8 @@ impl FileMatcher {
             path_globs: build(paths)?,
             name_globs: build(names)?,
             empty: patterns.is_empty(),
+            key: key.into(),
+            length: patterns.iter().map(String::len).sum(),
         })
     }
 
@@ -208,10 +213,11 @@ impl FileMatcher {
     /// Whether `path` matches any pattern.
     #[must_use]
     pub fn matches(&self, path: &RelPath) -> bool {
-        self.path_globs.is_match(path.as_str())
-            || path
-                .file_name()
-                .is_some_and(|name| self.name_globs.is_match(name))
+        limits::admit_glob_match(&self.key, path.as_str(), self.length)
+            && (self.path_globs.is_match(path.as_str())
+                || path
+                    .file_name()
+                    .is_some_and(|name| self.name_globs.is_match(name)))
     }
 }
 
