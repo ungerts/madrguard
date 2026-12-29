@@ -394,8 +394,13 @@ mod tests {
         assert!(error.message().contains("files.formats"));
         let config =
             ConfigInput::Toml("[files]\nformats = [\"yadr\"]\ninclude = [\"a/*.yaml\"]\n".into());
-        let parsed = parse_document("a/0001-x.yaml", "title: [X\n", Some(config)).expect("ok");
+        let parsed =
+            parse_document("a/0001-x.yaml", "title: [X\n", Some(config.clone())).expect("ok");
         assert!(!parsed.complete);
+        let result = check_document("a/0001-x.yaml", "title: [X\n", Some(config)).expect("ok");
+        assert_eq!(ids(&result.report), ["MG114"]);
+        let mut skipped = result.report.skipped.iter();
+        assert!(skipped.any(|s| s.rule_id == "MG305"));
     }
 
     #[test]

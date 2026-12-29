@@ -263,6 +263,20 @@ fn without_configuration_only_numbered_files_are_checked() {
 }
 
 #[test]
+fn unreadable_documents_have_one_diagnostic() {
+    let project = Project::unconfigured();
+    project.write(
+        "madrguard.toml",
+        "[files]\nformats = [\"yadr\"]\ninclude = [\"adr/*.yaml\"]\n",
+    );
+    let client = Client::start();
+    let uri = project.uri("adr/0001-x.yaml");
+    client.open(&uri, "title: [x\n");
+    assert_eq!(codes(&client.diagnostics(&uri)), ["MG114"]);
+    client.stop();
+}
+
+#[test]
 fn unsaved_texts_of_other_documents_count() {
     let project = Project::configured();
     let linking = adr("X", "See [B](0002-b.md#more).");

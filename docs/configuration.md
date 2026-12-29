@@ -73,6 +73,8 @@ A *check* is one active rule applied to one document or, for the organization
 rules (MG5xx), to the ADR directories. It is *applicable* if the rule supports
 the document's format, is not switched off by its settings, and finds something
 to judge: MG305 needs an external link, MG207 a review date. It is *skipped* if none of it can be judged because facts are unknown.
+The links of a YADR document that cannot be read are unknown, so MG301 to MG305
+are skipped for it, also while link checks are off.
 
 The first matching row determines the exit code of `check`:
 

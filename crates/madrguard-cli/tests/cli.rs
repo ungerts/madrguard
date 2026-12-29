@@ -240,6 +240,31 @@ fn upstream_yadr_templates_and_examples() {
 }
 
 #[test]
+fn unreadable_yadr_document_has_one_finding() {
+    let dir = project(&[
+        ("madrguard.toml", YADR_CONFIG),
+        ("adr/0001-a.yaml", "title: [x\n"),
+    ]);
+    let assert = madrguard(dir.path())
+        .args(["check", "adr/0001-a.yaml", "--format", "json"])
+        .assert()
+        .code(1);
+    let report: serde_json::Value =
+        serde_json::from_slice(&assert.get_output().stdout).expect("json");
+    let found = report["diagnostics"].as_array().expect("array");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["rule_id"], "MG114");
+    let links: Vec<_> = report["skipped"]
+        .as_array()
+        .expect("array")
+        .iter()
+        .filter_map(|s| s["rule_id"].as_str())
+        .filter(|id| id.starts_with("MG3"))
+        .collect();
+    assert_eq!(links, ["MG301", "MG302", "MG303", "MG304", "MG305"]);
+}
+
+#[test]
 fn yadr_links_are_checked() {
     let text = format!(
         "{VALID_YADR}more-information: |\n  See [ADR 2](0002-use-rest.md) and [ADR 3](0003-missing.yaml).\n"
@@ -2557,6 +2582,8 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
                enable them with --check-links or `links.network = true`)";
     let unnamed = "no applicable check could be performed: MG501 skipped \
                    (the path of the document is unknown)";
+    let unreadable = "no applicable check could be performed: MG305 skipped \
+                      (the document could not be read; see the format's syntax rule)\n";
     let no_rule = "no rule is active";
     let no_file = "no ADR files found to check";
     let rows: &[(&str, i32, &str, &str)] = &[
@@ -2658,6 +2685,31 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             2,
             "",
             "MG101 skipped (the document could not be read",
+        ),
+        // Its links are unknown, also while link checks are off.
+        (
+            "broken/0001-x.yaml --config yadr.toml --select MG301",
+            2,
+            NONE_SKIPPED,
+            "MG301 skipped (the document could not be read",
+        ),
+        (
+            "broken/0001-x.yaml --config yadr.toml --select MG305",
+            2,
+            NONE_SKIPPED,
+            unreadable,
+        ),
+        (
+            "broken/0001-x.yaml --config yadr.toml --select MG305 --check-links",
+            2,
+            NONE_SKIPPED,
+            unreadable,
+        ),
+        (
+            "broken/0001-x.yaml external/0001-x.md --config yadr.toml --select MG305",
+            2,
+            "(use --verbose to list them).\n",
+            "see the format's syntax rule); MG305 skipped (link checks are off; ",
         ),
         (
             "external/0001-x.md --select MG305 --check-links",

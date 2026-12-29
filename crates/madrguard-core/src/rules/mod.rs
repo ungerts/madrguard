@@ -129,7 +129,8 @@ pub(crate) const MADR_ONLY: Formats = Formats::Only(&[InputFormat::Madr]);
 
 /// Shorthand for syntax rules that apply to every format, such as link
 /// rules. Unlike [`Formats::Any`], they read format syntax rather than the
-/// normalized model.
+/// normalized model, and they also run on incomplete documents: if their
+/// facts are unknown then, they record a skip ([`Sink::skip_incomplete`]).
 pub(crate) const ALL_FORMATS: Formats = Formats::Only(InputFormat::ALL);
 
 /// Shorthand for rules that only apply to YADR documents.
@@ -465,6 +466,17 @@ impl Sink {
             span,
             reason: reason.into(),
         });
+    }
+
+    /// Records that the check could not be performed because the document could
+    /// not be read ([`ParsedDocument::complete`] is `false`): its content is
+    /// unknown, not missing.
+    pub(crate) fn skip_incomplete(&mut self, path: &RelPath) {
+        self.skip(
+            path.clone(),
+            None,
+            "the document could not be read; see the format's syntax rule",
+        );
     }
 
     /// Records that something was judged, although the run may skip other

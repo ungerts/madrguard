@@ -50,6 +50,9 @@ fn needs(ctx: &DocumentContext<'_>, requirements: &mut Requirements) {
 }
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
+    if !ctx.parsed.complete {
+        return sink.skip_incomplete(ctx.path());
+    }
     let own = ctx.markdown();
     sink.not_applicable(); // Unless there is a link with an anchor.
     for (link, target) in unresolved(ctx) {

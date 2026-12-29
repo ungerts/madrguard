@@ -60,6 +60,10 @@ fn needs(ctx: &DocumentContext<'_>, requirements: &mut Requirements) {
 }
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
+    // Also while link checks are off: enabling them would not help.
+    if !ctx.parsed.complete {
+        return sink.skip_incomplete(ctx.path());
+    }
     sink.not_applicable(); // Unless there is an external link to check.
     for (link, target) in classified(ctx) {
         let LinkTarget::External(url) = target else {

@@ -25,6 +25,9 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
+    if !ctx.parsed.complete {
+        return sink.skip_incomplete(ctx.path());
+    }
     for (link, target) in classified(ctx) {
         if let LinkTarget::NonPortable(kind) = target {
             sink.report(

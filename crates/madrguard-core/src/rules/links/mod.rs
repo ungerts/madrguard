@@ -1,4 +1,7 @@
 //! MG3xx: links and referenced resources.
+//!
+//! The links of an incomplete document are unknown, so every rule calls
+//! [`Sink::skip_incomplete`] for it instead of finding none.
 
 pub(crate) mod broken_external_link;
 pub(crate) mod invalid_anchor;
@@ -164,6 +167,7 @@ mod tests {
     use crate::engine::Linter;
     use crate::resources::{Requirements, ResourceResults};
     use crate::rules::testing::{path, yadr_config};
+    use crate::rules::{Category, REGISTRY};
     use crate::source::SourceDocument;
     use crate::workspace::Workspace;
 
@@ -221,6 +225,73 @@ mod tests {
                 ]
             );
             assert!(report.skipped.iter().all(|s| s.location.start.is_some()));
+        }
+    }
+
+    #[test]
+    fn links_of_unreadable_documents_are_unknown() {
+        let links = "[a](x.md) [b](/y.md#z) [c](#d) [e](C:\\f) <https://g.example/>";
+        let long = "x".repeat(1024);
+        let texts = [
+            format!("more-information: '{links}'\ntitle: [x\n"),
+            format!("- '{links}'\n"),
+            format!("'{links}'\n"),
+            String::new(),
+            "# only a comment\n".to_owned(),
+            // Limits of the YAML parser: depth, and text repeated by aliases.
+            format!("more-information: '{links}'\ntitle: {}\n", "[".repeat(200)),
+            format!(
+                "more-information: &a '{links} {long}'\nx: [{}]\n",
+                "*a, ".repeat(2000)
+            ),
+        ];
+        // Also a link rule that is added later has to be among them.
+        let rules: Vec<_> = REGISTRY
+            .iter()
+            .filter(|r| r.meta.category == Category::Links)
+            .map(|r| {
+                (
+                    r.meta.id,
+                    "the document could not be read; see the format's syntax rule",
+                )
+            })
+            .collect();
+        let linter = linter(&["MG3"]);
+        for text in &texts {
+            let label = path("adr/0001-x.yaml");
+            for document in [
+                SourceDocument::new(label.clone(), text.as_str()),
+                SourceDocument::without_path(label.clone(), text.as_str()),
+            ] {
+                let mut ws = Workspace::new();
+                ws.add_target(document);
+                assert_eq!(linter.requirements(&ws), Requirements::default());
+                for resources in [ResourceResults::disabled(), ResourceResults::enabled()] {
+                    let analysis = linter.analyze(&ws, &resources);
+                    let report = &analysis.report;
+                    assert_eq!(report.diagnostics, [], "{text:.80}");
+                    assert_eq!(skipped(report), rules, "{text:.80}");
+                    assert!(report.skipped.iter().all(|s| s.location.path == label));
+                    assert!(report.skipped.iter().all(|s| s.location.span.is_none()));
+                    assert!(analysis.all_skipped());
+                    // Enabling link checks would not help.
+                    assert!(analysis.unvalidated.is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn links_are_known_despite_unreadable_front_matter() {
+        for front_matter in ["---\nstatus: [x\n---\n", "---\nstatus: x\n"] {
+            let mut ws = Workspace::new();
+            let text = format!("{front_matter}\n[a](/gone.md)\n");
+            ws.add_target(SourceDocument::new(path("0001-x.md"), text));
+            ws.mark_listed(path(""));
+            let report = linter(&["MG3"]).check_workspace(&ws, &ResourceResults::disabled());
+            assert_eq!(skipped(&report), []);
+            assert_eq!(report.diagnostics.len(), 1, "{front_matter}");
+            assert_eq!(report.diagnostics[0].rule_id, "MG303");
         }
     }
 

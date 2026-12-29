@@ -175,12 +175,7 @@ impl Linter {
                         }
                         let mut sink = Sink::default();
                         if !applies(rule, document.parsed) {
-                            // Absent elements are unknown, not missing.
-                            sink.skip(
-                                document.source.path().clone(),
-                                None,
-                                "the document could not be read; see the format's syntax rule",
-                            );
+                            sink.skip_incomplete(document.source.path());
                             analysis.record(workspace, rule, *severity, sink);
                             continue;
                         }
