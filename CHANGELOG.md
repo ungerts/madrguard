@@ -126,6 +126,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   become 0, or 2 if only such checks are selected, for example with
   `--select MG501`. Findings about the content and runs with `--stdin-filename`
   are unchanged. The document is read as MADR, as before.
+- MG301 to MG305 are reported as skipped checks for a YADR document that cannot
+  be read, for example because of a YAML syntax error. Previously, they counted
+  as passed. `check` with only such rules, for example `--select MG301`, ends with
+  exit code 2 instead of 0 if no document can be read. MG305 is skipped also
+  without `--check-links`. Findings are unchanged.
 
 ## [0.3.0] - 2026-12-23
 

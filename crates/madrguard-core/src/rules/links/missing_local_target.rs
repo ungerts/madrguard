@@ -30,6 +30,9 @@ fn needs(ctx: &DocumentContext<'_>, requirements: &mut Requirements) {
 }
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
+    if !ctx.parsed.complete {
+        return sink.skip_incomplete(ctx.path());
+    }
     check_paths(ctx, sink, false);
     for (link, _) in unresolved(ctx) {
         skip_unresolved(ctx, sink, link);

@@ -468,8 +468,9 @@ does not filter workspace rules by format.
 ## Incomplete documents
 
 `ParsedDocument::complete` is `false` when a document's content cannot be
-read at all; today that is a YADR document with a YAML syntax error or a root
-that is not a mapping. MADR documents are always complete: Markdown always
+read at all; today that is a YADR document with a YAML syntax error, which
+includes exceeded limits of the YAML parser, or without a mapping as its root,
+such as an empty one. MADR documents are always complete: Markdown always
 parses, and front matter errors are reported by their own rules.
 
 ```mermaid
@@ -479,7 +480,7 @@ flowchart TB
     fmtok -->|"yes"| complete{"ParsedDocument::complete?"}
     complete -->|"true"| run["Rule runs"]
     complete -->|"false"| any{"Formats::Any?"}
-    any -->|"no: MADR_ONLY, YADR_ONLY,<br/>ALL_FORMATS"| runsyntax["Rule runs on the syntax layer,<br/>e.g. yadr-syntax reports the error"]
+    any -->|"no: MADR_ONLY, YADR_ONLY,<br/>ALL_FORMATS"| runsyntax["Rule runs on the syntax layer:<br/>yadr-syntax reports the error,<br/>link rules record a SkippedCheck"]
     any -->|"yes"| skipped["SkippedCheck: document could not<br/>be read; elements are unknown"]
 ```
 
@@ -488,12 +489,19 @@ also produce "missing title", "missing context" and similar diagnostics,
 because the empty `Adr` lacks every element. Recording these checks as
 skipped keeps the report to the one real problem. Format-specific and
 `ALL_FORMATS` rules still run: they read the syntax layer, which records the
-error, and are responsible for not reporting consequences of it (an
-incomplete YADR document has no extracted links, for example). Workspace
+error, and are responsible for not reporting consequences of it. Workspace
 rules are not affected.
 
-If only format-independent rules are selected and no document can be read, every
-applicable check is skipped, and the CLI ends with exit code 2
+The links of an incomplete document are unknown, although `ctx.links()` is
+empty. Each link rule therefore records the same skipped check as a
+format-independent rule (`Sink::skip_incomplete`) and requests nothing from the
+caller. This includes MG305 while link checks are off: the check lacks the
+content of the document, so enabling link checks would not help. MG208 and MG209
+skip only if fields are configured. The engine cannot decide this for
+`ALL_FORMATS` rules, because only the rule knows whether it is applicable.
+
+If only format-independent rules or link rules are selected and no document can
+be read, every applicable check is skipped, and the CLI ends with exit code 2
 ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
 
 ## Resource knowledge
