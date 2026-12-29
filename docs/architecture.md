@@ -234,13 +234,15 @@ sees only the answers.
 ## The two-phase analysis lifecycle
 
 A complete analysis takes two calls to the engine. The first asks what the
-engine needs to know; the second analyzes with the answers. All adapters
-follow this sequence.
+engine needs to know; the second analyzes with the answers. The CLI, the
+language server and callers of the WebAssembly bindings can follow this
+sequence. The web service does not ask back: a request contains everything the
+caller knows, and what is missing becomes a skipped check.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Caller (CLI or JS host)
+    participant C as Caller (CLI, language server or JS host)
     participant P as Caller's resource providers
     participant L as Linter (core)
 
@@ -256,9 +258,9 @@ sequenceDiagram
     else Not wanted
         C->>C: ResourceResults::disabled()
     end
-    C->>L: check_workspace(workspace, resources)
-    L-->>C: Report
-    C->>C: Render or serialize the Report
+    C->>L: check_workspace(workspace, resources) or analyze(...)
+    L-->>C: Report, with analyze as part of an Analysis
+    C->>C: Render, convert or serialize the Report
 ```
 
 `Linter::requirements` runs the `needs` function of every enabled rule and
@@ -268,22 +270,37 @@ whose complete listing is needed, and external URLs. URLs are always listed;
 whether to check them is the caller's decision. Requirements the caller
 leaves unanswered turn into skipped checks.
 
+`Linter::analyze` does the same as `check_workspace`, but also tells whether any
+applicable check was performed. The CLI needs this for its exit code
+([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
+
 `Linter::check_document` is a shortcut for a lone in-memory document: it
 builds a one-document workspace and calls `check_workspace` with disabled
 resources, so every check that needs project knowledge is skipped.
 
-How each adapter answers the requirements:
+How each adapter supplies the facts:
 
-| Step | `madrguard-cli` | `madrguard-wasm` caller |
-|---|---|---|
-| Configuration | `madrguard.toml` found upward from the paths, which must share one; CLI flags override | TOML text or object passed in `WorkspaceInput.config` |
-| Lint targets | `.gitignore`-aware walk filtered by `files.*`, or explicit files, or stdin | `WorkspaceInput.targets` |
-| `paths` | Exact-case lookup in cached directory listings | `files`, `directories`, `missing` |
-| `documents` | Read from disk and added as supporting documents | `supporting` |
-| `directories` | Listed only below directory arguments, then marked listed | entries in `files`/`directories` plus `listed` |
-| Current date | System clock (UTC) or `--today`, recorded in the workspace | `today`; date checks are skipped without it |
-| `urls` | Checked by `network.rs` only with `links.network` / `--check-links` | Checked by the host if it wants, passed as `resources` |
-| Result | Rendered by a CLI renderer (including SARIF and GitLab Code Quality); exit code from the report | JavaScript object in the JSON report shape, a SARIF log or a GitLab Code Quality report |
+| Step | `madrguard-cli` | `madrguard-lsp` | `madrguard-wasm` caller | `madrguard-server` |
+|---|---|---|---|---|
+| Configuration | `madrguard.toml` found upward from the paths, which must share one; CLI flags override | Nearest `madrguard.toml` of each open document | TOML text or object in `WorkspaceInput.config` | As for the bindings, in the request, within [limits](configuration.md#server) |
+| Lint targets | `.gitignore`-aware walk filtered by `files.*`, or explicit files, or stdin | All ADR files of the project, without a `madrguard.toml` the numbered files next to the open documents; texts in the editor replace files on disk | `WorkspaceInput.targets` | `targets` of the request |
+| `paths` | Exact-case lookup in cached directory listings | Like the CLI | `files`, `directories`, `missing` | Same fields of the request; the rest stays unknown |
+| `documents` | Read from disk and added as supporting documents | Text in the editor, otherwise like the CLI | `supporting` | `supporting` of the request |
+| `directories` | Listed only below directory arguments, then marked listed | Listed in the whole project | Entries in `files`/`directories` plus `listed` | Same fields of the request |
+| Current date | System clock (UTC) or `--today`, recorded in the workspace | System clock (UTC) | `today`; date checks are skipped without it | `today` of the request, otherwise the system clock (UTC) |
+| `urls` | Checked by `network.rs` only with `links.network` / `--check-links` | Never checked | Checked by the host if it wants, passed as `resources` | Never checked; each is recorded as not checked |
+| Result | Rendered by a CLI renderer (including SARIF and GitLab Code Quality); exit code from the report | Protocol diagnostics and code actions for open documents | JavaScript object in the JSON report shape, a SARIF log or a GitLab Code Quality report | JSON report or SARIF log |
+
+The data crosses the boundary of the core in one of two forms:
+
+* The CLI and the language server are Rust programs that build `Workspace` and
+  `ResourceResults` themselves, with the help of `madrguard-fs`, and read the
+  `Report` directly. Nothing is serialized in between.
+* The WebAssembly bindings and the web service receive data from another
+  program. They deserialize the types in `madrguard_core::input`, which become a
+  `Linter` and a `Workspace`, and return those in `madrguard_core::output`, which
+  have the shape of the CLI's JSON output. The bindings convert JavaScript
+  values, the web service JSON.
 
 ## Parsing and normalization
 
