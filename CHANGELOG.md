@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.4.0] - 2026-12-30
+
 ### Before you upgrade
 
 These changes can affect runs that work with 0.3.0, starting with those that
@@ -353,6 +355,7 @@ affect the most users. The entries below contain the details.
 - A check that finds no Markdown file exits with code 2; `--allow-empty`
   accepts an empty file set.
 
+[0.4.0]: https://github.com/ungerts/madrguard/releases/tag/v0.4.0
 [0.3.0]: https://github.com/ungerts/madrguard/releases/tag/v0.3.0
 [0.2.0]: https://github.com/ungerts/madrguard/releases/tag/v0.2.0
 [0.1.0]: https://github.com/ungerts/madrguard/releases/tag/v0.1.0
