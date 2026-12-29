@@ -480,7 +480,7 @@ flowchart TB
     fmtok -->|"yes"| complete{"ParsedDocument::complete?"}
     complete -->|"true"| run["Rule runs"]
     complete -->|"false"| any{"Formats::Any?"}
-    any -->|"no: MADR_ONLY, YADR_ONLY,<br/>ALL_FORMATS"| runsyntax["Rule runs on the syntax layer:<br/>yadr-syntax reports the error,<br/>link rules record a SkippedCheck"]
+    any -->|"no: MADR_ONLY, YADR_ONLY,<br/>ALL_FORMATS"| runsyntax["Rule runs on the syntax layer:<br/>yadr-syntax reports the error,<br/>all others record a SkippedCheck"]
     any -->|"yes"| skipped["SkippedCheck: document could not<br/>be read; elements are unknown"]
 ```
 
@@ -492,16 +492,22 @@ skipped keeps the report to the one real problem. Format-specific and
 error, and are responsible for not reporting consequences of it. Workspace
 rules are not affected.
 
-The links of an incomplete document are unknown, although `ctx.links()` is
-empty. Each link rule therefore records the same skipped check as a
-format-independent rule (`Sink::skip_incomplete`) and requests nothing from the
-caller. This includes MG305 while link checks are off: the check lacks the
-content of the document, so enabling link checks would not help. MG208 and MG209
-skip only if fields are configured. The engine cannot decide this for
-`ALL_FORMATS` rules, because only the rule knows whether it is applicable.
+`yadr-syntax` (MG114) judges every YADR document and never skips. The other YADR
+rules (MG115 to MG117 and MG602) have no root mapping to read, so each of them
+records the same skipped check as a format-independent rule
+(`Sink::skip_incomplete`). A test runs every registered rule for YADR documents
+on unreadable ones, so a rule that is added later cannot omit the skip.
 
-If only format-independent rules or link rules are selected and no document can
-be read, every applicable check is skipped, and the CLI ends with exit code 2
+The links of an incomplete document are unknown, although `ctx.links()` is
+empty. Each link rule therefore records this skipped check too and requests
+nothing from the caller. This includes MG305 while link checks are off: the
+check lacks the content of the document, so enabling link checks would not help.
+MG208 and MG209 skip only if they have fields to check. The engine cannot decide
+this for `ALL_FORMATS` rules, because only the rule knows whether it is
+applicable.
+
+If only such rules are selected, without MG114, and no document can be read,
+every applicable check is skipped, and the CLI ends with exit code 2
 ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
 
 ## Resource knowledge

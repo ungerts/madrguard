@@ -170,12 +170,12 @@ async fn lint_report_has_the_shape_of_the_cli() {
 }
 
 #[tokio::test]
-async fn links_of_unreadable_documents_are_reported_as_skipped() {
+async fn checks_of_unreadable_documents_are_reported_as_skipped() {
     let request = json!({
         "targets": [{ "path": "adr/0001-x.yaml", "text": "title: [x\n" }],
         "config": {
             "files": { "formats": ["yadr"], "include": ["**/*.yaml"] },
-            "lint": { "select": ["MG114", "MG301", "MG305"] },
+            "lint": { "select": ["MG114", "MG115", "MG301", "MG305", "MG602"] },
         },
     });
     let response = send(&open_service(), post("/lint-reports", &request)).await;
@@ -184,7 +184,7 @@ async fn links_of_unreadable_documents_are_reported_as_skipped() {
     assert_eq!(report["summary"]["errors"], 1);
     let skipped = report["skipped"].as_array().expect("array");
     let ids: Vec<_> = skipped.iter().map(|s| &s["rule_id"]).collect();
-    assert_eq!(ids, ["MG301", "MG305"]);
+    assert_eq!(ids, ["MG115", "MG301", "MG305", "MG602"]);
 }
 
 #[tokio::test]

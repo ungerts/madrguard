@@ -254,14 +254,20 @@ fn unreadable_yadr_document_has_one_finding() {
     let found = report["diagnostics"].as_array().expect("array");
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0]["rule_id"], "MG114");
-    let links: Vec<_> = report["skipped"]
+    let skipped: Vec<_> = report["skipped"]
         .as_array()
         .expect("array")
         .iter()
         .filter_map(|s| s["rule_id"].as_str())
-        .filter(|id| id.starts_with("MG3"))
         .collect();
-    assert_eq!(links, ["MG301", "MG302", "MG303", "MG304", "MG305"]);
+    let with_prefix = |prefix: &str| -> Vec<_> {
+        let ids = skipped.iter().filter(|id| id.starts_with(prefix));
+        ids.copied().collect()
+    };
+    assert_eq!(with_prefix("MG11"), ["MG115", "MG116", "MG117"]);
+    let links = ["MG301", "MG302", "MG303", "MG304", "MG305"];
+    assert_eq!(with_prefix("MG3"), links);
+    assert_eq!(with_prefix("MG6"), ["MG601", "MG602"]);
 }
 
 #[test]
@@ -2685,6 +2691,31 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             2,
             "",
             "MG101 skipped (the document could not be read",
+        ),
+        // The rules for its format cannot judge it either.
+        (
+            "broken/0001-x.yaml --config yadr.toml --select MG115",
+            2,
+            NONE_SKIPPED,
+            "MG115 skipped (the document could not be read",
+        ),
+        (
+            "broken/0001-x.yaml --config yadr.toml --select MG116",
+            2,
+            NONE_SKIPPED,
+            "MG116 skipped (the document could not be read",
+        ),
+        (
+            "broken/0001-x.yaml --config yadr.toml --select MG117",
+            2,
+            NONE_SKIPPED,
+            "MG117 skipped (the document could not be read",
+        ),
+        (
+            "broken --config yadr.toml --select MG602",
+            2,
+            NONE_SKIPPED,
+            "MG602 skipped (the document could not be read",
         ),
         // Its links are unknown, also while link checks are off.
         (

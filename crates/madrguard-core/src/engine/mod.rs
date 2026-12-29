@@ -429,7 +429,10 @@ mod tests {
         assert!(!skipped(&["MG503", "MG101"], &[md]));
         // Nothing applicable is not the same as skipped, and does not count
         // as performed: another format, no link, no date, no policy.
-        for rule in ["MG114", "MG301", "MG302", "MG207", "MG208", "MG209"] {
+        for rule in [
+            "MG114", "MG115", "MG116", "MG117", "MG602", "MG301", "MG302", "MG207", "MG208",
+            "MG209",
+        ] {
             assert!(!skipped(&[rule], &[md]), "{rule}");
             assert!(skipped(&[rule, "MG503"], &[md]), "{rule}");
         }
@@ -456,9 +459,15 @@ mod tests {
             &["MG302"],
             &[("0001-a.md", "# T\n[a](x.md#y) [b](#t)\n")]
         ));
-        // Format-independent rules cannot judge unreadable documents.
+        // Only `yadr-syntax` can judge unreadable documents.
         let broken = ("0001-a.yaml", "title: [x\n");
         assert!(skipped(&["MG101"], &[broken]));
+        for rule in ["MG115", "MG116", "MG117", "MG602"] {
+            assert!(skipped(&[rule, "MG301"], &[broken]), "{rule}");
+            let readable = ("0002-b.yaml", "title: x\n");
+            assert!(!skipped(&[rule], &[broken, readable]), "{rule}");
+            assert!(!skipped(&[rule, "MG114"], &[broken]), "{rule}");
+        }
         assert!(!skipped(&["MG101"], &[broken, ("0002-b.md", "# T\n")]));
         assert!(!skipped(&["MG101", "yadr-syntax"], &[broken]));
     }
