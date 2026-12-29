@@ -2560,11 +2560,13 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
     const LISTING: &str = "the complete listing of directory `adr` is unknown";
     let list_marker = VALID.replace("* PostgreSQL", "- PostgreSQL");
     let external = format!("{VALID}\nSee <http://127.0.0.1:9/x>.\n");
+    let local = format!("{VALID}\nSee [y](0002-y.md).\n");
     let dir = project(&[
         ("adr/0001-x.md", VALID),
         ("marker/0001-x.md", &list_marker),
         ("external/0001-x.md", &external),
         ("external/0002-y.md", VALID),
+        ("local/0001-x.md", &local),
         ("broken/0001-x.yaml", "title: [x\n"),
         ("broken/0002-y.md", VALID),
         ("mixed/0001-x.md", VALID),
@@ -2683,6 +2685,9 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             &skipped,
         ),
         ("adr/0001-x.md --select MG503,yadr-syntax", 2, "", &skipped),
+        // MG304 has no path to judge: no link, or only an external one.
+        ("adr/0001-x.md --select MG503,MG304", 2, "", &skipped),
+        ("external/0001-x.md --select MG305,MG304", 2, NONE, off),
         // Standard input without a name: also what needs only the name.
         ("- --select MG501", 2, NONE_SKIPPED, unnamed),
         ("- --select MG501 --verbose", 2, NONE, unnamed),
@@ -2799,7 +2804,14 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             "1 check could not be performed (use --verbose to list them).\n",
             "",
         ),
+        (
+            "local/0001-x.md --select MG304,MG503",
+            0,
+            "1 check could not be performed (use --verbose to list them).\n",
+            "",
+        ),
         // No applicable check.
+        ("adr/0001-x.md --select MG304", 0, PASSED, ""),
         ("adr --select yadr-syntax", 0, PASSED, ""),
         ("adr --select MG305", 0, PASSED, ""),
         ("adr --select MG305 --check-links", 0, PASSED, ""),

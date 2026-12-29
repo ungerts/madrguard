@@ -136,6 +136,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   passed. `check` with only such rules, for example `--select MG115`, ends with
   exit code 2 instead of 0 if no document can be read. MG114 still reports why
   the document cannot be read. Findings are unchanged.
+- MG304 no longer counts as a performed check for a document whose links contain
+  no path, for example one without links or with only external ones. `check` ends
+  with exit code 2 instead of 0 if every other applicable check was skipped, for
+  example with `--select MG304,MG305` without `--check-links`. Findings are
+  unchanged.
 
 ## [0.3.0] - 2026-12-23
 

@@ -430,8 +430,8 @@ mod tests {
         // Nothing applicable is not the same as skipped, and does not count
         // as performed: another format, no link, no date, no policy.
         for rule in [
-            "MG114", "MG115", "MG116", "MG117", "MG602", "MG301", "MG302", "MG207", "MG208",
-            "MG209",
+            "MG114", "MG115", "MG116", "MG117", "MG602", "MG301", "MG302", "MG304", "MG207",
+            "MG208", "MG209",
         ] {
             assert!(!skipped(&[rule], &[md]), "{rule}");
             assert!(skipped(&[rule, "MG503"], &[md]), "{rule}");
@@ -443,6 +443,13 @@ mod tests {
         assert!(all_skipped(config, &["MG503", "MG504"], &[md], &disabled).0);
         // Without documents, nothing is applicable.
         assert!(!skipped(&["MG"], &[]));
+        // MG304 judges how a path is written, not whether its target exists.
+        let external = ("0001-a.md", "[a](https://a.example/)\n");
+        assert!(!skipped(&["MG304"], &[external]));
+        assert!(skipped(&["MG304", "MG305"], &[external]));
+        let local = ("0002-b.md", "[a](unknown.png)\n");
+        assert!(!skipped(&["MG304", "MG305"], &[external, local]));
+        assert!(!skipped(&["MG304", "MG503"], &[local]));
         // One of several links or documents was judged.
         let unknown = ("0001-a.md", "[a](unknown.png)\n");
         assert!(skipped(&["MG301"], &[unknown]));
