@@ -178,6 +178,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MG503 and MG504: `organization.ignore`, and for MG504 also
   `organization.number_width`. The rules themselves are unchanged. A test now
   checks that every setting named by a rule exists.
+- MG106 (`missing-chosen-option`) reports every MADR decision outcome that has
+  content but names no chosen option. Previously, neither MG106 nor MG105
+  (`empty-section`) reported many of them, for example an outcome with only a
+  paragraph below `### Consequences`, or with only a code block, an HTML block or
+  an image. An empty `# Decision Outcome` at level 1, which MG105 does not check,
+  is now reported as well. Exit code 0 can thus become 1. Conversely, an empty
+  `## Decision Outcome` followed by `## Consequences` or `## Confirmation` at
+  level 2 is reported only by MG105, no longer by both rules. YADR is unchanged.
 - `ListItem` in `madrguard-core` has the new field `list`, which tells the items
   of different lists apart. Its `marker` can be the new value
   `ListMarker::Unknown`, instead of a marker that is not in the text.

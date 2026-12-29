@@ -189,6 +189,14 @@ impl MarkdownSyntax {
         section.blocks.iter().map(move |&i| &self.blocks[i])
     }
 
+    /// Whether a section has neither content nor subsections. A level 1 heading
+    /// is the title, which needs no content of its own and is never empty.
+    pub(crate) fn is_empty_section(&self, section: &Section) -> bool {
+        self.heading_of(section).level > 1
+            && section.children.is_empty()
+            && !self.blocks_of(section).any(Block::is_content)
+    }
+
     /// Top-level level-1 headings (titles) in order.
     pub fn titles(&self) -> impl Iterator<Item = &Heading> {
         self.headings.iter().filter(|h| h.top_level && h.level == 1)

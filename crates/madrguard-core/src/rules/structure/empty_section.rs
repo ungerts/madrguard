@@ -25,13 +25,10 @@ pub(crate) const RULE: Rule = Rule {
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(md) = ctx.markdown() else { return };
     for section in &md.sections {
+        if !md.is_empty_section(section) {
+            continue;
+        }
         let heading = md.heading_of(section);
-        if heading.level == 1 || !section.children.is_empty() {
-            continue;
-        }
-        if md.blocks_of(section).any(|b| b.is_content()) {
-            continue;
-        }
         sink.report(
             ctx.finding(heading.span, format!("section `{}` is empty", heading.text))
                 .help("fill the section or, if it is optional, remove it"),
