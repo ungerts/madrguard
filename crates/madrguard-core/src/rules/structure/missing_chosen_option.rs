@@ -1,4 +1,5 @@
 use crate::diagnostics::Severity;
+use crate::formats::madr::{Block, MadrSection, MarkdownSyntax};
 use crate::rules::{Category, Check, DocumentContext, Formats, Needs, Rule, RuleMeta, Sink};
 use crate::source::Span;
 
@@ -10,7 +11,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Error,
         formats: Formats::Any,
         summary: "The decision outcome must name the chosen option",
-        description: "Reports a decision outcome that does not name the chosen option. In MADR, a paragraph or list item of `Decision Outcome` must contain `Chosen option:` (also accepted: `Chosen alternative:`, `Selected option:`, `Selected alternative:`, and the MADR 4.x development wording `We chose option`), matched case-insensitively at word boundaries and ignoring inline formatting. The statement must name an option: `Chosen option:` with nothing after it does not count. An outcome written only as subsections (for example `### Option 2`) is reported too, because the statement must be in the section's own text. An empty outcome section (no subsections, and no content other than HTML comments) is left to MG105: it is not reported here, even if MG105 is not active. The same applies to a section with only empty `Consequences` or `Confirmation` subsections, which MG105 reports instead. In YADR, `decision-outcome.chosen-option.link` must be present and not empty; because MG105 does not apply to YADR, an empty `decision-outcome: {}` is reported here.",
+        description: "Reports a decision outcome that does not name the chosen option. In MADR, a paragraph, block quote or top-level list item of `Decision Outcome` must contain `Chosen option:` (also accepted: `Chosen alternative:`, `Selected option:`, `Selected alternative:`, and the MADR 4.x development wording `We chose option`), matched case-insensitively at word boundaries and ignoring inline formatting. The statement must name an option: `Chosen option:` with nothing after it does not count. The statement must be in the section's own text: an outcome written only as subsections (for example `### Option 2` or `### Consequences`) is reported too, and so is one with only other content, such as a code block, an HTML block or an image. Two cases are left to MG105 and not reported here, even if MG105 is not active: an empty outcome section (below level 1, without subsections, and without content other than HTML comments and link definitions), and one without content of its own whose subsections are all `Consequences` or `Confirmation` and empty in the same sense. In YADR, `decision-outcome.chosen-option.link` must be present and not empty; because MG105 does not apply to YADR, an empty `decision-outcome: {}` is reported here.",
         rationale: "Readers look for the decision first; an outcome without a clearly named choice is ambiguous.",
         valid_example: "## Decision Outcome\n\nChosen option: \"PostgreSQL\", because the team knows it well.",
         invalid_example: "## Decision Outcome\n\nWe go with PostgreSQL.",
@@ -27,15 +28,8 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(outcome) = &ctx.adr().outcome else {
         return;
     };
-    let has_content = !outcome.text.trim().is_empty()
-        || !outcome.consequences.is_empty()
-        || outcome
-            .confirmation
-            .as_ref()
-            .is_some_and(|c| !c.value.trim().is_empty());
-    // MADR leaves empty outcome sections to MG105; YADR has no such rule,
-    // and `chosen-option` is required there.
-    if outcome.chosen.is_none() && (has_content || ctx.markdown().is_none()) {
+    // YADR has no rule for empty sections, and `chosen-option` is required there.
+    if outcome.chosen.is_none() && !ctx.markdown().is_some_and(is_left_to_empty_section) {
         sink.report(
             ctx.finding(
                 Span::empty(outcome.span.start),
@@ -47,6 +41,25 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
             )),
         );
     }
+}
+
+/// Whether MG105 reports the outcome section itself or, if it consists only of
+/// Consequences and Confirmation subsections, every one of them.
+fn is_left_to_empty_section(md: &MarkdownSyntax) -> bool {
+    let Some(outcome) = md.section(MadrSection::DecisionOutcome) else {
+        return false;
+    };
+    if outcome.children.is_empty() {
+        return md.is_empty_section(outcome);
+    }
+    !md.blocks_of(outcome).any(Block::is_content)
+        && outcome.children.iter().all(|&child| {
+            let child = &md.sections[child];
+            matches!(
+                md.heading_of(child).known,
+                Some(MadrSection::Consequences | MadrSection::Confirmation)
+            ) && md.is_empty_section(child)
+        })
 }
 
 #[cfg(test)]
@@ -117,11 +130,87 @@ mod tests {
             ("\nChosen option:\n", &[], &[3]),
             ("\n### Consequences\n\n* Good, because fast\n", &[], &[3]),
             ("\n### Confirmation\n\nA review.\n", &[], &[3]),
-            // The heading of another subsection counts as text of the outcome.
+            // Another subsection is not left to MG105, even if it is empty.
             ("\n### Option 2\n", &[5], &[3]),
+            ("\n###\n", &[5], &[3]),
+            ("\n### Consequences\n\n### Option 2\n\nx\n", &[5], &[3]),
+            // Subsections of Consequences and Confirmation.
+            ("\n### Consequences\n\n#### Good\n\nFast.\n", &[], &[3]),
+            ("\n### Consequences\n\n#### Good\n", &[7], &[3]),
+            ("\n### Confirmation\n\n#### Review\n\nx\n", &[], &[3]),
+            // One of the subsections is empty: MG105 reports only that one.
+            ("\n### Consequences\n\n### Confirmation\n\nx\n", &[5], &[3]),
+            ("\n### Consequences\n\nx\n\n### Confirmation\n", &[9], &[3]),
+            ("\n### Consequences\n\n### Consequences\n\nx\n", &[5], &[3]),
+            ("\n```\nx\n```\n\n### Consequences\n", &[9], &[3]),
+            // Sections after the outcome do not belong to it.
+            ("\n## Consequences\n\n* Good, because fast\n", &[3], &[]),
+            ("\n## Consequences\n\nx\n", &[3], &[]),
+            ("\n## Confirmation\n\nx\n", &[3], &[]),
+            ("\n### Consequences\n\n## Confirmation\n\nx\n", &[5], &[]),
+            ("\n***\n\n## Consequences\n\n* Good\n", &[], &[3]),
         ];
         for (content, mg105, mg106) in cases {
             let text = format!("# T\n\n## Decision Outcome\n{content}");
+            assert_division("docs/adr/0001-test.md", &text, mg105, mg106);
+        }
+    }
+
+    /// One block of every kind that counts as content.
+    const CONTENT: &[&str] = &[
+        "Fast.",
+        "* Good, because fast",
+        "*",
+        "| a | b |\n|---|---|\n| c | d |",
+        "```\ncode\n```",
+        "    code",
+        "***",
+        "![](x.png)",
+        "<br>",
+        "<!-- a --> Fast.",
+        ">",
+        "[^1]:",
+    ];
+
+    #[test]
+    fn every_kind_of_content_is_content_for_both_rules() {
+        for content in CONTENT {
+            for before in ["", "### Consequences\n\n", "### Confirmation\n\n"] {
+                let text = format!("# T\n\n## Decision Outcome\n\n{before}{content}\n");
+                assert_division("docs/adr/0001-test.md", &text, &[], &[3]);
+            }
+        }
+    }
+
+    #[test]
+    fn statement_counts_beside_every_kind_of_content() {
+        const STATEMENT: &str = "Chosen option: \"X\", because y.";
+        for content in CONTENT {
+            for rest in [
+                format!("{content}\n\n{STATEMENT}\n"),
+                format!("{STATEMENT}\n\n{content}\n"),
+                format!("{STATEMENT}\n\n### Consequences\n\n{content}\n"),
+                format!("{STATEMENT}\n\n### Confirmation\n\n{content}\n"),
+                format!("{STATEMENT}\n\n### Consequences\n\n#### Good\n\n{content}\n"),
+                format!("{STATEMENT}\n\n### Consequences\n\n### Confirmation\n\n{content}\n"),
+                format!("{STATEMENT}\n\n## Consequences\n\n{content}\n"),
+            ] {
+                let text = format!("# T\n\n## Decision Outcome\n\n{rest}");
+                assert!(run("MG106", &text).is_empty(), "{text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn empty_outcome_at_level_1_is_not_left_to_empty_section() {
+        // MG105 does not check level 1.
+        for (content, mg105, mg106) in [
+            ("", &[][..], &[1][..]),
+            ("\n<!-- todo -->\n", &[], &[1]),
+            ("\n## Consequences\n\nx\n", &[], &[1]),
+            ("\n## Consequences\n", &[3], &[]),
+        ] {
+            let text = format!("# Decision Outcome\n{content}");
             assert_division("docs/adr/0001-test.md", &text, mg105, mg106);
         }
     }
