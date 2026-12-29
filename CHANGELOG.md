@@ -141,6 +141,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with exit code 2 instead of 0 if every other applicable check was skipped, for
   example with `--select MG304,MG305` without `--check-links`. Findings are
   unchanged.
+- `numbering-gap` (MG504) no longer reports a gap between two files that both
+  have the number 4294967295, the largest supported one.
 
 ## [0.3.0] - 2026-12-23
 

@@ -298,9 +298,11 @@ fn to_skipped(workspace: &Workspace, rule: &Rule, skip: Skip) -> SkippedCheck {
 }
 
 #[cfg(test)]
+mod hostile_input;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::REGISTRY;
     use crate::rules::testing::yadr_config;
 
     fn doc(path: &str, text: &str) -> SourceDocument {
@@ -556,28 +558,5 @@ mod tests {
             .find(|d| d.rule_id == "MG109")
             .expect("MG109");
         assert_eq!(d.location.start.map(|p| (p.line, p.column)), Some((3, 1)));
-    }
-
-    #[test]
-    fn every_rule_runs_without_panicking_on_hostile_input() {
-        // Malformed and edge-case documents must produce diagnostics, not panics.
-        let inputs = [
-            "",
-            "\u{feff}",
-            "---\n",
-            "---\n: : :\n---\n",
-            "---\nkey: [unclosed\n---\n# T\n",
-            "#\n\n##\n",
-            "* \n- \n+ \n",
-            "[x](<>) ![y]() [z](#) [w](../../../../x)",
-            "\r\n\r\n# T\r\n",
-            "```\nunterminated code",
-            "# Ünïcödé 🚀\n\n## Décision Outcome\n",
-        ];
-        let linter = Linter::new(Config::default()).expect("config");
-        assert_eq!(linter.rules().len(), REGISTRY.len());
-        for input in inputs {
-            let _ = linter.check_document(doc("0001-x.md", input));
-        }
     }
 }
