@@ -186,8 +186,8 @@ include = ["docs/decisions/**/*.md", "docs/decisions/**/*.yaml"]
 
 Project-specific policies for metadata fields, checked by MG208 (required
 fields) and MG209 (types and values). They apply to the front matter of MADR
-documents and to the `metadata` mapping of YADR documents. Each entry
-describes one top-level field:
+documents and to the `metadata` mapping of YADR documents, where MG115 accepts
+the configured fields. Each entry describes one top-level field:
 
 | Key | Default | Description |
 |---|---|---|

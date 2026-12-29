@@ -1,7 +1,7 @@
 use super::adr_directories;
 use crate::diagnostics::Severity;
 use crate::rules::{
-    Category, Check, Finding, Formats, Needs, Rule, RuleMeta, Sink, WorkspaceContext,
+    Category, Check, Finding, Formats, Needs, Rule, RuleMeta, RuleOption, Sink, WorkspaceContext,
 };
 
 pub(crate) const RULE: Rule = Rule {
@@ -19,7 +19,10 @@ pub(crate) const RULE: Rule = Rule {
         madrlint: &["MADR43"],
         fixable: false,
         requires_network: false,
-        options: &[],
+        options: &[RuleOption {
+            key: "organization.ignore",
+            description: "Glob patterns of files whose numbers do not count.",
+        }],
     },
     check: Check::Workspace(check),
     needs: Needs::Workspace(super::need_listings),

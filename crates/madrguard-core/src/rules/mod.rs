@@ -17,6 +17,8 @@ mod structure;
 mod style;
 
 #[cfg(test)]
+mod option_keys;
+#[cfg(test)]
 pub(crate) mod testing;
 
 use std::fmt;

@@ -174,6 +174,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   violation of MG115 (`yadr-unknown-key`) no longer violates MG117 as well. This
   changes the texts in `explain`, the rule listings and the rule reference, but no
   findings. A test now runs the examples of all rules.
+- `explain`, the rule listings and the rule reference name all settings of MG502,
+  MG503 and MG504: `organization.ignore`, and for MG504 also
+  `organization.number_width`. The rules themselves are unchanged. A test now
+  checks that every setting named by a rule exists.
 - `ListItem` in `madrguard-core` has the new field `list`, which tells the items
   of different lists apart. Its `marker` can be the new value
   `ListMarker::Unknown`, instead of a marker that is not in the text.

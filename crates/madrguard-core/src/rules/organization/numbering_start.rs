@@ -19,10 +19,16 @@ pub(crate) const RULE: Rule = Rule {
         madrlint: &["MADR41a"],
         fixable: false,
         requires_network: false,
-        options: &[RuleOption {
-            key: "organization.start_numbers",
-            description: "Allowed numbers of the first ADR (default [0, 1]).",
-        }],
+        options: &[
+            RuleOption {
+                key: "organization.start_numbers",
+                description: "Allowed numbers of the first ADR (default [0, 1]).",
+            },
+            RuleOption {
+                key: "organization.ignore",
+                description: "Glob patterns of files whose numbers do not count.",
+            },
+        ],
     },
     check: Check::Workspace(check),
     needs: Needs::Workspace(super::need_listings),
