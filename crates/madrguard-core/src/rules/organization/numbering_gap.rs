@@ -37,7 +37,8 @@ fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
         let numbered = dir.numbered();
         for pair in numbered.windows(2) {
             let (previous, next) = (pair[0].0.number, pair[1].0.number);
-            if next > previous + 1 {
+            // The numbers are sorted, and `previous` can be the largest one.
+            if next - previous > 1 {
                 let missing = if next == previous + 2 {
                     format!("{:0width$} is", previous + 1)
                 } else {
@@ -89,6 +90,22 @@ mod tests {
                 "ADR number 0002 is missing before `adr/0003-b.md`",
                 "ADR number 0004 to 0006 are missing before `adr/0007-c.md`",
             ]
+        );
+    }
+
+    #[test]
+    fn largest_number() {
+        let files = [
+            "4294967292-a.md",
+            "4294967294-b.md",
+            "4294967295-c.md",
+            "4294967295-d.md",
+        ];
+        let d = run("MG504", &listed(&files), Config::default());
+        let messages: Vec<_> = d.iter().map(|d| d.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            vec!["ADR number 4294967293 is missing before `adr/4294967294-b.md`"]
         );
     }
 
