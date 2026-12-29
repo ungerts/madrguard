@@ -1,17 +1,20 @@
-//! Checks that the fixes of the style rules never change the structure of a
-//! Markdown document, whichever of them are applied.
+//! Checks that the fixes of the rules for Markdown style and for whitespace in
+//! the front matter never change the structure of a document or a value of the
+//! front matter, whichever of them are applied.
 
 use std::collections::BTreeMap;
 use std::panic::resume_unwind;
-use std::thread;
+use std::{slice, thread};
 
 use super::Linter;
 use super::hostile_input::documents;
 use crate::config::{Config, ListMarkerStyle};
 use crate::diagnostics::{Diagnostic, Fix, apply_fixes};
 use crate::formats::InputFormat;
+use crate::formats::madr::frontmatter::{self, FrontMatterScan};
 use crate::formats::madr::structure::{Lists, structure};
 use crate::formats::madr::{ListItem, ListMarker};
+use crate::formats::yaml;
 use crate::resources::ResourceResults;
 use crate::rules::testing::{VALID_MADR, path};
 use crate::source::SourceDocument;
@@ -19,6 +22,7 @@ use crate::workspace::Workspace;
 
 const LIST_MARKER: &str = "MG401";
 const TRAILING_WHITESPACE: &str = "MG402";
+const FRONT_MATTER_WHITESPACE: &str = "MG203";
 
 const STYLES: [ListMarkerStyle; 4] = [
     ListMarkerStyle::Asterisk,
@@ -95,12 +99,96 @@ fn combinations() -> Vec<String> {
 /// enclosing element.
 fn tab_lists() -> Vec<String> {
     let mut texts = Vec::new();
-    for outer in ["- a", "+", "10. a", "> - a", "- > a", "[^1]: * a", "Ã©"] {
+    for outer in ["- a", "+", "10. a", "> - a", "- > a", "[^1]: * a", "é"] {
         for line_end in ["\n", "\r", "\r\n", "\n\n", "\n>", "\n> "] {
             for indent in ["\t", " \t", "  \t", "\t ", "\t\t", ">\t", "   >\t"] {
                 for item in ["- b", "* b\n\t- c", "1) b", "-", "+\t- b"] {
                     texts.push(format!("{outer}{line_end}{indent}{item}"));
                 }
+            }
+        }
+    }
+    texts
+}
+
+/// Front matter with whitespace at a line end, between a beginning and the next
+/// line.
+fn front_matters() -> Vec<String> {
+    const BEGINNINGS: &[&str] = &[
+        "",
+        "a:",
+        "a: x",
+        "a: x\\",
+        "a: x\r",
+        "a: 'x",
+        "a: 'x\\",
+        "a: \"x",
+        "a: \"x\\",
+        "a: \"x\\\\",
+        "a: \"x\\\\\\",
+        "a: \"x\\\r",
+        "a: \"x\\\n",
+        "a: \"x\\ \n\\",
+        "b: 1\ra: \"x\\",
+        "b: 1\ra: |\n  x",
+        "a: |",
+        "a: |+",
+        "a: |2-",
+        "a: >\n  x",
+        "a: |+\n  x\n",
+        "a: |+\n   x\n  ",
+        "a: |\n\n  x\n\n\n",
+        "- - >+\n    x\n   ",
+        "a: [x",
+        "a: [\"x\\",
+        "{x: y,",
+        "? x",
+        "? \"x\\",
+        "-",
+        "&k \"x\\",
+        "a: &k",
+        "a: !t",
+        "a: !",
+        "# \"\\",
+        "a: x # c",
+        "b: 1\n--- |\n  x",
+        "b: 1\n--- \"x\\",
+        "b: 1\r...\r---\ra: \"x\\",
+        "%YAML 1.2",
+        "a: x\0",
+        "a: \"\u{feff}\\",
+        "a: x\u{85}",
+        "a: \"x\u{2028}\\",
+        "b: |\n  y \na: [\"x\\",
+    ];
+    const NEXT: &[&str] = &[
+        "",
+        "  y",
+        "  y\"",
+        "y\"",
+        "  y'",
+        "  y]",
+        "  \"y\\ \n  z\"]",
+        "  y: z}",
+        "b: \"c\"",
+        ": c",
+        "- c",
+        "\n  y\"",
+        "  \n  y\"",
+        "\t\n  y\"",
+        "\r  y\"",
+        "\t",
+        "    y\n   \n\t\nc: d",
+        "  # c",
+        "...\rx",
+    ];
+    let mut texts = Vec::new();
+    for beginning in BEGINNINGS {
+        for whitespace in [" ", "\t "] {
+            for line_end in ["\n", "\r\n", "\r\r\n"] {
+                texts.extend(NEXT.iter().map(|next| {
+                    format!("---\n{beginning}{whitespace}{line_end}{next}{line_end}---\n- a \n")
+                }));
             }
         }
     }
@@ -116,7 +204,9 @@ fn texts() -> Vec<String> {
 
 fn linter(style: ListMarkerStyle) -> Linter {
     let mut config = Config::default();
-    config.lint.select = vec![LIST_MARKER.into(), TRAILING_WHITESPACE.into()];
+    config.lint.select = [LIST_MARKER, TRAILING_WHITESPACE, FRONT_MATTER_WHITESPACE]
+        .map(Into::into)
+        .into();
     config.style.list_marker = style;
     Linter::new(config).expect("valid configuration")
 }
@@ -166,6 +256,17 @@ fn subsets(count: usize) -> Vec<Vec<bool>> {
     subsets
 }
 
+/// What the front matter means; empty without one. If its YAML is invalid, the
+/// last item is the error.
+fn front_matter(text: &str) -> Vec<String> {
+    match frontmatter::scan(text) {
+        FrontMatterScan::Present { front_matter, .. } => {
+            yaml::events(front_matter.content_span.slice(text).expect("in the text"))
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// Applies subsets of the fixes in `findings`. Returns the text with all fixes.
 fn assert_structure_is_kept(text: &str, style: ListMarkerStyle, findings: &[Diagnostic]) -> String {
     let fixes: Vec<(&str, &Fix)> = findings
@@ -177,6 +278,8 @@ fn assert_structure_is_kept(text: &str, style: ListMarkerStyle, findings: &[Diag
     }
     let exact = structure(text, Lists::Exact);
     let joined = structure(text, Lists::Joined);
+    let mut values = front_matter(text);
+    let invalid = values.pop_if(|last| last.starts_with("error")).is_some();
     let apply = |chosen: &[(&str, &Fix)]| {
         let fixed = apply_fixes(text, chosen.iter().map(|(_, fix)| *fix));
         assert_eq!(fixed.skipped, 0, "{text:?}");
@@ -201,6 +304,12 @@ fn assert_structure_is_kept(text: &str, style: ListMarkerStyle, findings: &[Diag
             *before == after,
             "{style:?}: {text:?} became {fixed:?}\n{before}\nbecame\n{after}"
         );
+        // If the YAML is invalid, this applies to everything before the error.
+        let mut values_after = front_matter(&fixed);
+        if invalid {
+            values_after.truncate(values.len());
+        }
+        assert_eq!(values, values_after, "{text:?} became {fixed:?}");
     }
 
     // With all fixes, lists are only joined.
@@ -229,10 +338,24 @@ fn check(texts: &[String], style: ListMarkerStyle) -> (usize, usize) {
             others += findings.len() - with_fix;
             fixed.push(assert_structure_is_kept(text, style, &findings));
         }
-        // Another pass, as with `check --fix`, finds nothing more to fix.
+        // Another pass, as with `check --fix`, finds nothing more to fix, except
+        // in unusual front matter: whitespace can come to the end of a line, and
+        // invalid YAML can become valid.
         for (text, findings) in fixed.iter().zip(lint(&linter, &fixed)) {
-            let done = findings.iter().all(|d| d.fix.is_none());
-            assert!(done, "{style:?}: {text:?} can be fixed again");
+            let mut text = text.clone();
+            let mut findings = findings;
+            for pass in 2.. {
+                findings.retain(|d| d.fix.is_some());
+                if findings.is_empty() {
+                    break;
+                }
+                let expected = findings
+                    .iter()
+                    .all(|d| d.rule_id == FRONT_MATTER_WHITESPACE);
+                assert!(expected && pass < 4, "{style:?}: {text:?} in pass {pass}");
+                text = assert_structure_is_kept(&text, style, &findings);
+                findings = lint(&linter, slice::from_ref(&text)).remove(0);
+            }
         }
     }
     (fixable, others)
@@ -324,6 +447,26 @@ fn fixes_keep_the_structure() {
 }
 
 #[test]
+fn fixes_keep_the_front_matter() {
+    // The hostile documents are part of the other test.
+    let texts = front_matters();
+    // In parallel only to save time.
+    thread::scope(|scope| {
+        let threads: Vec<_> = texts
+            .chunks(texts.len().div_ceil(4))
+            .map(|texts| scope.spawn(|| check(texts, ListMarkerStyle::Asterisk)))
+            .collect();
+        let (mut fixable, mut others) = (0, 0);
+        for thread in threads {
+            let found = thread.join().unwrap_or_else(|e| resume_unwind(e));
+            fixable += found.0;
+            others += found.1;
+        }
+        assert!(fixable > 1000 && others > 1000, "{fixable}, {others}");
+    });
+}
+
+#[test]
 fn ordinary_documents_keep_every_fix() {
     let lists = "- a\n- b \n  - c\n    + d\n\n  text  \n  more\t\n+ [ ] e\n+ [x] f \n\n\
                  1. g\n   - h\n2. i \n\n> - j \n> - k\n\n- \n- `l` \n\n    m \n\n\
@@ -331,7 +474,7 @@ fn ordinary_documents_keep_every_fix() {
     for text in [VALID_MADR.replace('*', "-"), lists.to_owned()] {
         for text in [text.replace('\n', "\r\n"), text.replace('\n', " \n"), text] {
             for style in STYLES {
-                let findings = lint(&linter(style), std::slice::from_ref(&text)).remove(0);
+                let findings = lint(&linter(style), slice::from_ref(&text)).remove(0);
                 assert!(findings.iter().all(|d| d.fix.is_some()), "{findings:?}");
                 let fixed = assert_structure_is_kept(&text, style, &findings);
                 let left = lint(&linter(style), &[fixed]).remove(0);

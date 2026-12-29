@@ -764,7 +764,7 @@ Front matter lines must not end with whitespace.
 * Formats: madr
 * Fixable: yes
 
-Reports spaces and tabs at the end of front matter lines (yamllint `trailing-spaces`). The fix removes them, except inside literal and folded block scalars, where the whitespace would be part of the value.
+Reports spaces and tabs at the end of front matter lines (yamllint `trailing-spaces`). The fix removes them, except inside literal and folded block scalars, where the whitespace would be part of the value. There is also no fix if removing the whitespace could change a value in another way, for example after a backslash in a double-quoted text.
 
 **Why:** Trailing whitespace is invisible noise that causes spurious diffs.
 
