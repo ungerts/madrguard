@@ -2625,6 +2625,7 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
                       (the document could not be read; see the format's syntax rule)\n";
     let no_rule = "no rule is active";
     let no_file = "no ADR files found to check";
+    let no_report = "already exists; pass --force to overwrite it";
     let rows: &[(&str, i32, &str, &str)] = &[
         // Invalid invocation or configuration.
         ("adr --select MG999", 2, "", "unknown rule selector"),
@@ -2644,6 +2645,9 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             "",
             no_rule,
         ),
+        // The report could not be written; also with --allow-empty.
+        ("adr --output yadr.toml", 2, "", no_report),
+        ("empty --allow-empty --output yadr.toml", 2, "", no_report),
         // No input.
         ("empty", 2, "", no_file),
         (

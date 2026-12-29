@@ -85,6 +85,7 @@ The first matching row determines the exit code of `check`:
 | Invalid invocation or configuration | `--select MG999` | 2 |
 | Paths of different projects | `a` and `b`, if only `a` contains a `madrguard.toml` | 2 |
 | No active rule, also with `--allow-empty` | `--select MG401 --ignore MG401` | 2 |
+| The report could not be written, also with `--allow-empty` | `--output` with an existing file, but without `--force` | 2 |
 | No ADR file to check | an empty directory | 2, or 0 with `--allow-empty` |
 | An input could not be analyzed | a file that is not valid UTF-8 | 2 |
 | A fix could not be written, whatever the findings | a read-only ADR with `--fix` | 2 |

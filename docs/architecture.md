@@ -730,7 +730,8 @@ The `check` command:
    reaches `lint.fail_on`, 2 if every applicable check was skipped, which it
    explains on stderr, and 0 otherwise
    ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
-   Usage and configuration errors also exit with 2.
+   Usage and configuration errors and a report that could not be written also
+   exit with 2.
 
 ### Writing the report file
 

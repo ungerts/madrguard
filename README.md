@@ -285,7 +285,7 @@ Then open <http://localhost:8000/>. See the
 |---|---|
 | `0` | No findings at or above the failure threshold (`--fail-on`, default `warning`) |
 | `1` | Findings at or above the failure threshold |
-| `2` | Invalid invocation, paths of different projects, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), an input that could not be analyzed (unreadable file, unsupported format), every applicable check was skipped, or the report could not be written |
+| `2` | Invalid invocation, paths of different projects, invalid configuration, no active rule (all selected rules are ignored), no ADR file to check (unless `--allow-empty`), an input that could not be analyzed (unreadable file, unsupported format), every applicable check was skipped, or a fix or the report could not be written |
 
 A check is skipped if facts it needs are unknown, for example the complete
 directory listing when a single file is checked. If other checks were performed,
