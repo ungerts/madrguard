@@ -19,10 +19,20 @@ pub(crate) const RULE: Rule = Rule {
         madrlint: &["MADR41b"],
         fixable: false,
         requires_network: false,
-        options: &[RuleOption {
-            key: "organization.require_contiguous_numbers",
-            description: "Report gaps (default true).",
-        }],
+        options: &[
+            RuleOption {
+                key: "organization.require_contiguous_numbers",
+                description: "Report gaps (default true).",
+            },
+            RuleOption {
+                key: "organization.number_width",
+                description: "Number of digits of the missing numbers in the message (default 4).",
+            },
+            RuleOption {
+                key: "organization.ignore",
+                description: "Glob patterns of files whose numbers do not count.",
+            },
+        ],
     },
     check: Check::Workspace(check),
     needs: Needs::Workspace(super::need_listings),

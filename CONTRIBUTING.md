@@ -63,6 +63,13 @@ checkers and a local HTTP server.
    skip also calls `sink.performed()` for the parts it judged, such as one of
    several links, and `sink.not_applicable()` if there is nothing to judge;
    otherwise, `check` cannot tell whether every applicable check was skipped.
+   List in `options` every setting that influences the findings, including
+   their messages. Also list those that take effect indirectly: through a
+   helper such as `adr_directories`, which applies `organization.ignore`,
+   through `ctx.matchers`, or through a part of the configuration that is
+   passed on. No test finds a missing entry; `rules/option_keys.rs` only checks
+   that the listed settings exist. Leave out the general settings that select
+   files or rules (`files.*`, `lint.*`, `severity`).
 3. **Declare the module** in the category's `mod.rs` and **add one line** to
    `REGISTRY` in `rules/mod.rs` (keep it sorted by ID).
 4. **Write tests** in the rule file using `rules::testing` helpers: a valid

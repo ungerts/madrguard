@@ -1271,6 +1271,7 @@ ADR numbers must be unique within a directory.
 * Formats: any (format-independent)
 * Fixable: no
 * madrlint equivalent: `MADR43`
+* Setting `organization.ignore`: Glob patterns of files whose numbers do not count.
 
 Reports ADR files whose number is already used by another ADR in the same directory. Numbers are compared numerically, so `001-a.md` and `0001-b.md` collide.
 
@@ -1305,6 +1306,7 @@ ADR numbering must start at an allowed number.
 * Fixable: no
 * madrlint equivalent: `MADR41a`
 * Setting `organization.start_numbers`: Allowed numbers of the first ADR (default [0, 1]).
+* Setting `organization.ignore`: Glob patterns of files whose numbers do not count.
 
 Reports an ADR directory whose smallest ADR number is not one of `organization.start_numbers` (default 0 and 1). A directory whose complete listing is unknown, such as that of a single checked file, is reported as a skipped check.
 
@@ -1339,6 +1341,8 @@ ADR numbers must not have gaps.
 * Fixable: no
 * madrlint equivalent: `MADR41b`
 * Setting `organization.require_contiguous_numbers`: Report gaps (default true).
+* Setting `organization.number_width`: Number of digits of the missing numbers in the message (default 4).
+* Setting `organization.ignore`: Glob patterns of files whose numbers do not count.
 
 Reports each gap in the numbering of an ADR directory, at the first file after the gap. Disabled when `organization.require_contiguous_numbers` is false. A directory whose complete listing is unknown, such as that of a single checked file, is reported as a skipped check.
 
