@@ -19,6 +19,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1.0, how they are retired, and how to keep new rules from failing existing CI
   runs.
 
+### Changed
+
+- **Changed behavior:** `check --output -` writes the report to stdout, like
+  omitting the option. A file named `-` is no longer created; if you want one,
+  pass `--output ./-`. `--force` together with `--output -`, which replaced such a
+  file, now ends with exit code 2 before anything is changed.
+
+### Fixed
+
+- `check` no longer claims that a path argument or `--stdin-filename` is outside
+  the project root if its part below the root is not valid UTF-8, but names this
+  cause. The exit code is still 2.
+
 ## [0.4.0] - 2026-12-30
 
 ### Before you upgrade

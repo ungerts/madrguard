@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Components, Path, PathBuf};
 
 use madrguard_core::{Config, RelPath};
 
@@ -45,17 +45,13 @@ pub fn absolute(cwd: &Path, path: &Path) -> PathBuf {
 }
 
 /// Converts an absolute path below `root` into a project-relative path.
+///
+/// Returns `None` if the path is not below `root`, or if its part below `root`
+/// is not valid UTF-8. [`no_rel_path`] explains which.
 #[must_use]
 pub fn to_rel(root: &Path, path: &Path) -> Option<RelPath> {
-    let mut rest = path.components();
-    for root_component in root.components() {
-        let component = rest.next()?;
-        if !same_component(root_component, component) {
-            return None;
-        }
-    }
     let mut segments = Vec::new();
-    for component in rest {
+    for component in components_below(root, path)? {
         match component {
             Component::Normal(s) => segments.push(s.to_str()?.to_owned()),
             Component::CurDir => {}
@@ -63,6 +59,25 @@ pub fn to_rel(root: &Path, path: &Path) -> Option<RelPath> {
         }
     }
     RelPath::new(&segments.join("/")).ok()
+}
+
+/// Whether the absolute `path` is `root` or lies below it, also if [`to_rel`]
+/// cannot convert it.
+#[must_use]
+pub fn is_below(root: &Path, path: &Path) -> bool {
+    components_below(root, path).is_some()
+}
+
+/// The components of `path` after those of `root`.
+fn components_below<'a>(root: &Path, path: &'a Path) -> Option<Components<'a>> {
+    let mut rest = path.components();
+    for root_component in root.components() {
+        let component = rest.next()?;
+        if !same_component(root_component, component) {
+            return None;
+        }
+    }
+    Some(rest)
 }
 
 /// Compares path components; Windows file systems are case-insensitive, so
@@ -206,9 +221,16 @@ fn require_directory(root: &Path) -> Result<(), FsError> {
     )))
 }
 
-/// The error for a `path` that does not lie below `root`.
+/// The error for a `path` that [`to_rel`] cannot convert.
 #[must_use]
-pub fn outside_root(path: &Path, root: &Path) -> FsError {
+pub fn no_rel_path(path: &Path, root: &Path) -> FsError {
+    if is_below(root, path) {
+        return FsError::Path(format!(
+            "`{}` cannot be used: the path below the project root `{}` is not valid UTF-8",
+            path.display(),
+            root.display()
+        ));
+    }
     FsError::Path(format!(
         "`{}` is outside the project root `{}`; use --root to choose another root",
         path.display(),
@@ -339,7 +361,7 @@ fn conflict(
         if let Some(root) = explicit_root
             && to_rel(root, path).is_none()
         {
-            return outside_root(path, root);
+            return no_rel_path(path, root);
         }
         if !path.is_file() && !path.is_dir() {
             return missing_path(path);
@@ -412,6 +434,33 @@ mod tests {
             PathBuf::from("/other/x.md")
         };
         assert!(to_rel(&root, &outside).is_none());
+    }
+
+    #[test]
+    fn paths_that_are_not_utf8_are_not_called_outside() {
+        #[cfg(unix)]
+        let name: std::ffi::OsString =
+            std::os::unix::ffi::OsStringExt::from_vec(b"0001-\xff.md".to_vec());
+        // An unpaired surrogate.
+        #[cfg(windows)]
+        let name: std::ffi::OsString =
+            std::os::windows::ffi::OsStringExt::from_wide(&[0x30, 0xd800]);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("p");
+        // No file is needed: the path is judged before the disk is read.
+        for path in [root.join(&name), root.join(&name).join("0001-x.md")] {
+            assert!(to_rel(&root, &path).is_none());
+            let message = no_rel_path(&path, &root).to_string();
+            assert!(message.contains("is not valid UTF-8"), "{message}");
+            assert!(!message.contains("outside"), "{message}");
+        }
+        let message = no_rel_path(&dir.path().join(&name), &root).to_string();
+        assert!(message.contains("outside the project root"), "{message}");
+
+        // Only the part below the root has to be valid.
+        let root = dir.path().join(&name);
+        let rel = to_rel(&root, &root.join("adr").join("0001-x.md"));
+        assert_eq!(rel.expect("below the root").as_str(), "adr/0001-x.md");
     }
 
     /// Creates files; a path that ends in `/` is a directory.

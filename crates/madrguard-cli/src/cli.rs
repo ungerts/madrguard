@@ -1,6 +1,6 @@
 //! Command-line argument definitions.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use madrguard_core::{CalendarDate, Severity};
@@ -147,7 +147,8 @@ pub struct CheckArgs {
     #[arg(long, short = 'f', value_enum, default_value_t = CheckFormat::Human)]
     pub format: CheckFormat,
 
-    /// Write the report to FILE instead of stdout.
+    /// Write the report to FILE instead of stdout. `-` means stdout, like
+    /// omitting the option; for a file named `-`, pass `./-`.
     #[arg(long, short = 'o', value_name = "FILE")]
     pub output: Option<PathBuf>,
 
@@ -188,6 +189,12 @@ impl CheckArgs {
             (_, true) => Some(false),
             _ => None,
         }
+    }
+
+    /// The file for the report as given; `None` for stdout.
+    pub fn output_file(&self) -> Option<&Path> {
+        // Not compared as `Path`, which would also accept `-/`.
+        self.output.as_deref().filter(|p| p.as_os_str() != "-")
     }
 }
 

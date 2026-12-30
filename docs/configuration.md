@@ -28,6 +28,14 @@ Path arguments, `--root`, `--config` and `--output` are relative to the current
 directory. A relative `--stdin-filename` refers to `--root` if that is given, and
 to the current directory otherwise, also with `--config` alone.
 
+The part of a path argument or of `--stdin-filename` below the project root must
+be valid UTF-8, otherwise `check` ends with exit code 2. Files with other names
+that `check` finds in a directory are skipped without a message. All other paths
+need not be valid UTF-8: `--output` creates a file with exactly the given name.
+Messages and reports show replacement characters (`�`) for the invalid parts of
+a path, such as that of the root. GitLab reports instead leave out the path of the
+project within the repository if it is not valid UTF-8.
+
 If the given paths contain no ADR file to check (for example because
 `files.include` does not match them), madrguard exits with code 2 instead of
 reporting success. Pass `--allow-empty` to accept an empty set of files.

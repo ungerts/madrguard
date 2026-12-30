@@ -88,7 +88,7 @@ fn resolve(args: &CheckArgs, cwd: &Path, stdin: impl Read) -> Result<Request, Cl
     }
     require_inputs(args, &project, &inputs)?;
 
-    let output_file = args.output.as_ref().map(|p| project::absolute(cwd, p));
+    let output_file = args.output_file().map(|p| project::absolute(cwd, p));
     if let Some(target) = &output_file {
         output::reject_input_as_target(target, &project, &inputs, &linter)?;
         output::check_target(target, args.force)?;
@@ -128,6 +128,14 @@ fn reject_contradictions(args: &CheckArgs) -> Result<(), CliError> {
     if args.stdin_filename.is_some() && !uses_stdin {
         return Err(CliError::Usage(
             "--stdin-filename requires `-` as path".into(),
+        ));
+    }
+    // clap rejects `--force` without `--output`.
+    if args.force && args.output_file().is_none() {
+        return Err(CliError::Usage(
+            "--force cannot be used with `--output -`, which means stdout; for a file named `-`, \
+             pass `--output ./-`"
+                .into(),
         ));
     }
     Ok(())
@@ -179,8 +187,10 @@ fn read_document(
 ) -> Result<(), CliError> {
     let logical = path.map(|path| {
         project::to_rel(&project.root, path).ok_or_else(|| match args.root {
-            Some(_) => project::outside_root(path, &project.root).into(),
-            None => CliError::Usage("--stdin-filename lies outside the project root".into()),
+            None if !project::is_below(&project.root, path) => {
+                CliError::Usage("--stdin-filename lies outside the project root".into())
+            }
+            _ => project::no_rel_path(path, &project.root).into(),
         })
     });
     let logical = logical.transpose()?;
@@ -534,6 +544,8 @@ mod tests {
                 "adr --fix --force -o adr/0001-x.md",
                 "is one of the checked documents",
             ),
+            ("adr --fix --force -o -", "--force cannot be used with"),
+            ("- --force --output=-", "--force cannot be used with"),
         ];
         for (line, expected) in usage {
             match resolve(&args(line), dir.path(), Untouchable) {
@@ -622,6 +634,19 @@ mod tests {
         assert_eq!(request.paths, [dir.path().join("adr").join("0001-x.md")]);
         assert_eq!(request.output_file, Some(dir.path().join("report.json")));
         assert_eq!(request.inputs.files.len(), 1);
+    }
+
+    #[test]
+    fn only_a_plain_dash_means_stdout_as_output() {
+        let dir = project(&[("adr/0001-x.md", VALID)]);
+        for option in ["-o -", "-o-", "--output -", "--output=-"] {
+            let request = request(&dir, &format!("adr {option}"));
+            assert_eq!(request.output_file, None, "{option}");
+        }
+        for option in ["-o ./-", "-o adr/../-", "--output=-/"] {
+            let request = request(&dir, &format!("adr {option}"));
+            assert_eq!(request.output_file, Some(dir.path().join("-")), "{option}");
+        }
     }
 
     #[test]

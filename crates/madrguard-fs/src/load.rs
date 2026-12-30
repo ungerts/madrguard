@@ -11,7 +11,7 @@ use madrguard_core::workspace::{EntryKind, Existence};
 use madrguard_core::{Config, RelPath, Requirements, SourceDocument, Workspace};
 
 use crate::FsError;
-use crate::project::{missing_path, outside_root, to_abs, to_rel};
+use crate::project::{missing_path, no_rel_path, to_abs, to_rel};
 
 /// What to analyze.
 #[derive(Debug, Default)]
@@ -39,7 +39,8 @@ pub struct Inputs {
 ///
 /// # Errors
 ///
-/// Returns [`FsError::Path`] for missing paths or paths outside the root.
+/// Returns [`FsError::Path`] for missing paths, paths outside the root and paths
+/// whose part below the root is not valid UTF-8.
 pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Inputs, FsError> {
     let include =
         FileMatcher::new(&config.files.include, "files.include").map_err(|e| FsError::Config {
@@ -53,7 +54,7 @@ pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Input
         })?;
     let mut inputs = Inputs::default();
     for path in paths {
-        let rel = to_rel(root, path).ok_or_else(|| outside_root(path, root))?;
+        let rel = to_rel(root, path).ok_or_else(|| no_rel_path(path, root))?;
         if path.is_file() {
             inputs.files.insert(rel, path.clone());
         } else if path.is_dir() {
