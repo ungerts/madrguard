@@ -49,7 +49,8 @@ jobs:
         with:
           components: clippy # for the test `forbidden_apis`
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --locked --workspace
+      # Shows all failures of a system at once, not only those of the first crate.
+      - run: cargo test --locked --workspace --no-fail-fast
       - run: cargo build --locked --workspace --release
       - name: Lint own ADRs
         run: cargo run --locked --release -p madrguard-cli -- check docs/decisions

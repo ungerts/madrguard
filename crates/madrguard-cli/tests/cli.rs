@@ -750,7 +750,15 @@ fn project_below_working_directory() -> TempDir {
 #[test]
 fn stdin_names_are_relative_to_an_explicit_root() {
     let dir = project_below_working_directory();
-    let root = dir.path().join("p");
+    // On macOS, the temporary directory is reached through a symbolic link, but
+    // the current directory of a process is not. Absolute paths have to be
+    // spelled like the paths that madrguard derives from it.
+    let base = if cfg!(windows) {
+        dir.path().to_path_buf()
+    } else {
+        dir.path().canonicalize().expect("resolve")
+    };
+    let root = base.join("p");
     let elsewhere = tempfile::tempdir().expect("tempdir");
     let absolute_root = root.to_str().expect("UTF-8");
     let with_separator = format!("{absolute_root}/");
@@ -759,7 +767,7 @@ fn stdin_names_are_relative_to_an_explicit_root() {
         ("docs/adr/0002-y.yaml", "MG115"),
     ] {
         let text = fs::read_to_string(root.join(file)).expect("read");
-        let by_path = madrguard(dir.path())
+        let by_path = madrguard(&base)
             .args(["check", "--format", "json", "--root", "p"])
             .arg(root.join(file))
             .assert()
@@ -772,9 +780,9 @@ fn stdin_names_are_relative_to_an_explicit_root() {
         let absolute = root.join(file);
         let names = [file, &detour, absolute.to_str().expect("UTF-8")];
         for (cwd, root) in [
-            (dir.path(), "p"),
-            (dir.path(), "./docs/../p/"),
-            (dir.path(), absolute_root),
+            (base.as_path(), "p"),
+            (&base, "./docs/../p/"),
+            (&base, absolute_root),
             (&root, "."),
             (&root.join("docs/adr"), "../.."),
             (elsewhere.path(), &with_separator),
