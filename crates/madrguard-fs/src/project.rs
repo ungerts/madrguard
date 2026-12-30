@@ -47,6 +47,20 @@ pub fn absolute(cwd: &Path, path: &Path) -> PathBuf {
 /// Converts an absolute path below `root` into a project-relative path.
 #[must_use]
 pub fn to_rel(root: &Path, path: &Path) -> Option<RelPath> {
+    let lexical = to_rel_lexical(root, path);
+    let resolved = canonicalize_existing(root)
+        .zip(canonicalize_existing(path))
+        .map(|(root, path)| to_rel_lexical(&root, &path));
+    match (lexical, resolved) {
+        // A link inside `root` that leads outside it must be rejected.
+        (Some(_), Some(None)) => None,
+        (Some(rel), _) => Some(rel),
+        (None, Some(rel)) => rel,
+        (None, None) => None,
+    }
+}
+
+fn to_rel_lexical(root: &Path, path: &Path) -> Option<RelPath> {
     let mut rest = path.components();
     for root_component in root.components() {
         let component = rest.next()?;
@@ -63,6 +77,33 @@ pub fn to_rel(root: &Path, path: &Path) -> Option<RelPath> {
         }
     }
     RelPath::new(&segments.join("/")).ok()
+}
+
+/// Resolves symbolic links in the longest existing prefix of `path`,
+/// keeping any non-existent trailing components unchanged.
+fn canonicalize_existing(path: &Path) -> Option<PathBuf> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let mut existing = path;
+    let mut tail = Vec::new();
+    loop {
+        if let Ok(resolved) = existing.canonicalize() {
+            let mut out = resolved;
+            for component in tail.into_iter().rev() {
+                out.push(component);
+            }
+            return Some(out);
+        }
+        // A broken symbolic link must not be treated as a plain missing entry
+        // below its parent directory.
+        if existing.is_symlink() {
+            return None;
+        }
+        let name = existing.file_name()?;
+        tail.push(name);
+        existing = existing.parent()?;
+    }
 }
 
 /// Compares path components; Windows file systems are case-insensitive, so
@@ -295,7 +336,8 @@ pub fn load_shared(
         .iter()
         .map(|(location, path)| match path.strip_prefix(&location.root) {
             Ok(rest) => shared.root.components().chain(rest.components()).collect(),
-            Err(_) => path.to_path_buf(),
+            Err(_) => to_rel(&location.root, path)
+                .map_or_else(|| path.to_path_buf(), |rel| to_abs(&shared.root, &rel)),
         })
         .collect();
     let project = shared.clone().load(root.is_some())?;
@@ -667,6 +709,40 @@ mod tests {
         let (real, link) = (dir.path().join("real"), dir.path().join("link"));
         link_directory(&real, &link);
         assert_same_project(dir.path(), &real, &link);
+    }
+
+    #[test]
+    fn to_rel_resolves_linked_paths_and_rejects_escapes() {
+        let dir = tree(&["real/p/adr/0001-x.md", "outside/0001-x.md"]);
+        let real = dir.path().join("real");
+        let link = dir.path().join("link");
+        let outside = dir.path().join("outside");
+        link_directory(&real, &link);
+        link_directory(&outside, &real.join("p").join("escape"));
+
+        let root_p = real.join("p");
+        let linked_doc = link.join("p/adr/0001-x.md");
+        let rel = |s: &str| Some(RelPath::new(s).expect("rel"));
+        assert_eq!(to_rel(&root_p, &linked_doc), rel("adr/0001-x.md"));
+        assert_eq!(to_rel(&real, &linked_doc), rel("p/adr/0001-x.md"));
+        assert_eq!(
+            to_rel(&link.join("p"), &real.join("p/adr/0001-x.md")),
+            rel("adr/0001-x.md")
+        );
+        // Non-existent files (such as `--stdin-filename`) still resolve through
+        // their existing linked ancestor.
+        assert_eq!(
+            to_rel(&root_p, &link.join("p/adr/0002-new.md")),
+            rel("adr/0002-new.md")
+        );
+        // Links that lead out of the project must still be rejected.
+        assert!(to_rel(&root_p, &real.join("p/escape/0001-x.md")).is_none());
+        assert!(to_rel(&root_p, &real.join("p/escape/0002-new.md")).is_none());
+
+        let (found_root, _, found_paths) =
+            shared(&real, &[linked_doc], None, Some("p")).expect("explicit root with linked path");
+        assert_eq!(found_root, root_p);
+        assert_eq!(found_paths, [root_p.join("adr/0001-x.md")]);
     }
 
     #[cfg(unix)]

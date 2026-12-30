@@ -689,4 +689,78 @@ mod tests {
             );
         }
     }
+
+    #[cfg(unix)]
+    fn link_directory(original: &Path, link: &Path) {
+        std::os::unix::fs::symlink(original, link).expect("symbolic link");
+    }
+
+    #[cfg(windows)]
+    fn link_directory(original: &Path, link: &Path) {
+        let output = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .args([link, original])
+            .output()
+            .expect("cmd");
+        assert!(output.status.success(), "{output:?}");
+    }
+
+    #[test]
+    fn paths_through_linked_directories_are_checked() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let real = dir.path().join("real");
+        let link = dir.path().join("link");
+        let outside = dir.path().join("outside");
+        fs::create_dir_all(real.join("p/adr")).expect("mkdir");
+        fs::write(real.join("p/adr/0001-x.md"), VALID).expect("write");
+        fs::create_dir_all(&outside).expect("mkdir");
+        fs::write(outside.join("0001-x.md"), VALID).expect("write");
+        link_directory(&real, &link);
+        link_directory(&outside, &real.join("p").join("escape"));
+
+        let linked_doc = link.join("p/adr/0001-x.md");
+        let parse = |argv: &[&str]| {
+            let words = ["madrguard", "check"]
+                .into_iter()
+                .chain(argv.iter().copied());
+            match Cli::try_parse_from(words).expect("valid syntax").command {
+                Command::Check(args) => args,
+                other => panic!("not `check`: {other:?}"),
+            }
+        };
+        let doc_str = linked_doc.to_str().expect("UTF-8");
+
+        // Explicit `--root` with path through link.
+        let req = resolve(&parse(&["--root", "p", doc_str]), &real, Untouchable).expect("checked");
+        let keys: Vec<&str> = req.inputs.files.keys().map(RelPath::as_str).collect();
+        assert_eq!(keys, ["adr/0001-x.md"]);
+
+        // Implicit root (`cwd = real`) with path through link.
+        let req = resolve(&parse(&[doc_str]), &real, Untouchable).expect("checked");
+        let keys: Vec<&str> = req.inputs.files.keys().map(RelPath::as_str).collect();
+        assert_eq!(keys, ["p/adr/0001-x.md"]);
+
+        // `--stdin-filename` through link (file does not exist on disk).
+        let new_doc = link.join("p/adr/0002-y.md");
+        let new_str = new_doc.to_str().expect("UTF-8");
+        let req = resolve(
+            &parse(&["-", "--root", "p", "--stdin-filename", new_str]),
+            &real,
+            VALID.as_bytes(),
+        )
+        .expect("stdin checked");
+        let keys: Vec<&str> = req.inputs.buffers.keys().map(RelPath::as_str).collect();
+        assert_eq!(keys, ["adr/0002-y.md"]);
+
+        // Link inside the project pointing outside it must still be rejected.
+        let escaped = resolve(
+            &parse(&["--root", "p", "p/escape/0001-x.md"]),
+            &real,
+            Untouchable,
+        );
+        assert!(
+            matches!(escaped, Err(CliError::Usage(ref m)) if m.contains("outside the project root")),
+            "{escaped:?}"
+        );
+    }
 }
