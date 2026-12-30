@@ -117,14 +117,16 @@ Output:
           never overwritten.
 
   -q, --quiet
-          Print only findings: no summary or progress messages
+          Print only findings: no summary or progress messages.
+
+          Errors are still shown. Cannot be used with `--verbose`.
 
   -v, --verbose
           Show the settings of the run and the skipped checks.
 
           Shows on stderr the project root, the configuration file, the number of active rules and
-          whether external links are checked, unless `--quiet` is given. Also lists checks that
-          could not be performed (human format).
+          whether external links are checked. Also lists checks that could not be performed (human
+          format). Cannot be used with `--quiet`.
 
 Examples:
   madrguard check docs/decisions

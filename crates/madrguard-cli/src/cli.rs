@@ -253,14 +253,16 @@ pub struct CheckArgs {
     pub force: bool,
 
     /// Print only findings: no summary or progress messages.
-    #[arg(long, short = 'q', help_heading = "Output")]
+    ///
+    /// Errors are still shown. Cannot be used with `--verbose`.
+    #[arg(long, short = 'q', conflicts_with = "verbose", help_heading = "Output")]
     pub quiet: bool,
 
     /// Show the settings of the run and the skipped checks.
     ///
     /// Shows on stderr the project root, the configuration file, the number of
-    /// active rules and whether external links are checked, unless `--quiet` is
-    /// given. Also lists checks that could not be performed (human format).
+    /// active rules and whether external links are checked. Also lists checks that
+    /// could not be performed (human format). Cannot be used with `--quiet`.
     #[arg(long, short = 'v', help_heading = "Output")]
     pub verbose: bool,
 }
