@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use madrguard_core::diagnostics::OperationalFailure;
 use madrguard_core::{Fix, RelPath, Report, Workspace, apply_fixes};
+use madrguard_fs::display::{on_one_line, show};
 use madrguard_fs::load::Inputs;
 use madrguard_fs::project;
 
@@ -248,7 +249,8 @@ impl Fixes {
         for failure in &self.not_analyzed {
             let path = failure.path.as_ref().map(|path| self.show(path) + ": ");
             let path = path.unwrap_or_default();
-            lines.push(format!("not analyzed: {path}{}", failure.message));
+            let message = on_one_line(&failure.message);
+            lines.push(format!("not analyzed: {path}{message}"));
         }
         if !lines.is_empty() {
             text.push(':');
@@ -262,7 +264,7 @@ impl Fixes {
 
     /// A path as in the other error messages.
     fn show(&self, path: &RelPath) -> String {
-        format!("`{}`", project::to_abs(&self.root, path).display())
+        format!("`{}`", show(&project::to_abs(&self.root, path)))
     }
 }
 

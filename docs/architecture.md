@@ -710,6 +710,7 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `cli` | `clap` definitions for `check`, `rules`, `explain` and `lsp` |
 | `project` (fs) | Configuration discovery (`madrguard.toml` upward from each path, or `--config`), root resolution (`--root`), check that all paths of a run share both, compared by resolved path, conversion between native paths and `RelPath` |
 | `load` (fs) | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
+| `display` (fs) | Paths and foreign text for messages and reports: control characters and the commands of GitHub Actions (`##[`, and `::` at the start of a line) are escaped, so that a name cannot start a line, reach the terminal as an escape sequence or create an annotation. Every path in an error, a warning, or the human and errorformat reports goes through it, and so does text from the configuration in errors of the CLI; errors of the TOML parser keep their own lines. `FsError` also carries the unchanged message, which the language server shows in the editor |
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
 | `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
 | `commands::check` | The phases of `check`, see below, and its exit code |
@@ -1037,7 +1038,9 @@ flowchart TB
   the report schema.
 * The human, GitHub Actions and errorformat renderers read the `Report`
   directly (the human renderer also uses `Counts` for its summary). They are
-  pure functions from report to string.
+  pure functions from report to string. The human and errorformat renderers
+  escape control characters and commands of GitHub Actions in paths and texts with `madrguard_fs::display`;
+  the other formats have an escaping of their own.
 
 ## Extension points
 

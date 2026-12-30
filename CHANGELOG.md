@@ -58,6 +58,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check` no longer claims that a path argument or `--stdin-filename` is outside
   the project root if its part below the root is not valid UTF-8, but names this
   cause. The exit code is still 2.
+- Names of files and directories, ADRs and `madrguard.toml` can no longer bring
+  control characters or commands of GitHub Actions, such as false annotations,
+  into these outputs, in which they are now printed escaped:
+  - Errors, warnings and the lines of `--verbose`, with names, text from the
+    configuration, and rules named on the command line, also for `rules` and
+    `explain`.
+  - The formats `human` and `errorformat` of `check`, with names and text quoted
+    from an ADR, such as a heading, a link target or the source line.
+
+  Escaped are control characters, for example as `\n` or `\u{1b}`; `##[` as
+  `##\u{5b}`; and `::` at the start of a line as `\u{3a}:`. Tabs stay, except in
+  names, and `errorformat` still shows a line break in a message as a space. TOML
+  errors keep their lines, but if an invalid `pattern` contains a control
+  character other than a tab, or starts with `::`, its description is now on one
+  line.
+
+  Findings, exit codes and all other output are unchanged. This includes the
+  formats `json`, `sarif`, `gitlab` and `github-actions`: a job that prints a JSON,
+  SARIF or GitLab report into its log still prints `##[` from an ADR or a name.
+  Error messages about unknown command-line options also still show them as given.
 
 ## [0.4.0] - 2026-12-30
 

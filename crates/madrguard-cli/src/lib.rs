@@ -68,7 +68,7 @@ impl From<FsError> for CliError {
     fn from(error: FsError) -> Self {
         match error {
             FsError::Path(message) => CliError::Usage(message),
-            FsError::Config { message, .. } => CliError::Config(message),
+            FsError::Config { shown, .. } => CliError::Config(shown),
             FsError::Io(message) => CliError::Io(message),
         }
     }

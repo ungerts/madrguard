@@ -16,6 +16,7 @@ use madrguard_core::{
     Analysis, CalendarDate, Linter, RelPath, ResourceResults, Severity, Workspace,
 };
 use madrguard_fs::current_date;
+use madrguard_fs::display::{config_error, on_one_line, show};
 use madrguard_fs::load::{self, Inputs};
 use madrguard_fs::project::{self, Project};
 
@@ -178,8 +179,8 @@ fn configure(args: &CheckArgs, project: &Project) -> Result<Linter, CliError> {
     if let Some(network) = args.link_checks() {
         config.links.network = network;
     }
-    let linter =
-        Linter::new(config).map_err(|e| CliError::Config(selection::name_option(e).to_string()))?;
+    let linter = Linter::new(config)
+        .map_err(|e| CliError::Config(config_error(&selection::name_option(e))))?;
     // Part of validating the configuration, so before any input is read.
     selection::require_active_rule(args, project, &linter)?;
     Ok(linter)
@@ -189,7 +190,7 @@ fn configure(args: &CheckArgs, project: &Project) -> Result<Linter, CliError> {
 fn describe_context(project: &Project, linter: &Linter) -> String {
     let configuration = project.config_path.as_ref().map_or_else(
         || "built-in defaults".to_owned(),
-        |path| format!("`{}`", on_one_line(path)),
+        |path| format!("`{}`", show(path)),
     );
     let rules = linter.rules();
     let links = if !linter.config().links.network {
@@ -202,23 +203,9 @@ fn describe_context(project: &Project, linter: &Linter) -> String {
     format!(
         "Project root: `{}`\nConfiguration: {configuration}\nActive rules: {}\n\
          External links: {links}",
-        on_one_line(&project.root),
+        show(&project.root),
         rules.len()
     )
-}
-
-/// `path` with escaped control characters: a line break in a name must not
-/// start a new line, which GitHub Actions could take for a command.
-fn on_one_line(path: &Path) -> String {
-    let mut line = String::new();
-    for c in path.display().to_string().chars() {
-        if c.is_control() {
-            line.extend(c.escape_default());
-        } else {
-            line.push(c);
-        }
-    }
-    line
 }
 
 /// Adds the document from stdin to the inputs.
@@ -264,12 +251,12 @@ fn require_inputs(args: &CheckArgs, project: &Project, inputs: &Inputs) -> Resul
     if !args.allow_empty {
         let config = project.config_path.as_ref().map_or_else(
             || "built-in defaults".to_owned(),
-            |p| format!("`{}`", p.display()),
+            |p| format!("`{}`", show(p)),
         );
         return Err(CliError::Usage(format!(
             "no ADR files found to check (project root `{}`, configuration {config}); \
              check the paths, `files.include` and `files.formats`, or pass --allow-empty",
-            project.root.display()
+            show(&project.root)
         )));
     }
     if !args.quiet {
@@ -405,9 +392,10 @@ fn publish(request: &Request, outcome: &Outcome) -> Result<(), CliError> {
     if !render::contains_failures(request.format) {
         // Do not let them go unnoticed.
         for failure in &report.failures {
+            let message = on_one_line(&failure.message);
             match &failure.path {
-                Some(path) => eprintln!("error: {}: {}", ctx.display_path(path), failure.message),
-                None => eprintln!("error: {}", failure.message),
+                Some(path) => eprintln!("error: {}: {message}", ctx.shown_path(path)),
+                None => eprintln!("error: {message}"),
             }
         }
     }
@@ -451,7 +439,8 @@ fn explain_all_skipped(analysis: &Analysis, no_check_links: bool) -> String {
             1 => ", and 1 more reason".to_owned(),
             n => format!(", and {n} more reasons"),
         };
-        causes.push(format!("{} skipped ({}{more})", join(rules), first.reason));
+        let reason = on_one_line(&first.reason);
+        causes.push(format!("{} skipped ({reason}{more})", join(rules)));
     }
     if !analysis.unvalidated.is_empty() {
         let reason = if no_check_links {

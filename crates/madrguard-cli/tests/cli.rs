@@ -3638,6 +3638,250 @@ fn verbose_works_if_nobody_reads_stderr() {
     assert_eq!(fixed, VALID);
 }
 
+/// A name must neither start a line, which GitHub Actions could take for a
+/// command, nor reach the terminal as an escape sequence. Windows permits no
+/// such names.
+#[cfg(unix)]
+#[test]
+fn control_characters_in_names_are_escaped() {
+    const NAME: &str = "a\n::error::b\r\u{1b}[31m";
+    const SHOWN: &str = r"a\n::error::b\r\u{1b}[31m";
+
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[
+        (&format!("{NAME}/adr/0001-x.md"), "# A\n\n# B\n"),
+        (&format!("{NAME}/broken/0001-x.md"), &fixable),
+        (&format!("{NAME}/none/notes.txt"), ""),
+        (&format!("{NAME}/wrong.toml"), "[lint]\nx = 1\n"),
+        ("names/0001-x.md", VALID),
+        (&format!("names/0001-{NAME}.md"), VALID),
+    ]);
+    fs::write(dir.path().join(NAME).join("broken/0002-y.md"), [0xff]).expect("write");
+    let check = |args: &[&str], code: i32| {
+        let args: Vec<String> = args.iter().map(|arg| arg.replace("NAME", NAME)).collect();
+        let output = madrguard(dir.path()).arg("check").args(&args).output();
+        let output = output.expect("run");
+        assert_eq!(output.status.code(), Some(code), "{args:?}");
+        let text = |bytes| String::from_utf8(bytes).expect("UTF-8");
+        (text(output.stdout), text(output.stderr))
+    };
+    let assert_escaped = |text: &str| {
+        assert!(text.contains(SHOWN), "{text}");
+        assert!(!text.contains(['\r', '\u{1b}']), "{text}");
+        assert!(!text.lines().any(|l| l.starts_with("::")), "{text}");
+    };
+
+    // Errors.
+    for args in [
+        &["NAME/none", "--root", "NAME"][..],
+        &["NAME/missing"],
+        &["NAME/adr", "--root", "names"],
+        &["names", "--root", "NAME/missing"],
+        &["names", "--config", "NAME/missing.toml"],
+        &["names", "--config", "NAME/wrong.toml"],
+        &["names", "--output", "NAME"],
+        &["names", "--output", "NAME/missing/report"],
+    ] {
+        let (stdout, stderr) = check(args, 2);
+        assert_eq!(stdout, "", "{args:?}");
+        assert_escaped(&stderr);
+        // Only the error of the TOML parser has more lines.
+        let lines = if args.contains(&"NAME/wrong.toml") {
+            5
+        } else {
+            1
+        };
+        assert_eq!(stderr.lines().count(), lines, "{args:?}: {stderr}");
+    }
+
+    // Reports: the path of a finding, and names in messages.
+    for (format, separator) in [("human", ""), ("errorformat", ": ")] {
+        let finding = ["NAME/adr", "--select", "MG109", "--format", format];
+        let (stdout, _) = check(&finding, 1);
+        assert_escaped(&stdout);
+        let expected = format!("{SHOWN}/adr/0001-x.md:3:1: error{separator}[MG109] `B` is");
+        assert!(stdout.starts_with(&expected), "{stdout}");
+        let (stdout, _) = check(&["names", "--select", "MG5", "--format", format], 1);
+        assert!(stdout.contains("0001 is already used by"), "{stdout}");
+        assert_escaped(&stdout);
+    }
+    // Formats with an escaping of their own keep the name.
+    let (stdout, _) = check(&["NAME/adr", "--select", "MG109", "-f", "json"], 1);
+    let report: serde_json::Value = serde_json::from_str(&stdout).expect("JSON");
+    let path = &report["diagnostics"][0]["location"]["path"];
+    assert_eq!(*path, format!("{NAME}/adr/0001-x.md"));
+    let (stdout, _) = check(&["NAME/adr", "--select", "MG109", "-f", "github"], 1);
+    let expected = "::error file=a%0A%3A%3Aerror%3A%3Ab%0D\u{1b}[31m/adr/0001-x.md,line=3,";
+    assert!(stdout.starts_with(expected), "{stdout}");
+
+    // Files are found and written under their real names.
+    let args = ["NAME/broken", "--select", "MG401", "-f", "gitlab", "--fix"];
+    let (_, stderr) = check(&[&args[..], &["-o", "NAME/report"]].concat(), 2);
+    assert_escaped(&stderr);
+    assert!(stderr.contains("\n  fixed: `"), "{stderr}");
+    assert!(stderr.contains("\n  not analyzed: `"), "{stderr}");
+    let read = |file: &str| fs::read_to_string(dir.path().join(NAME).join(file)).expect("read");
+    assert_eq!(read("broken/0001-x.md").matches("\n* ").count(), 2);
+    assert_eq!(read("report"), "[]\n");
+}
+
+/// The same for the text of documents. Tabs stay, and so does the position of the
+/// marker below the excerpt.
+#[test]
+fn control_characters_in_documents_are_escaped() {
+    let text = "# A\n\n# B\u{1b}[31m\r::error::c\n\n\t\u{1b}x\t[l](gone%0A::error::d)\n";
+    let dir = project(&[("adr/0001-x.md", &text.replace("\n\n\t", "\n\nx\t"))]);
+    let check = |format: &str| {
+        let output = madrguard(dir.path())
+            .args(["check", "adr", "--select", "MG109,MG301", "-f", format])
+            .assert()
+            .code(1)
+            .get_output()
+            .stdout
+            .clone();
+        String::from_utf8(output).expect("UTF-8")
+    };
+    let human = check("human");
+    for expected in [
+        "[MG109] `B\\u{1b}[31m` is a second",
+        "\n3 | # B\\u{1b}[31m\\r::error::c\n",
+        "(resolved as `adr/gone\\n::error::d`)\n",
+        "\n5 | x\t\\u{1b}x\t[l](gone%0A::error::d)\n  |  \t       \t^^^^^^^^^^^^^^^^^^^^^^\n",
+    ] {
+        assert!(human.contains(expected), "{expected}: {human}");
+    }
+    let errorformat = check("errorformat");
+    assert_eq!(errorformat.lines().count(), 2, "{errorformat}");
+    for report in [human, errorformat] {
+        assert!(!report.contains(['\r', '\u{1b}']), "{report}");
+    }
+}
+
+/// The same for the configuration and for quoted arguments. The error of the TOML
+/// parser keeps its lines.
+#[test]
+fn control_characters_in_configurations_are_escaped() {
+    let dir = project(&[
+        ("adr/0001-x.md", VALID),
+        ("toml", "\"a\\n ::error::b\\u001b\" = 1\n"),
+        ("select", "lint.select = [\"a\\n::error::b\\u001b\"]\n"),
+        (
+            "severity",
+            "severity.\"a\\n::error::b\\u001b\" = \"error\"\n",
+        ),
+        ("glob", "files.include = [\"{\\n::error::b\\u001b\"]\n"),
+    ]);
+    const VALUE: &str = "a\n::error::b\u{1b}";
+    const SHOWN: &str = r"a\n::error::b\u{1b}";
+    for (args, expected, lines) in [
+        (
+            &["check", "adr", "--config", "toml"][..],
+            r"a\n ::error::b\u{1b}",
+            5,
+        ),
+        (&["check", "adr", "--config", "select"], SHOWN, 1),
+        (&["check", "adr", "--config", "severity"], SHOWN, 1),
+        (
+            &["check", "adr", "--config", "glob"],
+            r"{\n::error::b\u{1b}",
+            1,
+        ),
+        (&["check", "adr", "--select", VALUE], SHOWN, 1),
+        (&["check", "adr", "--ignore", VALUE], SHOWN, 1),
+        (&["rules", VALUE], SHOWN, 1),
+        (&["explain", VALUE], SHOWN, 1),
+    ] {
+        let assert = madrguard(dir.path()).args(args).assert().code(2);
+        let stderr = String::from_utf8(assert.get_output().stderr.clone()).expect("UTF-8");
+        assert!(stderr.contains(expected), "{args:?}: {stderr}");
+        assert_eq!(stderr.lines().count(), lines, "{args:?}: {stderr}");
+        assert!(!stderr.contains('\u{1b}'), "{args:?}: {stderr}");
+    }
+}
+
+/// Windows permits no colon in names.
+#[cfg(unix)]
+#[test]
+fn commands_in_names_are_escaped() {
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL");
+    let dir = project(&[
+        ("::error::a/0001-##[error]x.md", &fixable),
+        (" ::error::b/0001-x.md", &fixable),
+    ]);
+    fs::write(dir.path().join("::error::a/0002-y.md"), [0xff]).expect("write");
+    let check = |args: &[&str]| {
+        let assert = madrguard(dir.path()).arg("check").args(args).assert();
+        let output = assert.code(2).get_output().clone();
+        let text = |bytes| String::from_utf8(bytes).expect("UTF-8");
+        (text(output.stdout), text(output.stderr))
+    };
+    for format in ["human", "errorformat"] {
+        let args = [".", "--select", "MG303,MG401,MG5", "-v", "-f", format];
+        let (stdout, stderr) = check(&args);
+        for text in [&stdout, &stderr] {
+            assert!(!text.contains("##["), "{text}");
+            assert!(
+                !text.lines().any(|l| l.trim_start().starts_with("::")),
+                "{text}"
+            );
+        }
+        for expected in [
+            "\\u{3a}:error::a/0001-##\\u{5b}error]x.md:14:1: ",
+            " \\u{3a}:error::b/0001-x.md:14:1: ",
+            "\\u{3a}:error::a/0002-y.md:",
+        ] {
+            assert!(stdout.contains(expected), "{expected}: {stdout}");
+        }
+    }
+    let (_, stderr) = check(&["##[error]c"]);
+    assert!(
+        stderr.contains(r"/##\u{5b}error]c` does not exist"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn commands_in_documents_and_configurations_are_escaped() {
+    let dir = project(&[
+        (
+            "adr/0001-x.md",
+            "# A\n\nx ##[ [l](c.md##[a) ##[ [m](a::b.md) # [x] #[y] ## [z]\n",
+        ),
+        ("toml", "\"##[error]b\" = 1\n"),
+        ("select", "lint.select = [\"##[error]b\"]\n"),
+    ]);
+    let run = |args: &[&str], code: i32| {
+        let output = madrguard(dir.path()).args(args).assert().code(code);
+        let output = output.get_output();
+        String::from_utf8([&output.stdout[..], &output.stderr].concat()).expect("UTF-8")
+    };
+    let links = ["check", "adr", "--select", "MG301", "-f"];
+    let human = run(&[&links[..], &["human"]].concat(), 1);
+    let line = "3 | x ##\\u{5b} [l](c.md##\\u{5b}a) ##\\u{5b} [m](a::b.md) # [x] #[y] ## [z]\n";
+    let (first, second) = (" ".repeat(11), " ".repeat(39));
+    for expected in [
+        format!("{line}  | {first}^^^^^^^^^^^^^^^^^^\n"),
+        format!("{line}  | {second}^^^^^^^^^^^^\n"),
+        "target `a::b.md`".to_owned(),
+    ] {
+        assert!(human.contains(&expected), "{expected}: {human}");
+    }
+    let errorformat = run(&[&links[..], &["errorformat"]].concat(), 1);
+    for text in [
+        human,
+        errorformat,
+        run(&["check", "adr", "--config", "toml"], 2),
+        run(&["check", "adr", "--config", "select"], 2),
+        run(&["rules", "##[error]b"], 2),
+        run(&["explain", "##[error]b"], 2),
+    ] {
+        assert!(text.contains(r"##\u{5b}"), "{text}");
+        assert!(!text.contains("##["), "{text}");
+    }
+    let json = run(&[&links[..], &["json"]].concat(), 1);
+    assert!(json.contains("link target `c.md##[a`"), "{json}");
+}
+
 /// Path arguments that are not valid UTF-8.
 #[cfg(unix)]
 mod non_utf8_paths {

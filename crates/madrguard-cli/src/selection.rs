@@ -3,6 +3,7 @@
 
 use madrguard_core::Linter;
 use madrguard_core::config::{ConfigError, LintConfig, cancelled_selectors};
+use madrguard_fs::display::{config_error, show, text_on_one_line};
 use madrguard_fs::project::Project;
 
 use crate::CliError;
@@ -46,11 +47,11 @@ pub(crate) fn require_active_rule(
     let lint = &linter.config().lint;
     let cancelled = cancelled_selectors(linter.config()).map_err(|e| {
         // Unreachable: `Linter::new` has validated the selectors.
-        CliError::Config(e.to_string())
+        CliError::Config(config_error(&e))
     })?;
     let file = project.config_path.as_ref().map_or_else(
         || "the configuration".to_owned(),
-        |p| format!("`{}`", p.display()),
+        |p| format!("`{}`", show(p)),
     );
     // Names the given entries of `lint.ignore` by their origin.
     let ignores = |indexes: &[usize]| {
@@ -73,7 +74,7 @@ pub(crate) fn require_active_rule(
             for entry in &cancelled {
                 eprintln!(
                     "warning: `--select {}` has no effect: cancelled by {}",
-                    lint.select[entry.select].trim(),
+                    text_on_one_line(lint.select[entry.select].trim()),
                     ignores(&entry.ignored_by)
                 );
             }
@@ -107,5 +108,5 @@ pub(crate) fn require_active_rule(
 
 fn join<'a>(selectors: impl IntoIterator<Item = &'a String>) -> String {
     let selectors: Vec<&str> = selectors.into_iter().map(|s| s.trim()).collect();
-    selectors.join(",")
+    text_on_one_line(&selectors.join(","))
 }
