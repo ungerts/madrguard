@@ -13,7 +13,10 @@ mod selector;
 pub use limits::Limits;
 pub use policy::{FieldPolicy, FieldType, Pattern, RequiredWhen};
 pub(crate) use selector::edit_distance as edit_distance_for_suggestions;
-pub use selector::{CancelledSelector, FileMatcher, cancelled_selectors, resolve_rules};
+pub use selector::{
+    CancelledSelector, FileMatcher, cancelled_selectors, matching_rules, resolve_rules,
+    suggest_rule,
+};
 
 use std::collections::BTreeMap;
 

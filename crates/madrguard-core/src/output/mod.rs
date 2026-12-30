@@ -17,7 +17,7 @@ use serde::Serialize;
 use crate::diagnostics::{Report, Severity};
 use crate::formats::ParsedDocument;
 use crate::model::Adr;
-use crate::rules::{REGISTRY, RuleMeta, Scope};
+use crate::rules::{REGISTRY, Rule, RuleMeta, Scope};
 
 /// Version of the report schema. Incremented on breaking changes.
 pub const REPORT_SCHEMA_VERSION: u32 = 1;
@@ -169,16 +169,21 @@ pub struct RuleEntry {
     pub scope: Scope,
 }
 
+impl RuleEntry {
+    /// Describes a rule.
+    #[must_use]
+    pub fn new(rule: &'static Rule) -> Self {
+        Self {
+            meta: &rule.meta,
+            scope: rule.scope(),
+        }
+    }
+}
+
 /// Metadata of all registered rules, in registry order.
 #[must_use]
 pub fn rule_entries() -> Vec<RuleEntry> {
-    REGISTRY
-        .iter()
-        .map(|r| RuleEntry {
-            meta: &r.meta,
-            scope: r.scope(),
-        })
-        .collect()
+    REGISTRY.iter().copied().map(RuleEntry::new).collect()
 }
 
 #[cfg(test)]

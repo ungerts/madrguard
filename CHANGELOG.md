@@ -24,8 +24,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1.0, how they are retired, and how to keep new rules from failing existing CI
   runs.
 
+- `rules` accepts selectors like `check --select`, separated by spaces or commas:
+  `madrguard rules MG3 missing-title` lists only the matching rules, in every
+  format. A selector that matches no rule ends with exit code 2 and, for a typing
+  error, a suggestion. Without a selector, the output is unchanged.
+
 ### Changed
 
+- Clearer errors for unknown rules; the exit code is still 2. `check` names
+  `--select` or `--ignore` instead of `lint.select` or `lint.ignore` if the
+  option contains the unknown rule; errors in `madrguard.toml` are unchanged.
+  `explain` suggests a rule for typing errors, and for a prefix that matches
+  several rules, such as `MG1`, it points to `madrguard rules MG1`.
 - **Changed behavior:** `check --output -` writes the report to stdout, like
   omitting the option. A file named `-` is no longer created; if you want one,
   pass `--output ./-`. `--force` together with `--output -`, which replaced such a

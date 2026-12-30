@@ -134,8 +134,9 @@ cat draft.md | madrguard check - --root ~/shop --stdin-filename docs/decisions/0
 # Show on stderr which root, configuration and number of rules a run uses
 madrguard check docs/decisions --verbose
 
-# Discover rules
+# Discover rules: all, or by ID, ID prefix or name
 madrguard rules
+madrguard rules MG3 missing-title
 madrguard explain MG108
 ```
 

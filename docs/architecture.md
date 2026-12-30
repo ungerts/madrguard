@@ -714,7 +714,7 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
 | `commands::check` | The phases of `check`, see below, and its exit code |
 | `commands::rules` | `rules` and `explain` |
-| `selection` | Rejects a run without any active rule and names the origin of the conflict; warns about entries of `--select` without effect |
+| `selection` | Names the option that contains an unknown rule; rejects a run without any active rule and names the origin of the conflict; warns about entries of `--select` without effect |
 | `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report to stdout or the file, and decides what happens with targets that cannot be replaced |
 | `staged` | Writes a file completely or not at all: temporary file in the same directory, which then takes the name of the destination |
 | `fix` | The passes of `--fix`: compares each document with what was analyzed, replaces it, and collects the result per file |

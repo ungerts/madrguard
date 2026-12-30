@@ -178,7 +178,8 @@ fn configure(args: &CheckArgs, project: &Project) -> Result<Linter, CliError> {
     if let Some(network) = args.link_checks() {
         config.links.network = network;
     }
-    let linter = Linter::new(config).map_err(|e| CliError::Config(e.to_string()))?;
+    let linter =
+        Linter::new(config).map_err(|e| CliError::Config(selection::name_option(e).to_string()))?;
     // Part of validating the configuration, so before any input is read.
     selection::require_active_rule(args, project, &linter)?;
     Ok(linter)

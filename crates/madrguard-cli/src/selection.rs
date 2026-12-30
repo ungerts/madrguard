@@ -1,11 +1,36 @@
-//! Reports rule selections that cancel each other out.
+//! Reports unknown rules in options and rule selections that cancel each other
+//! out.
 
 use madrguard_core::Linter;
-use madrguard_core::config::{LintConfig, cancelled_selectors};
+use madrguard_core::config::{ConfigError, LintConfig, cancelled_selectors};
 use madrguard_fs::project::Project;
 
 use crate::CliError;
 use crate::cli::CheckArgs;
+
+/// Names the option instead of the TOML key if a rule selector is unknown.
+///
+/// Only for errors that appear after the options were applied: the selectors of
+/// the file were already validated when it was loaded, so an unknown one can
+/// only come from an option.
+pub(crate) fn name_option(error: ConfigError) -> ConfigError {
+    match error {
+        ConfigError::UnknownRule {
+            key,
+            selector,
+            suggestion,
+        } => ConfigError::UnknownRule {
+            key: match key.as_str() {
+                "lint.select" => "--select".to_owned(),
+                "lint.ignore" => "--ignore".to_owned(),
+                _ => key,
+            },
+            selector,
+            suggestion,
+        },
+        other => other,
+    }
+}
 
 /// Rejects a run without any active rule: checking nothing must not look like
 /// a passing check. If other rules remain active, only warns about entries of
