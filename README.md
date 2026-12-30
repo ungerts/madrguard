@@ -553,6 +553,13 @@ Other systems can consume `--format json`, `--format sarif` or
 `--format errorformat`. Network link checking is opt-in so that CI runs are
 deterministic; enable it in a separate, scheduled job if desired.
 
+### Updates
+
+[Stability of the command line](docs/cli-stability.md) says which commands,
+formats and exit codes scripts can rely on. New rules can make a run fail that
+passed before; to avoid that, list the rules by complete ID or name in
+[`select`](docs/cli-stability.md#new-rules-and-your-ci).
+
 ## Design
 
 * [Architecture](docs/architecture.md)
