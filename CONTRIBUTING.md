@@ -118,6 +118,24 @@ output format, read [Stability of the command line](docs/cli-stability.md). It
 says what is promised to users and
 [how to retire a command or option](docs/cli-stability.md#retiring-a-command-or-option).
 
+## Findings outside the current task
+
+This section decides what happens to a problem that you notice while working on
+something else. Reproduce it first and search for an existing issue. The first
+row that applies counts:
+
+| Finding | What to do |
+|---|---|
+| Caused by the current change | Correct it in the same pull request |
+| Security problem | Report it privately, as described in [SECURITY.md](SECURITY.md). Once it may be public, it gets an issue of its own, never a place in a collective issue, however unusual the input is |
+| Wrong results or data loss with ordinary files | An issue of its own, in the current milestone |
+| Needs unusual names, an unusual environment or constructed input | Add it to the collective issue [#136](https://github.com/ungerts/madrguard/issues/136) |
+| Any other bug | An issue of its own, in a later milestone |
+| Idea for an improvement | Mention it in the pull request |
+
+Judge by how ordinary the affected files are, not by how wrong the result is.
+Only the maintainer sets or changes this order and decides on exceptions.
+
 ## Architectural decisions
 
 Consequential decisions are recorded as MADRs in `docs/decisions/` and must
