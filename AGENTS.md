@@ -111,13 +111,19 @@ implement one side of the conflict.
 ## Before finishing
 
 While you work, test only the crate you change (`cargo test -p <crate>`). Before
-you finish, run this once, unless only documentation changed:
+you finish, run this once, unless only documentation changed. Repeat `-p` for
+every crate you changed and every crate that depends on it. Use `--workspace`
+instead if you changed `madrguard-core`, `Cargo.lock`, or any `Cargo.toml` or
+`clippy.toml`, because tests in `madrguard-cli` check these for all crates:
 
 ```shell
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy -p <crate> --all-targets -- -D warnings
+cargo test -p <crate>
 ```
+
+CI checks the whole workspace on every pull request. Name the crates and
+operating systems that you did not check.
 
 Also run what applies:
 
