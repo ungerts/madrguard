@@ -102,17 +102,37 @@ pub fn cancelled_selectors(config: &Config) -> Result<Vec<CancelledSelector>, Co
     Ok(cancelled)
 }
 
-fn matching(selector: &str, key: &str) -> Result<Vec<&'static Rule>, ConfigError> {
+/// The rules that a selector matches, in registry order; none if it is unknown.
+///
+/// See [`resolve_rules`] for what a selector can be.
+#[must_use]
+pub fn matching_rules(selector: &str) -> Vec<&'static Rule> {
     let trimmed = selector.trim();
     let upper = trimmed.to_ascii_uppercase();
-    let rules: Vec<&'static Rule> = REGISTRY
+    REGISTRY
         .iter()
         .copied()
         .filter(|r| {
             r.meta.name == trimmed
                 || (upper.starts_with("MG") && !upper.is_empty() && r.meta.id.starts_with(&upper))
         })
-        .collect();
+        .collect()
+}
+
+/// The name of the rule that an unknown selector probably means, if any.
+#[must_use]
+pub fn suggest_rule(selector: &str) -> Option<&'static str> {
+    REGISTRY
+        .iter()
+        .map(|r| r.meta.name)
+        .map(|name| (edit_distance(name, selector), name))
+        .filter(|(d, _)| *d <= 3)
+        .min()
+        .map(|(_, name)| name)
+}
+
+fn matching(selector: &str, key: &str) -> Result<Vec<&'static Rule>, ConfigError> {
+    let rules = matching_rules(selector);
     if rules.is_empty() {
         Err(unknown(selector, key))
     } else {
@@ -121,17 +141,10 @@ fn matching(selector: &str, key: &str) -> Result<Vec<&'static Rule>, ConfigError
 }
 
 fn unknown(selector: &str, key: &str) -> ConfigError {
-    let suggestion = REGISTRY
-        .iter()
-        .map(|r| r.meta.name)
-        .map(|name| (edit_distance(name, selector), name))
-        .filter(|(d, _)| *d <= 3)
-        .min()
-        .map(|(_, name)| name.to_owned());
     ConfigError::UnknownRule {
         key: key.to_owned(),
         selector: selector.to_owned(),
-        suggestion,
+        suggestion: suggest_rule(selector).map(str::to_owned),
     }
 }
 
@@ -302,6 +315,41 @@ mod tests {
         let mut config = Config::default();
         config.lint.select = vec!["mg101".into()];
         assert_eq!(ids(&config), vec!["MG101"]);
+    }
+
+    #[test]
+    fn matching_rules_follow_the_selector_language() {
+        let ids = |selector| -> Vec<&str> {
+            let rules = matching_rules(selector);
+            rules.iter().map(|r| r.meta.id).collect()
+        };
+        let mg3 = ["MG301", "MG302", "MG303", "MG304", "MG305"];
+        assert_eq!(ids("MG3"), mg3);
+        assert_eq!(ids(" mg3 "), mg3);
+        assert_eq!(ids("MG101"), ["MG101"]);
+        assert_eq!(ids("missing-title"), ["MG101"]);
+        assert_eq!(matching_rules("MG").len(), REGISTRY.len());
+        for unknown in [
+            "",
+            " ",
+            "M",
+            "3",
+            "MG999",
+            "MG1011",
+            "missing",
+            "Missing-Title",
+        ] {
+            assert!(ids(unknown).is_empty(), "{unknown:?}");
+        }
+    }
+
+    #[test]
+    fn suggestions_are_names_of_rules() {
+        assert_eq!(suggest_rule("missing-titel"), Some("missing-title"));
+        assert_eq!(suggest_rule("Missing-Title"), Some("missing-title"));
+        for unknown in ["", "MG", "MG999", "nonsense-word"] {
+            assert_eq!(suggest_rule(unknown), None, "{unknown:?}");
+        }
     }
 
     #[test]

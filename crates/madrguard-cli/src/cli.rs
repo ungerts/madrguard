@@ -45,7 +45,10 @@ pub enum Command {
     /// Check ADR files or directories.
     #[command(after_help = CHECK_EXAMPLES)]
     Check(CheckArgs),
-    /// List all rules.
+    /// List all rules, or those that match the given selectors.
+    #[command(
+        after_help = "Examples:\n  madrguard rules\n  madrguard rules MG3\n  madrguard rules MG1 broken-external-link --format json"
+    )]
     Rules(RulesArgs),
     /// Explain a rule in detail.
     #[command(
@@ -203,6 +206,11 @@ impl CheckArgs {
 /// Arguments of `rules`.
 #[derive(Debug, Args)]
 pub struct RulesArgs {
+    /// Rules to list (IDs, ID prefixes such as MG3, or names), separated by
+    /// spaces or commas [default: all].
+    #[arg(value_name = "SELECTOR", value_delimiter = ',')]
+    pub selectors: Vec<String>,
+
     /// Output format.
     #[arg(long, short = 'f', value_enum, default_value_t = RulesFormat::Human)]
     pub format: RulesFormat,
@@ -211,7 +219,8 @@ pub struct RulesArgs {
 /// Arguments of `explain`.
 #[derive(Debug, Args)]
 pub struct ExplainArgs {
-    /// Rule ID (such as MG101) or name (such as missing-title).
+    /// Rule ID (such as MG101) or name (such as missing-title). To list the
+    /// rules of an ID prefix (such as MG1), use `madrguard rules MG1`.
     pub rule: String,
 }
 
