@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--check-links` is also given, the last of the two wins. If the option leaves
   nothing to check, the error message names it. Without the new option, nothing
   changes.
+- `check --verbose` shows on stderr, for every output format, which project root
+  and configuration file (or built-in defaults) the run uses, how many rules are
+  active and whether external links are checked. stderr is therefore no longer
+  empty with `-v`; stdout, exit codes and runs without `-v` are unchanged, and so
+  are runs with `--quiet --verbose`, which do not show these lines.
 - Documentation: [Stability of the command line](docs/cli-stability.md) says
   which commands, options, exit codes and formats scripts can rely on before
   1.0, how they are retired, and how to keep new rules from failing existing CI

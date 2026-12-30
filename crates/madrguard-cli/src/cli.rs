@@ -175,7 +175,9 @@ pub struct CheckArgs {
     #[arg(long, short = 'q')]
     pub quiet: bool,
 
-    /// Also list checks that could not be performed (human format).
+    /// Show on stderr the project root, the configuration file, the number of
+    /// active rules and whether external links are checked, unless `--quiet` is
+    /// given. Also list checks that could not be performed (human format).
     #[arg(long, short = 'v')]
     pub verbose: bool,
 }

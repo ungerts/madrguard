@@ -8,7 +8,7 @@
 //! [`Outcome::exit_code`] maps the result to the exit code.
 
 use std::collections::BTreeSet;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use madrguard_core::config::LinksConfig;
@@ -81,6 +81,13 @@ fn resolve(args: &CheckArgs, cwd: &Path, stdin: impl Read) -> Result<Request, Cl
         });
     let (project, paths) = locate(args, cwd, stdin_path.as_deref())?;
     let linter = configure(args, &project)?;
+    if args.verbose && !args.quiet {
+        // Before anything else can fail, and on stderr for every format. Unlike
+        // `eprintln!`, it does not panic if nobody reads stderr: these lines are
+        // no reason to lose the report.
+        let context = describe_context(&project, &linter) + "\n";
+        let _ = io::stderr().write_all(context.as_bytes());
+    }
 
     let mut inputs = load::discover(&project.root, &paths, linter.config())?;
     if uses_stdin(args) {
@@ -175,6 +182,42 @@ fn configure(args: &CheckArgs, project: &Project) -> Result<Linter, CliError> {
     // Part of validating the configuration, so before any input is read.
     selection::require_active_rule(args, project, &linter)?;
     Ok(linter)
+}
+
+/// What decides which checks a run performs, for `--verbose`.
+fn describe_context(project: &Project, linter: &Linter) -> String {
+    let configuration = project.config_path.as_ref().map_or_else(
+        || "built-in defaults".to_owned(),
+        |path| format!("`{}`", on_one_line(path)),
+    );
+    let rules = linter.rules();
+    let links = if !linter.config().links.network {
+        "not checked"
+    } else if rules.iter().any(|(rule, _)| rule.meta.requires_network) {
+        "checked"
+    } else {
+        "not checked (enabled, but the rule that checks them is not active)"
+    };
+    format!(
+        "Project root: `{}`\nConfiguration: {configuration}\nActive rules: {}\n\
+         External links: {links}",
+        on_one_line(&project.root),
+        rules.len()
+    )
+}
+
+/// `path` with escaped control characters: a line break in a name must not
+/// start a new line, which GitHub Actions could take for a command.
+fn on_one_line(path: &Path) -> String {
+    let mut line = String::new();
+    for c in path.display().to_string().chars() {
+        if c.is_control() {
+            line.extend(c.escape_default());
+        } else {
+            line.push(c);
+        }
+    }
+    line
 }
 
 /// Adds the document from stdin to the inputs.
@@ -587,6 +630,58 @@ mod tests {
         assert_eq!(config.lint.ignore, ["MG101", "MG401"]);
         assert_eq!(changed.fail_on(), Severity::Info);
         assert!(config.links.network);
+    }
+
+    #[test]
+    fn the_context_describes_the_effective_configuration() {
+        let dir = project(&[
+            ("adr/0001-x.md", VALID),
+            ("network.toml", "[links]\nnetwork = true\n"),
+        ]);
+        let inactive = "not checked (enabled, but the rule that checks them is not active)";
+        for (options, rules, links) in [
+            ("--select MG101,MG305", 2, "not checked"),
+            ("--select MG101,MG305 --check-links", 2, "checked"),
+            ("--select MG101 --check-links", 1, inactive),
+            (
+                "--select MG101,MG305 --ignore MG305 --check-links",
+                1,
+                inactive,
+            ),
+            ("--select MG101,MG305 --config network.toml", 2, "checked"),
+            (
+                "--select MG305 --config network.toml --no-check-links",
+                1,
+                "not checked",
+            ),
+            // Counted although no YADR document can be checked.
+            ("--select MG101,yadr-syntax", 2, "not checked"),
+        ] {
+            let request = request(&dir, &format!("adr {options}"));
+            let context = describe_context(&request.project, &request.linter);
+            let expected = format!("\nActive rules: {rules}\nExternal links: {links}");
+            assert!(context.ends_with(&expected), "{options}: {context}");
+        }
+    }
+
+    #[test]
+    fn paths_in_the_context_cannot_start_a_line() {
+        let project = Project {
+            root: PathBuf::from("a\n::error::b"),
+            config: madrguard_core::Config::default(),
+            config_path: Some(PathBuf::from("c\r\u{1b}\u{85}é.toml")),
+        };
+        let linter = Linter::new(project.config.clone()).expect("valid");
+        let context = describe_context(&project, &linter);
+        let paths: Vec<&str> = context.lines().take(2).collect();
+        assert_eq!(
+            paths,
+            [
+                r"Project root: `a\n::error::b`",
+                r"Configuration: `c\r\u{1b}\u{85}é.toml`"
+            ]
+        );
+        assert_eq!(context.lines().count(), 4);
     }
 
     #[test]

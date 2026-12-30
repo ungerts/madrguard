@@ -724,7 +724,7 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 
 | Phase | Steps below | Side effects |
 |---|---|---|
-| `resolve`: arguments to a validated `Request` | 1, 2 | Reads the disk and stdin, prints warnings; changes nothing |
+| `resolve`: arguments to a validated `Request` | 1, 2 | Reads the disk and stdin, prints warnings and the context for `--verbose`; changes nothing |
 | `execute`: `Request` to `Outcome` | 3, 4 | Writes fixes, uses the network if enabled |
 | `publish`: shows the `Outcome` | 5, 6 | Writes the report, and to stderr what the report cannot express |
 
