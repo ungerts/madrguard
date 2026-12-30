@@ -135,7 +135,10 @@ byte order mark, which fails a test. Run `wasm-pack test` from a path without
 
 Never weaken a test, lint or snapshot to make a check pass. Compare the diff
 with the acceptance criteria and the ADRs you read. Report which checks passed,
-failed or were not run, and unrelated problems you found but did not fix.
+failed or were not run, and unrelated problems you found but did not fix,
+classified as in "Findings outside the current task" in `CONTRIBUTING.md`. A
+security problem that is not public yet belongs only in your report, never in a
+commit, issue or pull request.
 
 Do not commit, push, publish or change issues without explicit permission.
 Exception: the agent `implementer` (`.claude/agents/implementer.md`) may commit
