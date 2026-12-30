@@ -42,6 +42,33 @@ fn gitlab_output() {
     insta::assert_snapshot!(String::from_utf8_lossy(&output.stdout));
 }
 
+/// Checks that every result refers to its own rule, then masks the parts of a
+/// SARIF run that change with every new rule: the rule indexes and the rules.
+fn mask_rules(run: &mut serde_json::Value) {
+    let rules = run["tool"]["driver"]["rules"].take();
+    let rules = rules.as_array().expect("`rules` is an array");
+    assert!(!rules.is_empty(), "the list of rules is empty");
+    for result in run["results"].as_array_mut().expect("results") {
+        let id = result["ruleId"].as_str().expect("`ruleId` is a string");
+        let index = result.get("ruleIndex");
+        let rule = index
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|i| rules.get(usize::try_from(i).ok()?))
+            .unwrap_or_else(|| {
+                panic!(
+                    "result for {id}: `ruleIndex` is {index:?}, not an index into {} rules",
+                    rules.len()
+                )
+            });
+        assert_eq!(
+            rule["id"], id,
+            "result for {id}: `ruleIndex` {index:?} refers to another rule"
+        );
+        result["ruleIndex"] = "[index]".into();
+    }
+    run["tool"]["driver"]["rules"] = "[rules]".into();
+}
+
 #[test]
 fn sarif_output() {
     let dir = sample_project();
@@ -60,7 +87,6 @@ fn sarif_output() {
     let driver = &mut run["tool"]["driver"];
     driver["version"] = "[version]".into();
     driver["semanticVersion"] = "[version]".into();
-    let rules = driver["rules"].as_array().map_or(0, Vec::len);
-    driver["rules"] = format!("[{rules} rules]").into();
+    mask_rules(run);
     insta::assert_json_snapshot!(sarif);
 }
