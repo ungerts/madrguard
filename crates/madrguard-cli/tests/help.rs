@@ -90,3 +90,25 @@ fn fail_on_rejects_other_values_and_lists_the_valid_ones() {
         assert!(message.contains("error, warning, info"), "{message}");
     }
 }
+
+#[test]
+fn aliases_and_short_options_mean_the_same_as_the_long_spelling() {
+    let parse = |line: &str| {
+        let words = ["madrguard"].into_iter().chain(line.split(' '));
+        format!("{:?}", Cli::try_parse_from(words).expect(line))
+    };
+    for (other, long) in [
+        (
+            "check adr --format github",
+            "check adr --format github-actions",
+        ),
+        ("check adr --fail-on warn", "check adr --fail-on warning"),
+        ("check adr -f sarif", "check adr --format sarif"),
+        ("check adr -o report", "check adr --output report"),
+        ("check adr -q", "check adr --quiet"),
+        ("check adr -v", "check adr --verbose"),
+        ("rules -f json", "rules --format json"),
+    ] {
+        assert_eq!(parse(other), parse(long), "{other}");
+    }
+}

@@ -318,3 +318,16 @@ pub struct LspArgs {
     #[arg(long)]
     pub stdio: bool,
 }
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::Cli;
+
+    /// Finds contradictory definitions, also those that no other test uses.
+    #[test]
+    fn the_definition_is_valid() {
+        Cli::command().debug_assert();
+    }
+}

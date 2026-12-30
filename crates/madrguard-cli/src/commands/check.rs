@@ -851,6 +851,23 @@ mod tests {
     }
 
     #[test]
+    fn an_error_while_files_are_discovered_again_names_the_fixes() {
+        let dir = project(&[("adr/0001-x.md", TRAILING_SPACE)]);
+        let mut request = request(&dir, "adr --fix --select MG402");
+        // As if the directory had disappeared after it was read.
+        request.paths = vec![dir.path().join("gone")];
+        let error = execute(&mut request, &|_| Untouchable).expect_err("no such directory");
+        let message = error.to_string();
+        let (error, files) = message.split_once(":\n").expect("a list of files");
+        assert!(error.contains("gone"), "{message}");
+        assert!(error.ends_with("; 1 fix was already applied"), "{message}");
+        assert!(
+            files.contains("fixed: ") && files.contains("0001-x.md"),
+            "{message}"
+        );
+    }
+
+    #[test]
     fn formats_state_whether_they_contain_failures() {
         let dir = project(&[]);
         fs::create_dir(dir.path().join("adr")).expect("directory");

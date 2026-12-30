@@ -1,10 +1,13 @@
 //! End-to-end tests of the `madrguard` binary.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 
 use assert_cmd::Command;
+use clap::{CommandFactory, ValueEnum};
+use madrguard_cli::cli::{CheckFormat, Cli};
 use predicates::prelude::*;
 use tempfile::TempDir;
 
@@ -1685,6 +1688,39 @@ fn a_report_that_cannot_be_written_tells_about_failed_fixes() {
     );
 }
 
+/// The explanations refer to a report, so they would mislead without one.
+#[test]
+fn a_report_that_cannot_be_written_is_the_only_error() {
+    let dir = project(&[("adr/0001-x.md", VALID), ("report.json", "old")]);
+    fs::write(dir.path().join("adr/0002-y.md"), [0xff]).expect("write");
+    let report = dir.path().join("report.json");
+    let writable = fs::metadata(&report).expect("file").permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&report, read_only).expect("read-only");
+    if fs::OpenOptions::new().write(true).open(&report).is_ok() {
+        eprintln!("not tested: this user may write protected files");
+        return;
+    }
+    // An input that cannot be analyzed, and only skipped checks.
+    let messages = [&["adr"][..], &["adr/0001-x.md", "--select", "MG503"]].map(|args| {
+        let assert = madrguard(dir.path())
+            .args(["check", "-f", "gitlab", "-o", "report.json", "--force"])
+            .args(args)
+            .assert()
+            .code(2)
+            .stdout("");
+        String::from_utf8(assert.get_output().stderr.clone()).expect("UTF-8")
+    });
+    // Windows removes no read-only files.
+    fs::set_permissions(&report, writable).expect("writable");
+    for message in messages {
+        assert!(message.starts_with("error: "), "{message}");
+        assert!(message.contains("report.json"), "{message}");
+        assert_eq!(message.lines().count(), 1, "{message}");
+    }
+}
+
 /// Whether an input that cannot be analyzed needs fixes is unknown.
 #[test]
 fn inputs_that_cannot_be_analyzed_are_named_after_fixes() {
@@ -2431,6 +2467,43 @@ fn check_links_overrides_a_configuration_that_disables_them() {
         [
             "GET /marker HTTP/1.1",
             "HEAD /ok HTTP/1.1",
+            "HEAD /ok HTTP/1.1"
+        ]
+    );
+}
+
+/// Announces the requests unless `--quiet` is given, and sends them only in the
+/// final analysis, not in the passes of `--fix`.
+#[test]
+fn external_links_are_announced_and_checked_once_after_all_fixes() {
+    let (base, handle) = serve(3);
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL") + &format!("\nSee <{base}/ok>.\n");
+    let dir = project(&[
+        ("adr/0001-x.md", &fixable),
+        (
+            "madrguard.toml",
+            "[links]\nallow_private_hosts = true\nmax_retries = 0\n",
+        ),
+    ]);
+    let fix = |args: &[&str], progress: &'static str| {
+        fs::write(dir.path().join("adr/0001-x.md"), &fixable).expect("write");
+        madrguard(dir.path())
+            .args(["check", "adr", "--check-links", "--fix"])
+            .args(args)
+            .assert()
+            .code(0)
+            .stderr(progress);
+        let fixed = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
+        assert!(fixed.contains("* PostgreSQL"));
+    };
+    fix(&[], "Checking 1 external link...\n");
+    mark(&base);
+    fix(&["--quiet"], "");
+    assert_eq!(
+        handle.join().expect("server"),
+        [
+            "HEAD /ok HTTP/1.1",
+            "GET /marker HTTP/1.1",
             "HEAD /ok HTTP/1.1"
         ]
     );
@@ -3482,6 +3555,84 @@ fn check(dir: &Path, args: &[&str], stdin: &str) -> (Option<i32>, String, String
     )
 }
 
+/// Parses a report and returns the number of findings and of inputs that could
+/// not be analyzed. Fails if stdout contains anything else.
+fn parse_report(format: &str, stdout: &str) -> (usize, usize) {
+    let json = || serde_json::from_str::<serde_json::Value>(stdout).expect("JSON");
+    let count = |value: &serde_json::Value| value.as_array().expect("array").len();
+    match format {
+        "json" => (count(&json()["diagnostics"]), count(&json()["failures"])),
+        "sarif" => {
+            assert_valid_sarif(&json());
+            let run = &json()["runs"][0];
+            let notifications = &run["invocations"][0]["toolExecutionNotifications"];
+            let notifications = notifications.as_array().expect("array");
+            let errors = notifications.iter().filter(|n| n["level"] == "error");
+            (count(&run["results"]), errors.count())
+        }
+        // Has no place for failures.
+        "gitlab" => (gitlab_issues(stdout.as_bytes()).len(), 0),
+        "github-actions" | "errorformat" => {
+            let is_finding = |line: &str| {
+                if format == "errorformat" {
+                    let [_, row, column, severity, message] =
+                        line.splitn(5, ':').collect::<Vec<_>>()[..]
+                    else {
+                        panic!("not a finding: {line}");
+                    };
+                    assert!(row.parse::<u32>().is_ok() && column.parse::<u32>().is_ok());
+                    assert!([" error", " warning", " info"].contains(&severity));
+                    message.starts_with(" [MG")
+                } else {
+                    let command = line.strip_prefix("::").and_then(|l| l.split_once("::"));
+                    let (command, _) = command.expect("a workflow command");
+                    let (level, properties) = command.split_once(' ').expect("properties");
+                    assert!(["error", "warning", "notice"].contains(&level));
+                    properties.contains(",title=MG")
+                }
+            };
+            let findings = stdout.lines().filter(|line| is_finding(line)).count();
+            (findings, stdout.lines().count() - findings)
+        }
+        // For people: the findings come first, and progress is not among them.
+        "human" => {
+            assert!(stdout.starts_with("adr/0001-x.md:"), "{stdout}");
+            assert!(!stdout.contains("Checking"), "{stdout}");
+            let count = |part| stdout.matches(part).count();
+            (count("[MG401]"), count(": failure: "))
+        }
+        other => panic!("no parser for {other}"),
+    }
+}
+
+/// stdout contains only the report, also if an input cannot be analyzed.
+#[test]
+fn every_format_separates_the_report_from_messages() {
+    // The address is refused without a request.
+    let text = VALID.replace("* PostgreSQL", "- PostgreSQL") + "\nSee <http://127.0.0.1:9/x>.\n";
+    let dir = project(&[("adr/0001-x.md", &text)]);
+    fs::write(dir.path().join("adr/0002-y.md"), [0xff]).expect("write");
+    for format in CheckFormat::value_variants() {
+        let format = format.to_possible_value().expect("a value");
+        let format = format.get_name();
+        let (failures, error) = if format == "gitlab" {
+            (0, "error: adr/0002-y.md: file is not valid UTF-8\n")
+        } else {
+            (1, "")
+        };
+        for (quiet, progress) in [
+            (&[][..], "Checking 1 external link...\n"),
+            (&["--quiet"], ""),
+        ] {
+            let args = [&["adr", "--check-links", "-f", format], quiet].concat();
+            let (code, stdout, stderr) = check(dir.path(), &args, "");
+            assert_eq!(code, Some(2), "{args:?}");
+            assert_eq!(stderr, format!("{progress}{error}"), "{args:?}");
+            assert_eq!(parse_report(format, &stdout), (1, failures), "{stdout}");
+        }
+    }
+}
+
 #[test]
 fn a_dash_as_output_is_the_same_as_no_output() {
     const FIXABLE: &str = "# A   \n\n# B\n";
@@ -4155,5 +4306,222 @@ mod non_utf8_paths {
         let findings = report["diagnostics"].as_array().expect("diagnostics");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0]["rule_id"], "MG109");
+    }
+}
+
+/// The invocations in lines of code, each from the program name to the end of
+/// the command. What is piped into the program belongs to the invocation. The
+/// container image counts as the program.
+fn invocations(code: &str) -> Vec<String> {
+    let mut commands: Vec<String> = Vec::new();
+    for line in code.lines().map(str::trim) {
+        match commands.last_mut() {
+            // A long command in a YAML file.
+            Some(command) if line.starts_with("--") => *command += &format!(" {line}"),
+            _ if line.starts_with('#') => {}
+            _ => commands.push(line.to_owned()),
+        }
+    }
+    let program =
+        |word: &&str| *word == "madrguard" || word.starts_with("ghcr.io/ungerts/madrguard:");
+    let invocation = |command: &String| {
+        let words: Vec<&str> = command.split_whitespace().collect();
+        let at = words.iter().position(program)?;
+        let arguments = words[at + 1..].join(" ");
+        let input = match words[..at].last() {
+            Some(&"|") => words[..at].join(" ") + " ",
+            _ => String::new(),
+        };
+        (!arguments.is_empty()).then(|| format!("{input}madrguard {arguments}"))
+    };
+    commands.iter().filter_map(invocation).collect()
+}
+
+/// The invocations in a text, in which `is_code` recognizes lines of code.
+fn invocations_in_text(text: &str, is_code: impl FnMut(&&str) -> bool) -> Vec<String> {
+    let (code, prose): (Vec<&str>, Vec<&str>) = text.lines().partition(is_code);
+    let prose = prose.join(" ");
+    let spans = prose.split('`').skip(1).step_by(2);
+    let spans = spans.filter(|span| span.starts_with("madrguard "));
+    let code = code.into_iter().chain(spans);
+    invocations(&code.collect::<Vec<_>>().join("\n"))
+}
+
+/// The invocations in the README and in the help of all commands, except the
+/// language server, which runs until its editor ends it, and placeholders.
+fn documented_invocations() -> BTreeSet<String> {
+    let readme = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md");
+    let readme = fs::read_to_string(readme).expect("README");
+    let mut in_block = false;
+    let mut found = invocations_in_text(&readme, |line| {
+        let fence = line.trim_start().starts_with("```");
+        in_block ^= fence;
+        in_block || fence
+    });
+    let cli = Cli::command();
+    for command in std::iter::once(&cli).chain(cli.get_subcommands()) {
+        let arguments = command.get_arguments();
+        let texts = arguments.flat_map(|a| [a.get_help(), a.get_long_help()]);
+        let texts = texts.chain([
+            command.get_about(),
+            command.get_long_about(),
+            command.get_after_help(),
+            command.get_after_long_help(),
+        ]);
+        for text in texts.flatten() {
+            let text = text.to_string();
+            found.extend(invocations_in_text(&text, |line| line.starts_with("  ")));
+        }
+    }
+    found.retain(|line| line != "madrguard lsp" && !line.contains('<'));
+    found.into_iter().collect()
+}
+
+/// Every documented invocation with its exit code in the project of
+/// `documented_invocations_have_the_expected_exit_codes`.
+const DOCUMENTED: &[(&str, i32)] = &[
+    ("madrguard check docs/decisions", 1),
+    ("madrguard check docs/decisions/0001-use-rust.md", 1),
+    ("madrguard check docs/decisions/0007-use-rust.md", 1),
+    // Formats and report files.
+    (
+        "madrguard check docs/decisions --format json --output report.json",
+        1,
+    ),
+    ("madrguard check docs/decisions --format github-actions", 1),
+    ("madrguard check docs/decisions --format errorformat", 1),
+    (
+        "madrguard check docs/decisions --format sarif --output madrguard.sarif",
+        1,
+    ),
+    (
+        "madrguard check docs/decisions --format gitlab --output gl-code-quality-report.json",
+        1,
+    ),
+    // The warning is not selected or not severe enough.
+    (
+        "madrguard check docs/decisions --select MG1,MG2 --ignore section-order",
+        0,
+    ),
+    (
+        "madrguard check docs/decisions --select MG1,MG2 --ignore MG113",
+        0,
+    ),
+    ("madrguard check docs/decisions --fail-on error", 0),
+    // The shared configuration sets `fail_on = "error"`.
+    (
+        "madrguard check docs/decisions --config .adr-standards/madrguard.toml --root . --format github-actions",
+        0,
+    ),
+    // A review is due.
+    (
+        "madrguard check docs/decisions --select MG207 --fail-on info",
+        1,
+    ),
+    // The warning can be fixed.
+    ("madrguard check docs/decisions --fix", 0),
+    ("madrguard check docs/decisions --check-links", 1),
+    ("madrguard check docs/decisions --no-check-links", 1),
+    ("madrguard check docs/decisions --verbose", 1),
+    // The draft links to an ADR that only the other project, `shop`, contains.
+    ("cat draft.md | madrguard check -", 0),
+    (
+        "cat draft.md | madrguard check - --stdin-filename docs/decisions/0012-draft.md",
+        1,
+    ),
+    (
+        "cat draft.md | madrguard check - --root ~/shop --stdin-filename docs/decisions/0012-draft.md",
+        0,
+    ),
+    (
+        "cat draft.md | madrguard check - --root ../shop --stdin-filename docs/decisions/0008-draft.md",
+        0,
+    ),
+    (
+        "cat 0007-use-rust.md | madrguard check - --stdin-filename docs/decisions/0007-use-rust.md",
+        1,
+    ),
+    ("madrguard rules", 0),
+    ("madrguard rules MG1", 0),
+    ("madrguard rules MG3", 0),
+    ("madrguard rules MG3 missing-title", 0),
+    ("madrguard rules MG1 broken-external-link --format json", 0),
+    ("madrguard rules --format markdown", 0),
+    ("madrguard explain MG108", 0),
+    ("madrguard explain missing-justification", 0),
+];
+
+/// A new or changed invocation in the README or the help needs an entry.
+#[test]
+fn documented_invocations_are_listed() {
+    let listed: BTreeSet<String> = DOCUMENTED.iter().map(|(l, _)| (*l).to_owned()).collect();
+    let documented = documented_invocations();
+    let difference: Vec<_> = documented.symmetric_difference(&listed).collect();
+    assert!(
+        difference.is_empty(),
+        "only documented or only in DOCUMENTED: {difference:#?}"
+    );
+}
+
+/// Each invocation runs in its own copy of the project `work`, next to `shop`.
+#[test]
+fn documented_invocations_have_the_expected_exit_codes() {
+    // The address is refused without a request.
+    let warning = VALID.replace("* PostgreSQL", "- PostgreSQL").replace(
+        "date: 2024-05-01",
+        "date: 2024-05-01\nreview-date: 2024-06-01",
+    ) + "\nSee <http://127.0.0.1:9/x>.\n";
+    let draft = format!("{VALID}\nSee [Rust](0001-only-in-shop.md).\n");
+    for &(line, expected) in DOCUMENTED {
+        let dir = project(&[
+            ("work/.git/HEAD", ""),
+            // Between 0001 and 0007, numbers are missing.
+            ("work/madrguard.toml", "[lint]\nignore = [\"MG504\"]\n"),
+            ("work/docs/decisions/0001-use-rust.md", &warning),
+            ("work/docs/decisions/0007-use-rust.md", &warning),
+            ("work/draft.md", &draft),
+            ("work/0007-use-rust.md", &warning),
+            (
+                "work/.adr-standards/madrguard.toml",
+                "[lint]\nfail_on = \"error\"\n",
+            ),
+            ("shop/.git/HEAD", ""),
+            ("shop/docs/decisions/0001-only-in-shop.md", VALID),
+        ]);
+        let work = dir.path().join("work");
+        // The work of the shell: the pipe and the home directory.
+        let home = dir.path().to_str().expect("UTF-8");
+        let (input, command) = match line.split_once(" | ") {
+            Some((cat, command)) => {
+                let file = cat.strip_prefix("cat ").expect("cat");
+                (fs::read(work.join(file)).expect("input"), command)
+            }
+            None => (Vec::new(), line),
+        };
+        let args: Vec<String> = command
+            .split(' ')
+            .skip(1)
+            .map(|word| match word.strip_prefix("~/") {
+                Some(rest) => format!("{home}/{rest}"),
+                None => word.to_owned(),
+            })
+            .collect();
+        let run = madrguard(&work).args(&args).write_stdin(input).output();
+        let run = run.expect("run");
+        let [stdout, stderr] = [&run.stdout, &run.stderr].map(|o| String::from_utf8_lossy(o));
+        assert_eq!(
+            run.status.code(),
+            Some(expected),
+            "{line}\n{stdout}{stderr}"
+        );
+        // The report goes to stdout or to the file, everything else to stderr.
+        let has = |option: &str| args.iter().any(|a| a == option);
+        assert_eq!(run.stdout.is_empty(), has("--output"), "{line}");
+        if let Some(option) = args.iter().position(|a| a == "--output") {
+            let report = fs::read(work.join(&args[option + 1])).expect("report");
+            assert!(!report.is_empty(), "{line}");
+        }
+        let messages = has("--verbose") || has("--check-links");
+        assert_eq!(stderr.is_empty(), !messages, "{line}\n{stderr}");
     }
 }
