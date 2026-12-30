@@ -92,7 +92,9 @@ counted test modules as production code and accepted misspelled names.
 * Good, because forbidden dependencies and APIs and violated module rules fail
   locally and in CI.
 * Good, because a failed check prevents the release of programs and container
-  images.
+  images. Exception since 2026-12-30: failed tests on macOS do not, because macOS
+  is supported on a best-effort basis
+  ([#46](https://github.com/ungerts/madrguard/issues/46)).
 * Neutral, because the permitted cycles stay; the code does not change.
 * Bad, because pull requests are only a convention: GitHub prevents neither a
   direct push to `main` nor a merge with failed checks. The gate stops the
@@ -106,7 +108,7 @@ counted test modules as production code and accepted misspelled names.
 |---|---|
 | Permitted dependencies | Test `dependencies` |
 | Forbidden APIs | Clippy; the test `forbidden_apis` checks its configuration |
-| Releases only with passed checks | `release.yml` and `container.yml` call `checks.yml` before they publish |
+| Releases only with passed checks | `release.yml` and `container.yml` call `checks.yml` before they publish; the tests on macOS are in `checks-macos.yml` and hold nothing back |
 | ADRs | `madrguard check docs/decisions` in CI, for their form; review, for their content |
 | Module rules | Test `module_rules` |
 | Pull requests, exceptions | Convention and review only |

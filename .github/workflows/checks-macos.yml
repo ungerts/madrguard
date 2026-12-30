@@ -1,0 +1,41 @@
+name: Checks on macOS
+
+# The tests on macOS, which is supported on a best-effort basis. The workflows
+# that call `checks.yml` call this one too, but no job may need it: a failure
+# makes the run fail, so that it is seen, but does not prevent publishing. For
+# the same reason, these jobs do not use `continue-on-error`, which would let the
+# run pass.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check; the commit that started the workflow by default
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  # Keep the steps equal to those of the job `test` in `checks.yml`.
+  test:
+    name: Test (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy # for the test `forbidden_apis`
+      - uses: Swatinem/rust-cache@v2
+      # Shows all failures of a system at once, not only those of the first crate.
+      - run: cargo test --locked --workspace --no-fail-fast
+      - run: cargo build --locked --workspace --release
+      - name: Lint own ADRs
+        run: cargo run --locked --release -p madrguard-cli -- check docs/decisions

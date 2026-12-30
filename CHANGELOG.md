@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   omitting the option. A file named `-` is no longer created; if you want one,
   pass `--output ./-`. `--force` together with `--output -`, which replaced such a
   file, now ends with exit code 2 before anything is changed.
+- Releases can lack archives for macOS, which is supported on a best-effort
+  basis. If a macOS build fails or is not finished in time, the release appears
+  without its archives, and the release notes name them. Failed tests on macOS no
+  longer hold back a release or the container images. The README lists
+  [what is tested on which platform](README.md#platforms).
 
 ### Fixed
 

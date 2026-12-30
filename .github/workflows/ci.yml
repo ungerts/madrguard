@@ -12,3 +12,15 @@ jobs:
   checks:
     name: Checks
     uses: ./.github/workflows/checks.yml
+
+  macos:
+    name: macOS
+    uses: ./.github/workflows/checks-macos.yml
+
+  # Not in `checks.yml`, which also checks tags that predate these scripts.
+  release-scripts:
+    name: Release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/scripts/test.sh

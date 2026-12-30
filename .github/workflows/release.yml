@@ -4,6 +4,11 @@ name: Release
 # each platform when a version tag is pushed and publishes them, in separate
 # archives, as a GitHub release if all checks pass for the tagged commit.
 # Nothing is published to crates.io.
+#
+# macOS is supported on a best-effort basis: no job may need the jobs `macos` and
+# `build-macos`. The release waits for them for a limited time, leaves out the
+# macOS archives that are missing then, and names them in its notes. A failed
+# macOS job still makes the run fail.
 
 on:
   push:
@@ -19,6 +24,10 @@ jobs:
   checks:
     name: Checks
     uses: ./.github/workflows/checks.yml
+
+  macos:
+    name: macOS
+    uses: ./.github/workflows/checks-macos.yml
 
   tag:
     name: Check tag
@@ -57,16 +66,10 @@ jobs:
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             native: true
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            native: true
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            native: false
     runs-on: ${{ matrix.os }}
-    env:
+    env: &build-env
       ARCHIVE_SUFFIX: ${{ github.ref_name }}-${{ matrix.target }}
-    steps:
+    steps: &build-steps
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -110,6 +113,8 @@ jobs:
             Copy-Item "target/${{ matrix.target }}/release/$program.exe", README.md, LICENSE, CHANGELOG.md $archive
             Compress-Archive -Path $archive -DestinationPath "$archive.zip"
           }
+      # Must stay the last step: the release takes an artifact as proof that the
+      # build and the smoke test passed.
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
@@ -118,24 +123,53 @@ jobs:
             madrguard-server-${{ env.ARCHIVE_SUFFIX }}.*
           if-no-files-found: error
 
+  build-macos:
+    name: Build (${{ matrix.target }})
+    needs: tag
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            native: true
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            native: false
+    runs-on: ${{ matrix.os }}
+    env: *build-env
+    steps: *build-steps
+
   release:
     name: Publish GitHub release
+    # Without `if`, so that each of these has to succeed; see above for macOS.
     needs: [tag, checks, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read # to wait for the macOS jobs
     steps:
       - uses: actions/checkout@v4
+      - name: Wait up to 30 minutes for macOS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          bash .github/scripts/wait-for-jobs.sh 30
+          "macOS / Test (macos-latest)"
+          "Build (aarch64-apple-darwin)"
+          "Build (x86_64-apple-darwin)"
       - uses: actions/download-artifact@v4
         with:
           # The checks upload artifacts too; they are not part of the release.
           pattern: release-*
-          path: dist
-          merge-multiple: true
+          path: artifacts
+      - name: Collect archives
+        run: bash .github/scripts/collect-archives.sh artifacts dist "$GITHUB_REF_NAME" > missing.md
       - name: Checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS
-      - name: Release notes from CHANGELOG.md
+      - name: Release notes from CHANGELOG.md, after missing archives
         env:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |
@@ -143,8 +177,9 @@ jobs:
             $0 ~ "^## \\[" v "\\]" { found = 1; next }
             found && (/^## / || /^\[[^]]+\]: /) { exit }
             found { print }
-          ' CHANGELOG.md > notes.md
-          test -s notes.md
+          ' CHANGELOG.md > changes.md
+          test -s changes.md
+          cat missing.md changes.md > notes.md
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}

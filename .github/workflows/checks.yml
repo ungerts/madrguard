@@ -3,6 +3,7 @@ name: Checks
 # The checks that every commit has to pass. `ci.yml` runs them for `main` and
 # for pull requests; `release.yml` and `container.yml` publish nothing unless
 # they pass for the tagged commit. A check added here applies to all of them.
+# The tests on macOS are in `checks-macos.yml`, because they hold nothing back.
 
 on:
   workflow_call:
@@ -34,12 +35,13 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+  # Keep the steps equal to those in `checks-macos.yml`.
   test:
     name: Test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
