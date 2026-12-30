@@ -126,6 +126,9 @@ before fixes are applied and links are checked. Shell redirects such as
 `> report.json` are not protected: the shell empties the file before madrguard
 starts.
 
+`--output -` writes to stdout, like omitting the option, and cannot be combined
+with `--force`. For a file named `-`, pass `--output ./-`.
+
 The report is written to a temporary file next to its target first, so that the
 target contains a complete report or stays as it was. If writing fails, the run
 ends with exit code 2. A few cases differ from writing the file directly:

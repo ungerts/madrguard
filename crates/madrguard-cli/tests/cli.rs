@@ -3157,3 +3157,260 @@ fn web_service_is_not_part_of_the_cli() {
         .code(2)
         .stderr(predicate::str::contains("unrecognized subcommand"));
 }
+
+/// Exit code, stdout and stderr of `check` with `args`.
+fn check(dir: &Path, args: &[&str], stdin: &str) -> (Option<i32>, String, String) {
+    let mut command = madrguard(dir);
+    let output = command.arg("check").args(args).write_stdin(stdin).output();
+    let output = output.expect("run");
+    (
+        output.status.code(),
+        String::from_utf8(output.stdout).expect("UTF-8"),
+        String::from_utf8(output.stderr).expect("UTF-8"),
+    )
+}
+
+#[test]
+fn a_dash_as_output_is_the_same_as_no_output() {
+    const FIXABLE: &str = "# A   \n\n# B\n";
+    let dir = project(&[("adr/0001-x.md", FIXABLE), ("ok/0001-x.md", VALID)]);
+    fs::create_dir(dir.path().join("broken")).expect("directory");
+    fs::write(dir.path().join("broken/0001-x.md"), b"# \xff").expect("write");
+    // A file with this name is neither read nor written, whether it exists or not.
+    for existing in [None, Some("precious")] {
+        if let Some(text) = existing {
+            fs::write(dir.path().join("-"), text).expect("write");
+        }
+        let before = entries(dir.path());
+        for format in [
+            "human",
+            "json",
+            "github-actions",
+            "errorformat",
+            "sarif",
+            "gitlab",
+        ] {
+            for line in [
+                "adr",
+                "adr --quiet",
+                "adr --verbose",
+                "adr --fix",
+                "adr --fail-on error --select MG402",
+                "ok",
+                "broken",
+                "ok/0001-x.md --select MG503",
+                "- --verbose",
+                "- --stdin-filename adr/0002-y.md",
+            ] {
+                let mut args: Vec<&str> = line.split(' ').collect();
+                args.extend(["--format", format]);
+                let run = |output: &[&str]| {
+                    let document = dir.path().join("adr/0001-x.md");
+                    fs::write(&document, FIXABLE).expect("write");
+                    let result = check(dir.path(), &[&args, output].concat(), FIXABLE);
+                    (result, fs::read_to_string(document).expect("read"))
+                };
+                let expected = run(&[]);
+                for output in [
+                    &["-o", "-"][..],
+                    &["-o-"],
+                    &["--output", "-"],
+                    &["--output=-"],
+                ] {
+                    assert_eq!(run(output), expected, "{args:?} {output:?}");
+                }
+            }
+        }
+        assert_eq!(entries(dir.path()), before);
+        let found = fs::read_to_string(dir.path().join("-")).ok();
+        assert_eq!(found.as_deref(), existing);
+    }
+}
+
+#[test]
+fn force_is_rejected_for_stdout_before_any_side_effect() {
+    let dir = project_with_side_effects();
+    let document = dir.path().join("adr/0001-x.md");
+    let before = fs::read(&document).expect("read");
+    fs::write(dir.path().join("-"), "precious").expect("write");
+    let args = ["adr", "--fix", "--check-links", "--force", "-o", "-"];
+    let (code, stdout, stderr) = check(dir.path(), &args, "");
+    assert_eq!((code, stdout.as_str()), (Some(2), ""));
+    assert_eq!(
+        stderr,
+        "error: --force cannot be used with `--output -`, which means stdout; \
+         for a file named `-`, pass `--output ./-`\n"
+    );
+    assert_eq!(fs::read(&document).expect("read"), before);
+    let file = fs::read_to_string(dir.path().join("-")).expect("read");
+    assert_eq!(file, "precious");
+}
+
+#[test]
+fn a_file_named_dash_needs_a_directory() {
+    let dir = project(&[("adr/0001-x.md", VALID)]);
+    let file = dir.path().join("-");
+    let (_, report, _) = check(dir.path(), &["adr"], "");
+    let run = |args: &[&str]| check(dir.path(), args, "");
+
+    let written = (Some(0), String::new(), String::new());
+    assert_eq!(run(&["adr", "-o", "./-"]), written);
+    assert_eq!(fs::read_to_string(&file).expect("read"), report);
+
+    // The usual rules for files apply.
+    fs::write(&file, "old").expect("write");
+    let (code, _, stderr) = run(&["adr", "-o", "./-"]);
+    assert_eq!(code, Some(2));
+    assert!(stderr.contains("already exists"), "{stderr}");
+    assert_eq!(fs::read_to_string(&file).expect("read"), "old");
+    assert_eq!(run(&["adr", "--force", "-o", "./-"]), written);
+    assert_eq!(fs::read_to_string(&file).expect("read"), report);
+
+    fs::write(&file, "").expect("write");
+    for (args, role) in [
+        (&["./-"][..], "one of the checked documents"),
+        (&["adr", "--config", "./-"], "the active configuration file"),
+    ] {
+        let (code, _, stderr) = run(&[args, &["--force", "-o", "./-"]].concat());
+        assert_eq!(code, Some(2), "{args:?}");
+        assert!(stderr.contains(role), "{args:?}: {stderr}");
+        assert_eq!(fs::read_to_string(&file).expect("read"), "");
+    }
+}
+
+/// Path arguments that are not valid UTF-8.
+#[cfg(unix)]
+mod non_utf8_paths {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    use super::*;
+
+    fn os(bytes: &[u8]) -> &OsStr {
+        OsStr::from_bytes(bytes)
+    }
+
+    fn check(dir: &Path, args: &[&OsStr]) -> (Option<i32>, String, String) {
+        let mut command = madrguard(dir);
+        let output = command.arg("check").args(args).write_stdin(VALID).output();
+        let output = output.expect("run");
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).expect("UTF-8"),
+            String::from_utf8(output.stderr).expect("UTF-8"),
+        )
+    }
+
+    /// Without such a file, because macOS usually refuses to create one.
+    #[test]
+    fn are_rejected_with_a_clear_error() {
+        let dir = project(&[("adr/0001-x.md", VALID)]);
+        let not_utf8 = "0002-\u{fffd}.md` cannot be used: the path below the project root `";
+        let cases: [(&[&[u8]], &str); 8] = [
+            (&[b"adr/0002-\xff.md"], not_utf8),
+            (&[b"adr/0002-\xff.md", b"adr"], not_utf8),
+            (&[b"adr/0002-\xff.md", b"--root", b"."], not_utf8),
+            (&[b"-", b"--stdin-filename", b"adr/0002-\xff.md"], not_utf8),
+            (
+                &[
+                    b"-",
+                    b"--stdin-filename",
+                    b"adr/0002-\xff.md",
+                    b"--root",
+                    b".",
+                ],
+                not_utf8,
+            ),
+            (
+                &[b"adr", b"--config", b"\xff.toml"],
+                "\u{fffd}.toml` does not exist",
+            ),
+            (
+                &[b"adr", b"--root", b"\xff"],
+                "\u{fffd}` is not a directory",
+            ),
+            // The message depends on the system: macOS can refuse the name.
+            (
+                &[b"adr", b"--output", b"\xff/report"],
+                "error: output file `",
+            ),
+        ];
+        let before = entries(dir.path());
+        for (args, expected) in cases {
+            let args: Vec<&OsStr> = args.iter().map(|arg| os(arg)).collect();
+            let (code, stdout, stderr) = check(dir.path(), &args);
+            assert_eq!((code, stdout.as_str()), (Some(2), ""), "{args:?}");
+            assert!(stderr.starts_with("error: "), "{args:?}: {stderr}");
+            assert!(stderr.contains(expected), "{args:?}: {stderr}");
+            assert!(!stderr.contains("outside"), "{args:?}: {stderr}");
+        }
+        assert_eq!(entries(dir.path()), before);
+    }
+
+    /// Only Linux, because macOS usually refuses to create such names.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn existing_files_and_directories_keep_their_names() {
+        let dir = project(&[("adr/0001-x.md", VALID)]);
+        let names = || -> Vec<std::ffi::OsString> {
+            let mut names: Vec<_> = fs::read_dir(dir.path())
+                .expect("directory")
+                .map(|entry| entry.expect("entry").file_name())
+                .collect();
+            names.sort();
+            names
+        };
+        let (_, report, _) = check(dir.path(), &[os(b"adr")]);
+        let target = os(b"report-\xff.txt");
+        let written = (Some(0), String::new(), String::new());
+
+        // The report gets exactly the given name.
+        assert_eq!(check(dir.path(), &[os(b"adr"), os(b"-o"), target]), written);
+        assert_eq!(names(), [os(b".git"), os(b"adr"), target]);
+        let read = || fs::read_to_string(dir.path().join(target)).expect("read");
+        assert_eq!(read(), report);
+        fs::write(dir.path().join(target), "old").expect("write");
+        let (code, _, stderr) = check(dir.path(), &[os(b"adr"), os(b"-o"), target]);
+        assert_eq!(code, Some(2));
+        assert!(stderr.contains("already exists"), "{stderr}");
+        assert_eq!(read(), "old");
+        let args = [os(b"adr"), os(b"--force"), os(b"-o"), target];
+        assert_eq!(check(dir.path(), &args), written);
+        assert_eq!(names(), [os(b".git"), os(b"adr"), target]);
+        assert_eq!(read(), report);
+
+        // An existing document or directory below the root cannot be checked.
+        let project = dir.path().join(os(b"p-\xff"));
+        fs::create_dir_all(project.join("adr")).expect("directory");
+        fs::write(project.join("adr/0001-x.md"), "# A\n\n# B\n").expect("write");
+        fs::write(project.join(os(b"0002-\xff.md")), VALID).expect("write");
+        for path in [
+            &b"p-\xff"[..],
+            b"p-\xff/adr/0001-x.md",
+            b"p-\xff/0002-\xff.md",
+        ] {
+            let (code, stdout, stderr) = check(dir.path(), &[os(path)]);
+            assert_eq!((code, stdout.as_str()), (Some(2), ""), "{path:?}");
+            assert!(stderr.contains("is not valid UTF-8"), "{stderr}");
+        }
+
+        // The root itself and the configuration file can have any name.
+        let config = os(b"config-\xff.toml");
+        fs::write(dir.path().join(config), "[lint]\nselect = [\"MG109\"]\n").expect("write");
+        let args = [
+            os(b"p-\xff/adr"),
+            os(b"--root"),
+            os(b"p-\xff"),
+            os(b"--config"),
+            config,
+            os(b"--format"),
+            os(b"json"),
+        ];
+        let (code, stdout, stderr) = check(dir.path(), &args);
+        assert_eq!((code, stderr.as_str()), (Some(1), ""));
+        let report: serde_json::Value = serde_json::from_str(&stdout).expect("JSON");
+        let findings = report["diagnostics"].as_array().expect("diagnostics");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0]["rule_id"], "MG109");
+    }
+}

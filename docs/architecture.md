@@ -757,7 +757,7 @@ The steps:
 4. Runs the final analysis: builds the workspace, satisfies requirements from
    disk, checks URLs if `links.network` is set, calls `Linter::analyze` and
    adds file read failures to the report.
-5. Renders the report to stdout or `--output`. See
+5. Renders the report to stdout or `--output`, where `-` means stdout. See
    [Writing the report file](#writing-the-report-file). Inputs that could not be
    analyzed go to stderr if the format cannot express them
    (`render::contains_failures`).
