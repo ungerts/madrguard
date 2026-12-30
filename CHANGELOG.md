@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `check --no-check-links` turns the validation of external links (MG305) off for
+  one run, even with `links.network = true` in `madrguard.toml`. If
+  `--check-links` is also given, the last of the two wins. If the option leaves
+  nothing to check, the error message names it. Without the new option, nothing
+  changes.
 - Documentation: [Stability of the command line](docs/cli-stability.md) says
   which commands, options, exit codes and formats scripts can rely on before
   1.0, how they are retired, and how to keep new rules from failing existing CI

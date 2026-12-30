@@ -51,6 +51,8 @@ struct Request {
     today: Option<CalendarDate>,
     fix: bool,
     format: CheckFormat,
+    /// Whether `--no-check-links` turned the link checks off.
+    no_check_links: bool,
     /// Absolute path of the report file; `None` for stdout.
     output_file: Option<PathBuf>,
     /// Whether `output_file` may be overwritten.
@@ -100,6 +102,7 @@ fn resolve(args: &CheckArgs, cwd: &Path, stdin: impl Read) -> Result<Request, Cl
         today: args.today.or_else(current_date),
         fix: args.fix,
         format: args.format,
+        no_check_links: args.link_checks() == Some(false),
         output_file,
         force: args.force,
         quiet: args.quiet,
@@ -157,8 +160,8 @@ fn configure(args: &CheckArgs, project: &Project) -> Result<Linter, CliError> {
     if let Some(fail_on) = args.fail_on {
         config.lint.fail_on = fail_on;
     }
-    if args.check_links {
-        config.links.network = true;
+    if let Some(network) = args.link_checks() {
+        config.links.network = network;
     }
     let linter = Linter::new(config).map_err(|e| CliError::Config(e.to_string()))?;
     // Part of validating the configuration, so before any input is read.
@@ -356,7 +359,10 @@ fn publish(request: &Request, outcome: &Outcome) -> Result<(), CliError> {
     }
     if analysis.all_skipped() {
         // On stderr for every format: not all of them contain skipped checks.
-        eprintln!("error: {}", explain_all_skipped(analysis));
+        eprintln!(
+            "error: {}",
+            explain_all_skipped(analysis, request.no_check_links)
+        );
     }
     if outcome.exit_code(request.fail_on()) == exit::ERROR
         && (fixes.failed() > 0 || fixes.applied() > 0)
@@ -380,7 +386,7 @@ fn explain_incomplete_fixes(fixes: &Fixes, not_analyzed: usize) -> String {
 }
 
 /// Names the rules that could not be applied and what they lack.
-fn explain_all_skipped(analysis: &Analysis) -> String {
+fn explain_all_skipped(analysis: &Analysis, no_check_links: bool) -> String {
     let mut causes = Vec::new();
     let skipped = &analysis.report.skipped;
     if let Some(first) = skipped.first() {
@@ -394,9 +400,14 @@ fn explain_all_skipped(analysis: &Analysis) -> String {
         causes.push(format!("{} skipped ({}{more})", join(rules), first.reason));
     }
     if !analysis.unvalidated.is_empty() {
+        let reason = if no_check_links {
+            "link checks are turned off by --no-check-links; pass --check-links instead to \
+             enable them"
+        } else {
+            "link checks are off; enable them with --check-links or `links.network = true`"
+        };
         causes.push(format!(
-            "{} skipped (link checks are off; enable them with --check-links or \
-             `links.network = true`)",
+            "{} skipped ({reason})",
             join(analysis.unvalidated.iter().map(|r| r.meta.id))
         ));
     }
@@ -564,6 +575,44 @@ mod tests {
         assert_eq!(config.lint.ignore, ["MG101", "MG401"]);
         assert_eq!(changed.fail_on(), Severity::Info);
         assert!(config.links.network);
+    }
+
+    #[test]
+    fn the_last_link_check_option_overrides_the_configuration() {
+        let dir = project(&[
+            ("adr/0001-x.md", VALID),
+            ("unset.toml", ""),
+            ("false.toml", "[links]\nnetwork = false\n"),
+            ("true.toml", "[links]\nnetwork = true\n"),
+        ]);
+        for (options, expected) in [
+            ("", None),
+            (" --check-links", Some(true)),
+            (" --no-check-links", Some(false)),
+            (" --check-links --no-check-links", Some(false)),
+            (" --no-check-links --check-links", Some(true)),
+            (" --check-links --no-check-links --check-links", Some(true)),
+            (
+                " --no-check-links --check-links --no-check-links",
+                Some(false),
+            ),
+        ] {
+            assert_eq!(args(&format!("adr{options}")).link_checks(), expected);
+            for (config, configured) in [("unset", false), ("false", false), ("true", true)] {
+                let line = format!("adr --config {config}.toml{options}");
+                let network = request(&dir, &line).linter.config().links.network;
+                assert_eq!(network, expected.unwrap_or(configured), "{line}");
+            }
+        }
+    }
+
+    #[test]
+    fn repeating_a_link_check_option_stays_an_error() {
+        for option in ["--check-links", "--no-check-links"] {
+            let result = Cli::try_parse_from(["madrguard", "check", "adr", option, option]);
+            let kind = result.expect_err(option).kind();
+            assert_eq!(kind, clap::error::ErrorKind::ArgumentConflict, "{option}");
+        }
     }
 
     #[test]

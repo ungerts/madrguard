@@ -40,7 +40,8 @@ Precedence:
 2. `madrguard.toml`
 3. Command-line options (`--select` replaces `lint.select`, `--ignore` adds
    to `lint.ignore`, `--fail-on` replaces `lint.fail_on`, `--check-links`
-   sets `links.network = true`)
+   sets `links.network = true`, `--no-check-links` sets it to `false`; if both
+   are given, the last one wins)
 
 Ignored rules stay disabled even if they are selected, wherever the two
 settings come from. If no rule remains active, for example with
@@ -91,7 +92,7 @@ The first matching row determines the exit code of `check`:
 | A fix could not be written, whatever the findings | a read-only ADR with `--fix` | 2 |
 | Findings at or above `--fail-on`, with or without skipped checks | a missing title | 1 |
 | Every applicable check was skipped | a single file with `--select MG503`, or stdin without a name with `--select MG501` | 2 |
-| Every applicable check needs the network, but link checks are off | `--select MG305` without `--check-links`, with an external link | 2 |
+| Every applicable check needs the network, but link checks are off | `--select MG305` without `--check-links` or with `--no-check-links`, with an external link | 2 |
 | Some checks were skipped, others performed; no findings at or above `--fail-on` | a single file, or stdin without a name, with the default rules | 0 |
 | No check was applicable | `--select yadr-syntax` on a MADR document | 0 |
 | All applicable checks were performed; no findings at or above `--fail-on` | | 0 |
@@ -154,7 +155,7 @@ include = ["docs/decisions/**/*.md", "docs/decisions/**/*.yaml"]
 
 | Key | Default | Description |
 |---|---|---|
-| `network` | `false` | Validate external `http`/`https` links. |
+| `network` | `false` | Validate external `http`/`https` links. `--check-links` and `--no-check-links` override it for one run. |
 | `timeout_seconds` | `10` | Per-request timeout (1–300). |
 | `max_concurrent` | `8` | Concurrent requests (1–64). |
 | `max_redirects` | `5` | Redirects to follow (0–20). |
