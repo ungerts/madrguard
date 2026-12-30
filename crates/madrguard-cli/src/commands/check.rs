@@ -82,7 +82,7 @@ fn resolve(args: &CheckArgs, cwd: &Path, stdin: impl Read) -> Result<Request, Cl
         });
     let (project, paths) = locate(args, cwd, stdin_path.as_deref())?;
     let linter = configure(args, &project)?;
-    if args.verbose && !args.quiet {
+    if args.verbose {
         // Before anything else can fail, and on stderr for every format. Unlike
         // `eprintln!`, it does not panic if nobody reads stderr: these lines are
         // no reason to lose the report.
@@ -126,17 +126,15 @@ fn uses_stdin(args: &CheckArgs) -> bool {
 fn reject_contradictions(args: &CheckArgs) -> Result<(), CliError> {
     let uses_stdin = uses_stdin(args);
     if uses_stdin && args.paths.len() > 1 {
-        return Err(CliError::Usage(
-            "`-` (stdin) cannot be combined with other paths".into(),
+        return Err(stdin_usage(
+            "`-` (stdin) cannot be combined with other paths",
         ));
     }
     if uses_stdin && args.fix {
-        return Err(CliError::Usage("--fix cannot be used with stdin".into()));
+        return Err(stdin_usage("--fix cannot be used with stdin"));
     }
     if args.stdin_filename.is_some() && !uses_stdin {
-        return Err(CliError::Usage(
-            "--stdin-filename requires `-` as path".into(),
-        ));
+        return Err(stdin_usage("--stdin-filename requires `-` as path"));
     }
     // clap rejects `--force` without `--output`.
     if args.force && args.output_file().is_none() {
@@ -147,6 +145,14 @@ fn reject_contradictions(args: &CheckArgs) -> Result<(), CliError> {
         ));
     }
     Ok(())
+}
+
+/// The error for a wrong use of stdin, with the hint that `clap` adds to its own
+/// errors.
+fn stdin_usage(message: &str) -> CliError {
+    CliError::Usage(format!(
+        "{message}\n\nFor more information, try 'madrguard check --help'."
+    ))
 }
 
 /// Finds the one project to which all paths have to belong, and returns the
@@ -219,9 +225,9 @@ fn read_document(
     let logical = path.map(|path| {
         project::to_rel(&project.root, path).ok_or_else(|| match args.root {
             None if !project::is_below(&project.root, path) => {
-                CliError::Usage("--stdin-filename lies outside the project root".into())
+                stdin_usage("--stdin-filename lies outside the project root")
             }
-            _ => project::no_rel_path(path, &project.root).into(),
+            _ => stdin_usage(&project::no_rel_path(path, &project.root).to_string()),
         })
     });
     let logical = logical.transpose()?;
@@ -710,6 +716,31 @@ mod tests {
             let kind = result.expect_err(option).kind();
             assert_eq!(kind, clap::error::ErrorKind::ArgumentConflict, "{option}");
         }
+    }
+
+    #[test]
+    fn quiet_and_verbose_exclude_each_other() {
+        for line in [
+            "adr -q -v",
+            "adr -v -q",
+            "adr -qv",
+            "adr -vq",
+            "adr --quiet --verbose",
+            "adr --verbose --quiet",
+            "adr -q --verbose",
+            "--verbose adr -q",
+            "- -q -v",
+            "adr -v -q -o report.json",
+        ] {
+            let words = ["madrguard", "check"].into_iter().chain(line.split(' '));
+            let error = Cli::try_parse_from(words).expect_err(line);
+            assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+            let message = error.to_string();
+            for option in ["'--quiet'", "'--verbose'"] {
+                assert!(message.contains(option), "{line}: {message}");
+            }
+        }
+        assert!(args("adr -q").quiet && args("adr -v").verbose);
     }
 
     #[test]

@@ -854,7 +854,8 @@ fn stdin_names_outside_an_explicit_root_are_rejected() {
                 .stdout("")
                 .stderr(format!(
                     "error: `{}` is outside the project root `{}`; \
-                     use --root to choose another root\n",
+                     use --root to choose another root\n\n\
+                     For more information, try 'madrguard check --help'.\n",
                     resolved.display(),
                     at("p").display()
                 ));
@@ -892,7 +893,10 @@ fn stdin_names_without_a_root_are_relative_to_the_working_directory() {
         &[&config[..], &["--stdin-filename", "adr/0001-x.md"]].concat(),
     )
     .code(2)
-    .stderr("error: --stdin-filename lies outside the project root\n");
+    .stderr(
+        "error: --stdin-filename lies outside the project root\n\n\
+         For more information, try 'madrguard check --help'.\n",
+    );
 }
 
 #[test]
@@ -3603,11 +3607,48 @@ fn verbose_shows_the_context_before_a_later_error() {
 }
 
 #[test]
-fn quiet_suppresses_the_context() {
-    let dir = project(&[("adr/0001-x.md", VALID)]);
-    let (code, stdout, stderr) = check(dir.path(), &["adr/0001-x.md", "-q", "-v"], "");
-    assert_eq!((code, stderr.as_str()), (Some(0), ""));
-    assert!(stdout.contains("skipped MG503"), "{stdout}");
+fn quiet_with_verbose_is_rejected_before_any_side_effect() {
+    let dir = project_with_side_effects();
+    let before = entries(dir.path());
+    let document = dir.path().join("adr/0001-x.md");
+    let text = fs::read(&document).expect("read");
+    for options in [["-q", "-v"], ["--verbose", "--quiet"]] {
+        let args = [&["adr", "--fix", "-o", "report.txt"], &options[..]].concat();
+        let (code, stdout, stderr) = check(dir.path(), &args, "");
+        assert_eq!((code, stdout.as_str()), (Some(2), ""), "{options:?}");
+        assert!(stderr.contains("cannot be used with"), "{stderr}");
+        assert!(!stderr.contains("Project root"), "{stderr}");
+        assert_eq!(entries(dir.path()), before);
+        assert_eq!(fs::read(&document).expect("read"), text);
+    }
+}
+
+#[test]
+fn wrong_uses_of_stdin_point_to_the_help() {
+    let dir = project(&[("p/0001-x.md", VALID)]);
+    for (line, expected) in [
+        ("- p", "`-` (stdin) cannot be combined with other paths"),
+        ("- --fix", "--fix cannot be used with stdin"),
+        (
+            "p --stdin-filename p/0002-y.md",
+            "--stdin-filename requires `-` as path",
+        ),
+        (
+            "- --stdin-filename ../x.md",
+            "--stdin-filename lies outside the project root",
+        ),
+        (
+            "- --root p --stdin-filename ../x.md",
+            "use --root to choose another root",
+        ),
+    ] {
+        let args: Vec<&str> = line.split(' ').collect();
+        let (code, stdout, stderr) = check(dir.path(), &args, VALID);
+        assert_eq!((code, stdout.as_str()), (Some(2), ""), "{line}");
+        let end = format!("{expected}\n\nFor more information, try 'madrguard check --help'.\n");
+        assert!(stderr.starts_with("error: "), "{line}: {stderr}");
+        assert!(stderr.ends_with(&end), "{line}: {stderr}");
+    }
 }
 
 /// Showing the context must not cost the report or the fixes.

@@ -17,8 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check --verbose` shows on stderr, for every output format, which project root
   and configuration file (or built-in defaults) the run uses, how many rules are
   active and whether external links are checked. stderr is therefore no longer
-  empty with `-v`; stdout, exit codes and runs without `-v` are unchanged, and so
-  are runs with `--quiet --verbose`, which do not show these lines.
+  empty with `-v`; stdout, exit codes and runs without `-v` are unchanged.
 - Documentation: [Stability of the command line](docs/cli-stability.md) says
   which commands, options, exit codes and formats scripts can rely on before
   1.0, how they are retired, and how to keep new rules from failing existing CI
@@ -47,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   omitting the option. A file named `-` is no longer created; if you want one,
   pass `--output ./-`. `--force` together with `--output -`, which replaced such a
   file, now ends with exit code 2 before anything is changed.
+- **Changed behavior:** `check --quiet --verbose` (`-q -v`) is rejected with exit
+  code 2, in any order. Until now it listed skipped checks without the summary.
+  Remove one of the two options: `-q` for findings only, `-v` for skipped checks.
+- Errors about the use of stdin, such as `check - --fix`, end with a hint to
+  `madrguard check --help`. The exit code is still 2.
 - Releases can lack archives for macOS, which is supported on a best-effort
   basis. If a macOS build fails or is not finished in time, the release appears
   without its archives, and the release notes name them. Failed tests on macOS no

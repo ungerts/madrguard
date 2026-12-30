@@ -167,8 +167,8 @@ External links: not checked
 Without a configuration file, the second line says `built-in defaults`. A rule is
 active if it is selected and not ignored. The number therefore includes rules that
 find nothing to check, such as YADR rules in a project without YADR documents and
-MG305 while link checks are off. `--quiet` suppresses these lines. Their wording is
-[not stable](docs/cli-stability.md).
+MG305 while link checks are off. `--verbose` cannot be combined with `--quiet`. The
+wording of these lines is [not stable](docs/cli-stability.md).
 
 `--output` replaces an existing file only with `--force`, and never a checked
 ADR or the active configuration. A target that cannot be used is rejected
