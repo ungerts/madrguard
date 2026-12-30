@@ -34,7 +34,8 @@ that `check` finds in a directory are skipped without a message. All other paths
 need not be valid UTF-8: `--output` creates a file with exactly the given name.
 Messages and reports show replacement characters (`�`) for the invalid parts of
 a path, such as that of the root. GitLab reports instead leave out the path of the
-project within the repository if it is not valid UTF-8.
+project within the repository if it is not valid UTF-8, and annotations for GitHub
+Actions are then relative to the current directory.
 
 If the given paths contain no ADR file to check (for example because
 `files.include` does not match them), madrguard exits with code 2 instead of

@@ -5,6 +5,7 @@ use madrguard_core::{Report, Severity};
 use super::{RenderContext, Renderer};
 
 /// GitHub Actions workflow commands, rendered as annotations on pull requests.
+/// GitHub reads their paths relative to the root of the Git repository.
 #[derive(Debug)]
 pub struct GithubActions;
 
@@ -17,7 +18,7 @@ impl Renderer for GithubActions {
                 Severity::Warning => "warning",
                 Severity::Info => "notice",
             };
-            let mut props = format!("file={}", property(&ctx.display_path(&d.location.path)));
+            let mut props = format!("file={}", property(&ctx.repository_path(&d.location.path)));
             if let Some(start) = d.location.start {
                 let _ = write!(props, ",line={},col={}", start.line, start.column);
                 if let Some(end) = d.location.end {
@@ -42,7 +43,7 @@ impl Renderer for GithubActions {
             let file = failure
                 .path
                 .as_ref()
-                .map(|p| format!(" file={}", property(&ctx.display_path(p))))
+                .map(|p| format!(" file={}", property(&ctx.repository_path(p))))
                 .unwrap_or_default();
             let _ = writeln!(out, "::error{file}::{}", data(&failure.message));
         }

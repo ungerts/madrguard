@@ -240,7 +240,7 @@ mod tests {
         let render = |fixes_failed| {
             let ctx = RenderContext {
                 root: Path::new("."),
-                project_dir: &RelPath::root(),
+                project_dir: None,
                 cwd: Path::new("."),
                 workspace: &Workspace::new(),
                 fail_on: Severity::Warning,
