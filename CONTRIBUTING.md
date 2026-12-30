@@ -21,6 +21,17 @@ enforced](docs/architecture.md#how-the-boundaries-are-enforced).
 Tests never access public websites. Network behavior is tested with fake
 checkers and a local HTTP server.
 
+One test is ignored by default because it is a measurement: `large_project` in
+`crates/madrguard-lsp/tests/protocol.rs` prints how long the language server
+takes to analyze a project with 1000 ADRs, once after opening a file and after
+each of five changes. It has no limit that it could exceed. Run it before and
+after a change that can affect the speed of the language server, on the same
+machine:
+
+```shell
+cargo test --release -p madrguard-lsp --test protocol -- --ignored --nocapture large_project
+```
+
 ## Adding a rule
 
 1. **Pick an ID** in the category range (MG1xx structure, MG2xx metadata,
@@ -132,15 +143,36 @@ is pushed. They are published on GitHub only, not on crates.io.
    `git tag -a v<version> -m "madrguard <version>" <merge commit>` and
    `git push origin v<version>`.
 
-Nothing is published unless all checks pass for the tagged commit. They are
-defined once, in `.github/workflows/checks.yml`, which the CI workflow and both
-publishing workflows call. Add new checks there.
+Nothing is published unless all checks except those on macOS pass for the tagged
+commit. They are defined once, in `.github/workflows/checks.yml`, which the CI
+workflow and both publishing workflows call. Add new checks there.
+
+macOS is supported on a best-effort basis. The same workflows run its tests from
+`.github/workflows/checks-macos.yml`; keep its steps equal to those of the job
+`test` in `checks.yml`. A failed macOS job makes the workflow run fail, but does
+not prevent publishing:
+
+* The release waits for the macOS tests and builds until 30 minutes after
+  everything else has passed.
+* If a macOS build or its smoke test has failed or is not finished by then, the
+  release appears without the archives of this architecture, and its notes name
+  them. Missing archives for Linux or Windows prevent the release.
+* The container images do not wait for macOS.
+
+After each release, look at the workflow runs. If a macOS job failed or did not
+finish, open an issue with a link to the run. A later success, for example after
+"Re-run failed jobs", does not add archives to the release.
+
+The scripts in `.github/scripts` decide which archives are published. Test them
+with `bash .github/scripts/test.sh`, as the CI workflow does.
 
 The release workflow also checks that the tag matches the workspace version and
 that the changelog has a section for it. It builds `madrguard` and
 `madrguard-server` for Linux (x86_64), Windows (x86_64) and macOS (aarch64,
 x86_64), and creates the release with an archive for each program and platform,
-a `SHA256SUMS` file and the changelog section as notes.
+a `SHA256SUMS` file and the changelog section as notes. The README lists
+[what is tested on which platform](README.md#platforms); update it when a
+workflow changes that.
 Versions `0.x` and versions with a suffix (`1.0.0-rc.1`) are marked as
 pre-releases.
 

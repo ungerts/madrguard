@@ -4,7 +4,8 @@ name: Container
 # (madrguard-server) for linux/amd64 and linux/arm64 and pushes them to the
 # GitHub Container Registry (ghcr.io) when a version tag is pushed. It can also
 # be started by hand for an existing tag. Either way, the images are built only
-# if all checks pass for the tagged commit.
+# if all checks pass for the tagged commit. The tests on macOS run as well, but the
+# images, which are for Linux only, neither need them nor wait for them.
 
 on:
   push:
@@ -64,6 +65,13 @@ jobs:
     name: Checks
     needs: tag
     uses: ./.github/workflows/checks.yml
+    with:
+      ref: ${{ needs.tag.outputs.revision }}
+
+  macos:
+    name: macOS
+    needs: tag
+    uses: ./.github/workflows/checks-macos.yml
     with:
       ref: ${{ needs.tag.outputs.revision }}
 

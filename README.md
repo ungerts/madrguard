@@ -32,13 +32,10 @@ The [playground](#playground) runs the linter in the browser.
 Prebuilt binaries for Linux (x86_64), Windows (x86_64) and macOS (Apple
 silicon and Intel) are attached to each
 [GitHub release](https://github.com/ungerts/madrguard/releases), together with
-a `SHA256SUMS` file. Unpack the archive and put `madrguard` on your `PATH`. The
+a `SHA256SUMS` file. A release can lack archives for macOS; see
+[Platforms](#platforms). Unpack the archive and put `madrguard` on your `PATH`. The
 archives named `madrguard-server-…` contain the [web service](#web-service),
 which checking files does not need.
-
-Linux and Windows are fully supported. macOS is supported on a best-effort basis:
-the same tests run there, but errors that only occur on macOS may be corrected
-later and do not hold back a release.
 
 Or build it from a clone of this repository:
 
@@ -60,6 +57,39 @@ docker run --rm -v "$PWD:/work" ghcr.io/ungerts/madrguard:0.4.0 check docs/decis
 Without arguments the image runs `check .`. It contains only the static
 binary and root certificates for `--check-links`, and runs as a non-root user,
 so use `--fix` only on a mount the user `65532` may write to.
+
+### Platforms
+
+Linux and Windows are fully supported: if a test fails there, neither programs nor
+container images are published, and if the build of a program fails, there is no
+release. macOS is supported on a best-effort basis: the same tests run there,
+but a failure does not hold back a release, and errors that only occur on macOS
+may be corrected later. If a macOS build fails or is not finished in time, the
+release appears without its archives, and the release notes name them.
+
+"Tested" means that the test suite runs on this system and that the published
+program itself is started before it is published. "Only built" means that no
+check starts it.
+
+| Published | Platform | Verification |
+|---|---|---|
+| Programs | Linux x86_64 | Tested |
+| Programs | Windows x86_64 | Tested |
+| Programs | macOS, Apple silicon | Tested, best effort |
+| Programs | macOS, Intel | Only built, best effort |
+| Container images | `linux/amd64` | Image started before publishing; the test suite does not run in it |
+| Container images | `linux/arm64` | Only built |
+
+These gaps are known:
+
+* The Intel programs for macOS and the `linux/arm64` images are never started
+  before they are published.
+* The images contain programs built for musl, but the test suite runs on Linux
+  with glibc.
+* Rust 1.88, the oldest supported version, is only checked to compile, on Linux.
+* The [WebAssembly packages](crates/madrguard-wasm/README.md), which are not
+  published yet, are tested in Node.js. The package for browsers is only built.
+* Other platforms, such as Linux on ARM without a container, are not checked.
 
 ## Usage
 
