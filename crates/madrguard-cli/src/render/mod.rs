@@ -82,4 +82,17 @@ pub fn renderer(format: CheckFormat) -> Box<dyn Renderer> {
     }
 }
 
+/// Whether reports in this format contain the inputs that could not be
+/// analyzed. If not, the caller has to report them elsewhere.
+pub(crate) fn contains_failures(format: CheckFormat) -> bool {
+    match format {
+        CheckFormat::Human
+        | CheckFormat::Json
+        | CheckFormat::GithubActions
+        | CheckFormat::Errorformat
+        | CheckFormat::Sarif => true,
+        CheckFormat::Gitlab => false,
+    }
+}
+
 pub use madrguard_core::output::Counts;

@@ -6,6 +6,7 @@
 //! and maps results to exit codes.
 
 pub mod cli;
+mod commands;
 mod fix;
 pub mod network;
 mod output;
@@ -13,21 +14,16 @@ pub mod render;
 mod selection;
 mod staged;
 
-use std::collections::BTreeSet;
-use std::io::{self, Read, Write};
 use std::path::Path;
 
 use clap::Parser;
-use madrguard_core::{
-    Analysis, CalendarDate, Linter, RelPath, ResourceResults, Severity, Workspace,
-};
-use madrguard_fs::{FsError, current_date, load, project};
+use madrguard_core::{Analysis, Severity};
+use madrguard_fs::FsError;
 use thiserror::Error;
 
-use cli::{CheckArgs, CheckFormat, Cli, Command, RulesFormat};
+use cli::{Cli, Command};
 use fix::Fixes;
 use network::{HttpChecker, UrlChecker};
-use render::RenderContext;
 
 /// Process exit codes.
 pub mod exit {
@@ -121,251 +117,15 @@ pub fn run<C: UrlChecker>(
     make_checker: &dyn Fn(madrguard_core::config::LinksConfig) -> C,
 ) -> Result<u8, CliError> {
     match cli.command {
-        Command::Rules(args) => {
-            let text = match args.format {
-                RulesFormat::Human => render::rules::table(),
-                RulesFormat::Json => render::rules::json(),
-                RulesFormat::Markdown => render::rules::markdown(),
-            };
-            write_stdout(&text)?;
-            Ok(exit::SUCCESS)
-        }
-        Command::Explain(args) => match madrguard_core::rules::find(&args.rule) {
-            Some(rule) => {
-                write_stdout(&render::rules::explain(rule))?;
-                Ok(exit::SUCCESS)
-            }
-            None => Err(CliError::Usage(format!(
-                "unknown rule `{}`; run `madrguard rules` to list all rules",
-                args.rule
-            ))),
-        },
-        Command::Check(args) => check(&args, cwd, make_checker),
+        Command::Rules(args) => commands::rules::list(&args),
+        Command::Explain(args) => commands::rules::explain(&args),
+        Command::Check(args) => commands::check::run(&args, cwd, make_checker),
         Command::Lsp(_) => match madrguard_lsp::run_stdio() {
             Ok(madrguard_lsp::Exit::AfterShutdown) => Ok(exit::SUCCESS),
             Ok(madrguard_lsp::Exit::WithoutShutdown) => Ok(exit::VIOLATIONS),
             Err(e) => Err(CliError::Io(format!("language server: {e}"))),
         },
     }
-}
-
-fn check<C: UrlChecker>(
-    args: &CheckArgs,
-    cwd: &Path,
-    make_checker: &dyn Fn(madrguard_core::config::LinksConfig) -> C,
-) -> Result<u8, CliError> {
-    let uses_stdin = args.paths.iter().any(|p| p.as_os_str() == "-");
-    if uses_stdin && args.paths.len() > 1 {
-        return Err(CliError::Usage(
-            "`-` (stdin) cannot be combined with other paths".into(),
-        ));
-    }
-    if uses_stdin && args.fix {
-        return Err(CliError::Usage("--fix cannot be used with stdin".into()));
-    }
-    if args.stdin_filename.is_some() && !uses_stdin {
-        return Err(CliError::Usage(
-            "--stdin-filename requires `-` as path".into(),
-        ));
-    }
-
-    let (config, root) = (args.config.as_deref(), args.root.as_deref());
-    let stdin_path = args.stdin_filename.as_ref().map(|name| match root {
-        // The result must not depend on the current directory.
-        Some(root) => project::absolute(&project::absolute(cwd, root), name),
-        None => project::absolute(cwd, name),
-    });
-    // Before the first side effect: all paths have to belong to one project.
-    let (project, paths) = if uses_stdin {
-        let start = stdin_path.as_deref().unwrap_or(cwd);
-        (project::load(cwd, start, config, root)?, Vec::new())
-    } else {
-        project::load_shared(cwd, &args.paths, config, root)?
-    };
-
-    // Explicit CLI overrides have the highest precedence.
-    let mut config = project.config.clone();
-    if let Some(select) = &args.select {
-        config.lint.select.clone_from(select);
-    }
-    config.lint.ignore.extend(args.ignore.iter().cloned());
-    if let Some(fail_on) = args.fail_on {
-        config.lint.fail_on = fail_on;
-    }
-    if args.check_links {
-        config.links.network = true;
-    }
-    let linter = Linter::new(config).map_err(|e| CliError::Config(e.to_string()))?;
-    // Part of validating the configuration, so before any input is read.
-    selection::require_active_rule(args, &project, &linter)?;
-    let config = linter.config().clone();
-
-    let mut inputs = load::discover(&project.root, &paths, &config)?;
-    if uses_stdin {
-        let logical = stdin_path.as_ref().map(|path| {
-            project::to_rel(&project.root, path).ok_or_else(|| match root {
-                Some(_) => project::outside_root(path, &project.root).into(),
-                None => CliError::Usage("--stdin-filename lies outside the project root".into()),
-            })
-        });
-        let logical = logical.transpose()?;
-        let mut text = String::new();
-        io::stdin()
-            .read_to_string(&mut text)
-            .map_err(|e| CliError::Io(format!("cannot read stdin: {e}")))?;
-        if let Some(logical) = logical {
-            let path = project::to_abs(&project.root, &logical);
-            inputs.files.insert(logical.clone(), path);
-            inputs.buffers.insert(logical, text.into());
-        } else {
-            // Only a label: the extension states the format, MADR.
-            let label = RelPath::new("stdin.md").map_err(|e| CliError::Usage(e.to_string()))?;
-            inputs.unlocated.insert(label, text.into());
-        }
-    }
-    if inputs.files.is_empty() && inputs.unlocated.is_empty() {
-        // Checking nothing must not look like a passing check, for example
-        // when `files.include` does not match the given directory.
-        if !args.allow_empty {
-            let config = project.config_path.as_ref().map_or_else(
-                || "built-in defaults".to_owned(),
-                |p| format!("`{}`", p.display()),
-            );
-            return Err(CliError::Usage(format!(
-                "no ADR files found to check (project root `{}`, configuration {config}); \
-                 check the paths, `files.include` and `files.formats`, or pass --allow-empty",
-                project.root.display()
-            )));
-        }
-        if !args.quiet {
-            eprintln!("warning: no ADR files found to check");
-        }
-    }
-
-    // Before the first side effect: fixes, network access, the report itself.
-    let output_file = args.output.as_ref().map(|p| project::absolute(cwd, p));
-    if let Some(target) = &output_file {
-        output::reject_input_as_target(target, &project, &inputs, &linter)?;
-        output::check_target(target, args.force)?;
-    }
-
-    let checker = make_checker(config.links.clone());
-    let today = args.today.or_else(current_date);
-    // The network is only consulted in the final analysis.
-    let mut fixes = Fixes::new(&project.root);
-    if args.fix {
-        let analyze = |inputs: &load::Inputs| {
-            let (workspace, analysis) =
-                analyze::<C>(&linter, &project.root, inputs, today, None, true);
-            (workspace, analysis.report)
-        };
-        let rediscover = || load::discover(&project.root, &paths, &config);
-        fixes
-            .apply_all(&mut inputs, analyze, rediscover)
-            .map_err(|e| CliError::from(e).after_fixes(&fixes))?;
-    }
-    let (workspace, analysis) = analyze(
-        &linter,
-        &project.root,
-        &inputs,
-        today,
-        Some(&checker),
-        args.quiet,
-    );
-    let report = &analysis.report;
-    fixes.record_not_analyzed(report);
-
-    let project_dir = project::dir_in_repository(&project.root);
-    let ctx = RenderContext {
-        root: &project.root,
-        project_dir: &project_dir,
-        cwd,
-        workspace: &workspace,
-        fail_on: config.lint.fail_on,
-        quiet: args.quiet,
-        verbose: args.verbose,
-        fixes_applied: fixes.applied(),
-        fixes_failed: fixes.failed() > 0,
-        all_skipped: analysis.all_skipped(),
-    };
-    let output = render::renderer(args.format).render(report, &ctx);
-    let written = match &output_file {
-        Some(target) => output::write(target, &output, args.force),
-        None => write_stdout(&output),
-    };
-    if args.fix {
-        written.map_err(|e| e.after_fixes(&fixes))?;
-    } else {
-        written?;
-    }
-    if args.format == CheckFormat::Gitlab {
-        // The format cannot express failures; do not let them go unnoticed.
-        for failure in &report.failures {
-            match &failure.path {
-                Some(path) => eprintln!("error: {}: {}", ctx.display_path(path), failure.message),
-                None => eprintln!("error: {}", failure.message),
-            }
-        }
-    }
-
-    if analysis.all_skipped() {
-        // On stderr for every format: not all of them contain skipped checks.
-        eprintln!("error: {}", explain_all_skipped(&analysis));
-    }
-
-    let code = if fixes.failed() > 0 {
-        exit::ERROR
-    } else {
-        exit_code(&analysis, config.lint.fail_on)
-    };
-    if code == exit::ERROR && (fixes.failed() > 0 || fixes.applied() > 0) {
-        // On stderr for every format: none of them names the changed files.
-        let cause = explain_incomplete_fixes(&fixes, report.failures.len());
-        eprintln!("error: {}", fixes.append_to(&cause));
-    }
-    Ok(code)
-}
-
-/// Why a run with `--fix` failed although its report was written.
-fn explain_incomplete_fixes(fixes: &Fixes, not_analyzed: usize) -> String {
-    match (fixes.failed(), not_analyzed) {
-        (0, 0) => "nothing could be checked after fixing".to_owned(),
-        (0, 1) => "1 input could not be analyzed".to_owned(),
-        (0, n) => format!("{n} inputs could not be analyzed"),
-        (1, _) => "1 file could not be fixed".to_owned(),
-        (n, _) => format!("{n} files could not be fixed"),
-    }
-}
-
-/// Names the rules that could not be applied and what they lack.
-fn explain_all_skipped(analysis: &Analysis) -> String {
-    let mut causes = Vec::new();
-    let skipped = &analysis.report.skipped;
-    if let Some(first) = skipped.first() {
-        let rules: BTreeSet<&str> = skipped.iter().map(|s| s.rule_id.as_str()).collect();
-        let reasons: BTreeSet<&str> = skipped.iter().map(|s| s.reason.as_str()).collect();
-        let more = match reasons.len() - 1 {
-            0 => String::new(),
-            1 => ", and 1 more reason".to_owned(),
-            n => format!(", and {n} more reasons"),
-        };
-        causes.push(format!("{} skipped ({}{more})", join(rules), first.reason));
-    }
-    if !analysis.unvalidated.is_empty() {
-        causes.push(format!(
-            "{} skipped (link checks are off; enable them with --check-links or \
-             `links.network = true`)",
-            join(analysis.unvalidated.iter().map(|r| r.meta.id))
-        ));
-    }
-    format!(
-        "no applicable check could be performed: {}",
-        causes.join("; ")
-    )
-}
-
-fn join<'a>(ids: impl IntoIterator<Item = &'a str>) -> String {
-    ids.into_iter().collect::<Vec<_>>().join(", ")
 }
 
 /// Maps the result of an analysis to an exit code.
@@ -379,54 +139,5 @@ pub fn exit_code(analysis: &Analysis, fail_on: Severity) -> u8 {
         exit::ERROR
     } else {
         exit::SUCCESS
-    }
-}
-
-fn analyze<C: UrlChecker>(
-    linter: &Linter,
-    root: &Path,
-    inputs: &load::Inputs,
-    today: Option<CalendarDate>,
-    checker: Option<&C>,
-    quiet: bool,
-) -> (Workspace, Analysis) {
-    let (mut workspace, failures) = load::build_workspace(inputs);
-    if let Some(today) = today {
-        workspace.set_today(today);
-    }
-    let requirements = linter.requirements(&workspace);
-    let mut fs_cache = load::FsCache::new(root);
-    load::satisfy(&mut workspace, &requirements, inputs, &mut fs_cache);
-
-    let resources = match checker {
-        Some(checker) if linter.config().links.network => {
-            let urls: Vec<String> = requirements.urls.iter().cloned().collect();
-            if !quiet && !urls.is_empty() {
-                eprintln!(
-                    "Checking {} external link{}...",
-                    urls.len(),
-                    if urls.len() == 1 { "" } else { "s" }
-                );
-            }
-            checker.check(&urls)
-        }
-        _ => ResourceResults::disabled(),
-    };
-    let mut analysis = linter.analyze(&workspace, &resources);
-    analysis.report.failures.extend(failures);
-    analysis.report.normalize();
-    (workspace, analysis)
-}
-
-fn write_stdout(text: &str) -> Result<(), CliError> {
-    let mut stdout = io::stdout().lock();
-    match stdout
-        .write_all(text.as_bytes())
-        .and_then(|()| stdout.flush())
-    {
-        Ok(()) => Ok(()),
-        // A closed pipe (for example `| head`) is not an error.
-        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        Err(e) => Err(CliError::Io(format!("cannot write to stdout: {e}"))),
     }
 }

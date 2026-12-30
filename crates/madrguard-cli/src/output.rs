@@ -1,4 +1,4 @@
-//! The report file: checks of the `--output` target and writing.
+//! Writing results: to stdout, or to the `--output` file, whose path is checked first.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Seek, Write};
@@ -11,6 +11,19 @@ use same_file::Handle;
 
 use crate::CliError;
 use crate::staged::{Staged, link_chain, link_destination, sync};
+
+/// Writes to stdout. A closed pipe (for example `| head`) is not an error.
+pub(crate) fn write_stdout(text: &str) -> Result<(), CliError> {
+    let mut stdout = io::stdout().lock();
+    match stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.flush())
+    {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        Err(e) => Err(CliError::Io(format!("cannot write to stdout: {e}"))),
+    }
+}
 
 /// Rejects an output target that is one of the files this run reads: the
 /// active configuration, a checked document, or a document read to check

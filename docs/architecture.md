@@ -712,13 +712,28 @@ through `madrguard-fs`, whose modules are marked "fs" below.
 | `load` (fs) | File discovery (`ignore` crate, `.gitignore`-aware), workspace building (non-UTF-8 files become operational failures), cached exact-case existence checks, requirement satisfaction |
 | `network` | Opt-in HTTP checks with `reqwest`/`tokio`: bounded concurrency, timeouts, redirect limit, bounded retries, `HEAD` then `GET`, public-address-only resolution unless `links.allow_private_hosts` |
 | `render` | `Renderer` trait with human, JSON, GitHub Actions, errorformat, SARIF and GitLab Code Quality implementations; rule listings and explanations |
+| `commands::check` | The phases of `check`, see below, and its exit code |
+| `commands::rules` | `rules` and `explain` |
 | `selection` | Rejects a run without any active rule and names the origin of the conflict; warns about entries of `--select` without effect |
-| `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report file, and decides what happens with targets that cannot be replaced |
+| `output` | Rejects an output file that is one of the run's own inputs or cannot be used; writes the report to stdout or the file, and decides what happens with targets that cannot be replaced |
 | `staged` | Writes a file completely or not at all: temporary file in the same directory, which then takes the name of the destination |
 | `fix` | The passes of `--fix`: compares each document with what was analyzed, replaces it, and collects the result per file |
-| `lib` | Command flow, exit codes |
+| `lib` | Calls the commands; errors that abort a run, meaning of the exit codes |
 
-The `check` command:
+`commands::check` separates `check` into phases by their side effects:
+
+| Phase | Steps below | Side effects |
+|---|---|---|
+| `resolve`: arguments to a validated `Request` | 1, 2 | Reads the disk and stdin, prints warnings; changes nothing |
+| `execute`: `Request` to `Outcome` | 3, 4 | Writes fixes, uses the network if enabled |
+| `publish`: shows the `Outcome` | 5, 6 | Writes the report, and to stderr what the report cannot express |
+
+`execute` gets everything about the invocation from the `Request`. Unit tests
+call the phases without starting a process: errors of `resolve` leave the disk
+unchanged. Stdin is read after the configuration is validated, but before the
+target of `--output` is checked.
+
+The steps:
 
 1. Resolves the project that all paths share, independently of their order.
    Paths of different projects are an error. Loads its configuration and applies
@@ -742,7 +757,9 @@ The `check` command:
    disk, checks URLs if `links.network` is set, calls `Linter::analyze` and
    adds file read failures to the report.
 5. Renders the report to stdout or `--output`. See
-   [Writing the report file](#writing-the-report-file).
+   [Writing the report file](#writing-the-report-file). Inputs that could not be
+   analyzed go to stderr if the format cannot express them
+   (`render::contains_failures`).
 6. Exits with 2 if there are operational failures or a fix could not be written, 1 if any diagnostic
    reaches `lint.fail_on`, 2 if every applicable check was skipped, which it
    explains on stderr, and 0 otherwise
