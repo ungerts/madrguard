@@ -18,7 +18,8 @@ if both contradict each other, stop and report it.
 
 1. Create the branch named in the task from the commit named there.
 2. Before you change anything, build the old program and record its behavior on
-   ordinary files and on the cases of the issue.
+   ordinary files and on the cases of the issue. If the issue states something
+   about today's behavior that is not true, stop and report it.
 3. Implement the smallest change that meets the acceptance criteria. Update docs
    and changelog in the same commit.
 4. Write the tests that prove the result. Show that they fail without the change.

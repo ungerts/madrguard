@@ -17,7 +17,8 @@ tracked files, except for the trial in step 5, and commit nothing. Check out the
 commit to verify without its branch (git switch --detach <commit>).
 
 1. Read the issue, then the diff. Form your own verdict first.
-2. Build the old and the new program. Try each acceptance criterion yourself.
+2. Build the old and the new program, each with its own target directory: a shared
+   one can silently reuse the wrong program. Try each acceptance criterion yourself.
 3. Look for differences in both directions: new findings and lost findings, exit
    code 0 to 1 and 1 to 0, also with --fail-on. Is each one intended and in the
    changelog?
@@ -30,11 +31,15 @@ commit to verify without its branch (git switch --detach <commit>).
 6. Only now open the author's report, if the task names a file with it. Which
    claims are wrong or not proven?
 
+If the task asks you to check a correction of a commit you have verified, check
+the difference and what it affects directly. Repeat earlier comparisons only where
+the correction can change their result.
+
 Report a verdict (merge, or correct first) and only confirmed defects, each with
 input, expected and actual result, and ordinary or constructed input. No matters
 of taste. Say which checks you did not run. Do not claim CI results. Put further
 evidence, such as the list of cases you tried, into the details file named in the
-task.
+task. Write to it after each step, so that the progress is visible.
 
 Unrelated bugs: do not fix them. Report each with a minimal reproduction, whether
 it affects ordinary or only constructed input, and whether it is new or old.
