@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Documentation: [Stability of the command line](docs/cli-stability.md) says
+  which commands, options, exit codes and formats scripts can rely on before
+  1.0, how they are retired, and how to keep new rules from failing existing CI
+  runs.
+
 ## [0.4.0] - 2026-12-30
 
 ### Before you upgrade

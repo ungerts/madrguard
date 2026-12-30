@@ -30,6 +30,8 @@ Decision Records.
 
 * Adding a rule: follow `CONTRIBUTING.md`; the engine must not change.
 * Rule IDs and names are stable; never reuse or renumber them.
+* Change or remove commands, options, exit codes, TOML keys, defaults or
+  machine-readable output only as `docs/cli-stability.md` permits.
 * Rules are pure and deterministic; report unknown facts as skipped checks,
   not as violations. A rule that can skip also records what it judged
   (`sink.performed()`) and when there is nothing to judge

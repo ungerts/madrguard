@@ -100,6 +100,13 @@ meaning of the decision. Never invent content (decisions, rationales,
 metadata, options) and never rename files. Fixes must be idempotent: add a
 test that applies the fix and re-runs the rule.
 
+## Changing the command line
+
+Before you change or remove a command, option, exit code, configuration key or
+output format, read [Stability of the command line](docs/cli-stability.md). It
+says what is promised to users and
+[how to retire a command or option](docs/cli-stability.md#retiring-a-command-or-option).
+
 ## Architectural decisions
 
 Consequential decisions are recorded as MADRs in `docs/decisions/` and must
