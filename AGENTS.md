@@ -138,4 +138,6 @@ with the acceptance criteria and the ADRs you read. Report which checks passed,
 failed or were not run, and unrelated problems you found but did not fix.
 
 Do not commit, push, publish or change issues without explicit permission.
+Exception: the agent `implementer` (`.claude/agents/implementer.md`) may commit
+locally, on its own branch in its own worktree.
 Changes reach `main` only through pull requests; never push to it directly.
