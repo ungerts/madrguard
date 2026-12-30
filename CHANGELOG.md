@@ -7,95 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Added
+## [0.5.0] - 2026-12-31
 
-- `check --no-check-links` turns the validation of external links (MG305) off for
-  one run, even with `links.network = true` in `madrguard.toml`. If
-  `--check-links` is also given, the last of the two wins. If the option leaves
-  nothing to check, the error message names it. Without the new option, nothing
-  changes.
-- `check --verbose` shows on stderr, for every output format, which project root
-  and configuration file (or built-in defaults) the run uses, how many rules are
-  active and whether external links are checked. stderr is therefore no longer
-  empty with `-v`; stdout, exit codes and runs without `-v` are unchanged.
-- Documentation: [Stability of the command line](docs/cli-stability.md) says
-  which commands, options, exit codes and formats scripts can rely on before
-  1.0, how they are retired, and how to keep new rules from failing existing CI
-  runs.
-
-- `rules` accepts selectors like `check --select`, separated by spaces or commas:
-  `madrguard rules MG3 missing-title` lists only the matching rules, in every
-  format. A selector that matches no rule ends with exit code 2 and, for a typing
-  error, a suggestion. Without a selector, the output is unchanged.
-
-### Changed
-
-- Clearer help. `check --help` groups the options and lists the values of
-  `--fail-on`: `error`, `warning` and `info`; `warn` and other case are still
-  accepted. An invalid value is still an error with exit code 2, with a new
-  wording. `madrguard --help` has a new description and examples. `-h` is compact:
-  details, examples and exit codes are only in `--help`.
-- `--version` after a command names the program, for example `madrguard 0.4.0`
-  instead of `madrguard-check 0.4.0` for `madrguard check --version`.
-- Clearer errors for unknown rules; the exit code is still 2. `check` names
-  `--select` or `--ignore` instead of `lint.select` or `lint.ignore` if the
-  option contains the unknown rule; errors in `madrguard.toml` are unchanged.
-  `explain` suggests a rule for typing errors, and for a prefix that matches
-  several rules, such as `MG1`, it points to `madrguard rules MG1`.
-- **Changed behavior:** `check --output -` writes the report to stdout, like
-  omitting the option. A file named `-` is no longer created; if you want one,
-  pass `--output ./-`. `--force` together with `--output -`, which replaced such a
-  file, now ends with exit code 2 before anything is changed.
-- **Changed behavior:** `check --quiet --verbose` (`-q -v`) is rejected with exit
-  code 2, in any order. Until now it listed skipped checks without the summary.
-  Remove one of the two options: `-q` for findings only, `-v` for skipped checks.
-- Errors about the use of stdin, such as `check - --fix`, end with a hint to
-  `madrguard check --help`. The exit code is still 2.
-- Releases can lack archives for macOS, which is supported on a best-effort
-  basis. If a macOS build fails or is not finished in time, the release appears
-  without its archives, and the release notes name them. Failed tests on macOS no
-  longer hold back a release or the container images. The README lists
-  [what is tested on which platform](README.md#platforms).
-
-### Fixed
-
-- `check` no longer claims that a path argument or `--stdin-filename` is outside
-  the project root if its part below the root is not valid UTF-8, but names this
-  cause. The exit code is still 2.
-- Names of files and directories, ADRs and `madrguard.toml` can no longer bring
-  control characters or commands of GitHub Actions, such as false annotations,
-  into these outputs, in which they are now printed escaped:
-  - Errors, warnings and the lines of `--verbose`, with names, text from the
-    configuration, and rules named on the command line, also for `rules` and
-    `explain`.
-  - The formats `human` and `errorformat` of `check`, with names and text quoted
-    from an ADR, such as a heading, a link target or the source line.
-
-  Escaped are control characters, for example as `\n` or `\u{1b}`; `##[` as
-  `##\u{5b}`; and `::` at the start of a line as `\u{3a}:`. Tabs stay, except in
-  names, and `errorformat` still shows a line break in a message as a space. TOML
-  errors keep their lines, but if an invalid `pattern` contains a control
-  character other than a tab, or starts with `::`, its description is now on one
-  line.
-
-  Findings, exit codes and all other output are unchanged. This includes the
-  formats `json`, `sarif`, `gitlab` and `github-actions`: a job that prints a JSON,
-  SARIF or GitLab report into its log still prints `##[` from an ADR or a name.
-  Error messages about unknown command-line options also still show them as given.
-- **Changed output:** `check --format github-actions` prints paths relative to the
-  root of the Git repository that contains the project, as GitHub expects, and no
-  longer relative to the current directory. Annotations of runs in another
-  directory, for example with `working-directory`, now appear at the right file.
-  - Runs in the root of that repository and projects without a Git repository
-    print the same as before.
-  - If the repository is checked out into a subdirectory, or is a submodule, that
-    directory is no longer part of the paths, even if madrguard runs above it.
-  - For stdin without `--stdin-filename`, `stdin.md` replaces an absolute path.
-
-  Findings, exit codes and the other formats are unchanged. Scripts that expect
-  paths relative to the current directory can use `--format errorformat`.
-
-## [0.4.0] - 2026-12-30
+Version 0.4.0 was not published. This version contains its changes.
 
 ### Before you upgrade
 
@@ -110,6 +24,13 @@ affect the most users. The entries below contain the details.
 - **Checks of single files:** the summary says "No problems found" instead of
   "All checks passed", and JSON and SARIF reports contain skipped checks. Adapt
   scripts that evaluate them.
+- **Paths of `--format github-actions`:** they are now relative to the root of the
+  Git repository, not to the current directory. Workflows need no change. Adapt
+  scripts that read this output from runs in another directory, or use
+  `--format errorformat`.
+- **`--quiet` with `--verbose`:** exit code 2. Remove one of the two options.
+- **`--verbose`:** `check -v` now always writes a few lines to stderr. Omit the
+  option in jobs that treat output on stderr as a failure.
 - **Several projects in one run:** paths with different configuration files or
   project roots now end with exit code 2. Run `check` once for each project, or
   pass `--config` together with `--root`; `--root` alone does not help if the
@@ -141,6 +62,9 @@ affect the most users. The entries below contain the details.
 - **`--output FILE --force`:** exit code 2 if FILE is a checked ADR, a document
   read for link checks or the configuration file, or on Windows if another program
   has it open. Choose another file, or close it.
+- **`--output -`:** the report goes to stdout instead of a file named `-`, and
+  together with `--force` the run ends with exit code 2. Pass `--output ./-` for
+  such a file.
 - **Unusual YAML:** nesting of more than 100 levels and aliases that repeat more
   than 1 MiB of text are now syntax errors. Simplify the YAML.
 
@@ -158,12 +82,39 @@ affect the most users. The entries below contain the details.
   configurable issuer. It has its own release archives and its own container
   image, `ghcr.io/ungerts/madrguard-server`; the CLI contains no HTTP server.
   `docs/web-service.md` explains how to operate it.
-  **Known gap:** patterns and globs in the configuration of a request are bounded,
-  but other lists and the size of the report are not yet
-  ([#112](https://github.com/ungerts/madrguard/issues/112)). A constructed request
-  of 42 KB leads to a response of 141 MB. This requires a valid token, or local
-  access if the service runs without authentication. Limit the memory of the
-  process or container, and do not open the service to untrusted callers.
+  **Known gaps:**
+  - The length of patterns and globs in the configuration of a request is bounded,
+    but other lists and the size of the report are not yet
+    ([#112](https://github.com/ungerts/madrguard/issues/112)). A constructed
+    request of 42 KB leads to a response of 141 MB.
+  - A constructed request can end the service: with an extremely long path in a
+    link of a document
+    ([#155](https://github.com/ungerts/madrguard/issues/155)), or with an
+    extremely nested glob in its configuration
+    ([#156](https://github.com/ungerts/madrguard/issues/156)). For the first, it
+    is enough that a trusted client forwards the document of a stranger. `check`
+    ends without a report for such inputs, as in 0.3.0.
+
+  A request needs a valid token, or local access if the service runs without
+  authentication. Limit the memory of the process or container, let it restart
+  automatically, and do not open the service to untrusted callers or documents.
+- `check --no-check-links` turns the validation of external links (MG305) off for
+  one run, even with `links.network = true` in `madrguard.toml`. If
+  `--check-links` is also given, the last of the two wins. If the option leaves
+  nothing to check, the error message names it. Without the new option, nothing
+  changes.
+- `check --verbose` shows on stderr, for every output format, which project root
+  and configuration file (or built-in defaults) the run uses, how many rules are
+  active and whether external links are checked. stderr is therefore no longer
+  empty with `-v`; stdout, exit codes and runs without `-v` are unchanged.
+- Documentation: [Stability of the command line](https://github.com/ungerts/madrguard/blob/v0.5.0/docs/cli-stability.md) says
+  which commands, options, exit codes and formats scripts can rely on before
+  1.0, how they are retired, and how to keep new rules from failing existing CI
+  runs.
+- `rules` accepts selectors like `check --select`, separated by spaces or commas:
+  `madrguard rules MG3 missing-title` lists only the matching rules, in every
+  format. A selector that matches no rule ends with exit code 2 and, for a typing
+  error, a suggestion. Without a selector, the output is unchanged.
 - `input` in `madrguard-core` contains the request structures that the
   WebAssembly bindings and the web service share.
 - `config::Limits` in `madrguard-core` bounds what patterns and globs of a
@@ -181,6 +132,32 @@ affect the most users. The entries below contain the details.
 
 ### Changed
 
+- Clearer help. `check --help` groups the options and lists the values of
+  `--fail-on`: `error`, `warning` and `info`; `warn` and other case are still
+  accepted. An invalid value is still an error with exit code 2, with a new
+  wording. `madrguard --help` has a new description and examples. `-h` is compact:
+  details, examples and exit codes are only in `--help`.
+- `--version` after a command names the program, for example `madrguard 0.5.0`
+  instead of `madrguard-check 0.5.0` for `madrguard check --version`.
+- Clearer errors for unknown rules; the exit code is still 2. `check` names
+  `--select` or `--ignore` instead of `lint.select` or `lint.ignore` if the
+  option contains the unknown rule; errors in `madrguard.toml` are unchanged.
+  `explain` suggests a rule for typing errors, and for a prefix that matches
+  several rules, such as `MG1`, it points to `madrguard rules MG1`.
+- **Changed behavior:** `check --output -` writes the report to stdout, like
+  omitting the option. A file named `-` is no longer created; if you want one,
+  pass `--output ./-`. `--force` together with `--output -`, which replaced such a
+  file, now ends with exit code 2 before anything is changed.
+- **Changed behavior:** `check --quiet --verbose` (`-q -v`) is rejected with exit
+  code 2, in any order. Previously, it listed skipped checks without the summary.
+  Remove one of the two options: `-q` for findings only, `-v` for skipped checks.
+- Errors about the use of stdin, such as `check - --fix`, end with a hint to
+  `madrguard check --help`. The exit code is still 2.
+- Releases can lack archives for macOS, which is supported on a best-effort
+  basis. If a macOS build fails or is not finished in time, the release appears
+  without its archives, and the release notes name them. Failed tests on macOS no
+  longer hold back a release or the container images. The README lists
+  [what is tested on which platform](https://github.com/ungerts/madrguard/blob/v0.5.0/README.md#platforms).
 - `check` ends with exit code 2 if its paths belong to different projects, that
   is, if they lead to different configuration files or project roots. The
   message names them and suggests separate runs, or `--config` together with
@@ -221,6 +198,40 @@ affect the most users. The entries below contain the details.
 
 ### Fixed
 
+- `check` no longer claims that a path argument or `--stdin-filename` is outside
+  the project root if its part below the root is not valid UTF-8, but names this
+  cause. The exit code is still 2.
+- Names of files and directories, ADRs and `madrguard.toml` can no longer bring
+  control characters or commands of GitHub Actions, such as false annotations,
+  into these outputs, in which they are now printed escaped:
+  - Errors and warnings, with names, text from the configuration, and rules named
+    on the command line, also for `rules` and `explain`.
+  - The formats `human` and `errorformat` of `check`, with names and text quoted
+    from an ADR, such as a heading, a link target or the source line.
+
+  Escaped are control characters, for example as `\n` or `\u{1b}`; `##[` as
+  `##\u{5b}`; and `::` at the start of a line as `\u{3a}:`. Tabs stay, except in
+  names, and `errorformat` still shows a line break in a message as a space. TOML
+  errors keep their lines, but if an invalid `pattern` contains a control
+  character other than a tab, or starts with `::`, its description is now on one
+  line.
+
+  Findings, exit codes and all other output are unchanged. This includes the
+  formats `json`, `sarif`, `gitlab` and `github-actions`: a job that prints a JSON,
+  SARIF or GitLab report into its log still prints `##[` from an ADR or a name.
+  Error messages about unknown command-line options also still show them as given.
+- **Changed output:** `check --format github-actions` prints paths relative to the
+  root of the Git repository that contains the project, as GitHub expects, and no
+  longer relative to the current directory. Annotations of runs in another
+  directory, for example with `working-directory`, now appear at the right file.
+  - Runs in the root of that repository and projects without a Git repository
+    print the same as before.
+  - If the repository is checked out into a subdirectory, or is a submodule, that
+    directory is no longer part of the paths, even if madrguard runs above it.
+  - For stdin without `--stdin-filename`, `stdin.md` replaces an absolute path.
+
+  Findings, exit codes and the other formats are unchanged. Scripts that expect
+  paths relative to the current directory can use `--format errorformat`.
 - The order of the paths no longer changes the result of `check` or the path
   named in an error message. Paths that reach the same project through different
   spellings, such as symbolic links, can be checked together.
@@ -443,7 +454,7 @@ affect the most users. The entries below contain the details.
 - A check that finds no Markdown file exits with code 2; `--allow-empty`
   accepts an empty file set.
 
-[0.4.0]: https://github.com/ungerts/madrguard/releases/tag/v0.4.0
+[0.5.0]: https://github.com/ungerts/madrguard/releases/tag/v0.5.0
 [0.3.0]: https://github.com/ungerts/madrguard/releases/tag/v0.3.0
 [0.2.0]: https://github.com/ungerts/madrguard/releases/tag/v0.2.0
 [0.1.0]: https://github.com/ungerts/madrguard/releases/tag/v0.1.0

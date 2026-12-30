@@ -108,6 +108,17 @@ the configuration and the size of the report are not limited yet
 of 42 KB leads to a response of 141 MB. Do not open the service to untrusted
 callers.
 
+A constructed request can also end the process, and with it all other requests:
+
+* An extremely long path in a link of a document
+  ([#155](https://github.com/ungerts/madrguard/issues/155)). It is enough that a
+  trusted client forwards the document of a stranger.
+* An extremely nested glob in the configuration
+  ([#156](https://github.com/ungerts/madrguard/issues/156)).
+
+Until this is corrected, let the service restart automatically, and do not pass
+it documents or configurations from strangers.
+
 An analysis that has started cannot be interrupted and uses a processor until
 it ends, even after a timeout. Therefore, also limit processors and memory of
 the process or container.
