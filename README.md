@@ -1,5 +1,7 @@
 # madrguard
 
+[![CI](https://github.com/ungerts/madrguard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ungerts/madrguard/actions/workflows/ci.yml?query=branch%3Amain)
+
 A fast, extensible linter for Architectural Decision Records (ADRs).
 
 madrguard validates [Markdown Architectural Decision Records (MADR)](https://adr.github.io/madr/):
@@ -15,6 +17,12 @@ madrguard is inspired by [madrlint](https://github.com/adr/madrlint) and
 covers its documented rules, with its own implementation, rule IDs and CLI
 (see [migration from madrlint](docs/madrlint-migration.md)).
 
+**Status: early development (0.x).** The command line is usable, and
+[Stability of the command line](docs/cli-stability.md) says what scripts can rely
+on. New rules can report more findings after an update. Commit your ADRs before
+you run `check --fix`. The web service and the Rust API of `madrguard-core` are
+experimental and can change in any release.
+
 ![The madrguard playground: the ADR source with marked findings on the left, the decision and its options as a tree on the right](docs/images/playground.png)
 
 The [playground](#playground) runs the linter in the browser.
@@ -27,6 +35,10 @@ silicon and Intel) are attached to each
 a `SHA256SUMS` file. Unpack the archive and put `madrguard` on your `PATH`. The
 archives named `madrguard-server-…` contain the [web service](#web-service),
 which checking files does not need.
+
+Linux and Windows are fully supported. macOS is supported on a best-effort basis:
+the same tests run there, but errors that only occur on macOS may be corrected
+later and do not hold back a release.
 
 Or build it from a clone of this repository:
 
