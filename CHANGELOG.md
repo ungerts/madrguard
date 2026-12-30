@@ -82,6 +82,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   formats `json`, `sarif`, `gitlab` and `github-actions`: a job that prints a JSON,
   SARIF or GitLab report into its log still prints `##[` from an ADR or a name.
   Error messages about unknown command-line options also still show them as given.
+- **Changed output:** `check --format github-actions` prints paths relative to the
+  root of the Git repository that contains the project, as GitHub expects, and no
+  longer relative to the current directory. Annotations of runs in another
+  directory, for example with `working-directory`, now appear at the right file.
+  - Runs in the root of that repository and projects without a Git repository
+    print the same as before.
+  - If the repository is checked out into a subdirectory, or is a submodule, that
+    directory is no longer part of the paths, even if madrguard runs above it.
+  - For stdin without `--stdin-filename`, `stdin.md` replaces an absolute path.
+
+  Findings, exit codes and the other formats are unchanged. Scripts that expect
+  paths relative to the current directory can use `--format errorformat`.
 
 ## [0.4.0] - 2026-12-30
 

@@ -129,13 +129,13 @@ fn find_upwards(start: &Path, name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.exists())
 }
 
-/// The path of `root` within the Git repository that contains it, or the
-/// empty root path if there is no repository (or its path is not UTF-8).
+/// The path of `root` within the Git repository that contains it: empty for the
+/// root of the repository, `None` if there is no repository or the path is not
+/// UTF-8. Linked worktrees and submodules count as repositories.
 #[must_use]
-pub fn dir_in_repository(root: &Path) -> RelPath {
-    find_upwards(root, ".git")
-        .and_then(|git| to_rel(git.parent()?, root))
-        .unwrap_or_else(RelPath::root)
+pub fn dir_in_repository(root: &Path) -> Option<RelPath> {
+    let git = find_upwards(root, ".git")?;
+    to_rel(git.parent()?, root)
 }
 
 /// The error of the configuration file `path`. `shown` is the escaped form of
@@ -501,6 +501,27 @@ mod tests {
             }
         }
         dir
+    }
+
+    #[test]
+    fn the_root_of_a_repository_differs_from_no_repository() {
+        // `.git` is a file in linked worktrees and submodules.
+        let dir = tree(&[
+            "repo/.git/",
+            "repo/a/b/",
+            "repo/linked/.git",
+            "repo/linked/c/",
+        ]);
+        for (root, expected) in [
+            ("repo", ""),
+            ("repo/a/b", "a/b"),
+            ("repo/linked", ""),
+            ("repo/linked/c", "c"),
+        ] {
+            let found = dir_in_repository(&dir.path().join(root));
+            assert_eq!(found.expect(root).as_str(), expected, "{root}");
+        }
+        assert_eq!(dir_in_repository(dir.path()), None);
     }
 
     fn permutations(items: &[PathBuf]) -> Vec<Vec<PathBuf>> {

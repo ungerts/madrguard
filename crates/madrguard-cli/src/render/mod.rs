@@ -26,8 +26,8 @@ use madrguard_fs::project::to_abs;
 pub struct RenderContext<'a> {
     /// Project root.
     pub root: &'a Path,
-    /// The project root's path within its Git repository.
-    pub project_dir: &'a RelPath,
+    /// The project root's path within its Git repository, if that is known.
+    pub project_dir: Option<&'a RelPath>,
     /// Current directory, for display paths.
     pub cwd: &'a Path,
     /// The analyzed workspace, for source excerpts.
@@ -48,22 +48,52 @@ pub struct RenderContext<'a> {
 }
 
 impl RenderContext<'_> {
-    /// Path as shown to humans and CI systems: relative to the current
+    /// Path as shown to humans and editors: relative to the current
     /// directory when possible, with `/` separators.
     ///
     /// Not escaped: formats without an escaping of their own use
     /// `shown_path`.
     #[must_use]
     pub fn display_path(&self, path: &RelPath) -> String {
+        self.path_below_cwd(path).unwrap_or_else(|| {
+            let absolute = to_abs(self.root, path);
+            absolute.to_string_lossy().replace('\\', "/")
+        })
+    }
+
+    /// Path relative to the current directory, `None` if it is not below it.
+    fn path_below_cwd(&self, path: &RelPath) -> Option<String> {
         let absolute = to_abs(self.root, path);
-        match absolute.strip_prefix(self.cwd) {
-            Ok(relative) if !relative.as_os_str().is_empty() => relative
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-                .join("/"),
-            _ => absolute.to_string_lossy().replace('\\', "/"),
+        let relative = absolute.strip_prefix(self.cwd).ok()?;
+        if relative.as_os_str().is_empty() {
+            return None;
         }
+        let names: Vec<_> = relative
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect();
+        Some(names.join("/"))
+    }
+
+    /// Path relative to the root of the Git repository, whatever the current
+    /// directory is; without a repository, [`Self::display_path`].
+    ///
+    /// The label of a document without a known path does not get the project's
+    /// directory in front of it. Not escaped.
+    #[must_use]
+    pub(crate) fn repository_path(&self, path: &RelPath) -> String {
+        let Some(project_dir) = self.project_dir else {
+            return self.display_path(path);
+        };
+        let source = self.workspace.source(path);
+        if source.is_some_and(|s| s.known_path().is_none()) {
+            return self
+                .path_below_cwd(path)
+                .unwrap_or_else(|| path.to_string());
+        }
+        project_dir
+            .join(path.as_str())
+            .map_or_else(|_| self.display_path(path), |p| p.to_string())
     }
 
     /// [`Self::display_path`], escaped as in [`madrguard_fs::display`].

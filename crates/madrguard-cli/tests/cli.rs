@@ -582,6 +582,104 @@ fn github_actions_and_errorformat_output() {
         .stdout("adr/0001-x.md:3:1: error: [MG109] `B` is a second level 1 heading\n");
 }
 
+/// The paths of the annotations when `check` runs with `args` in `cwd`.
+fn annotated_paths(cwd: &Path, args: &[&str]) -> Vec<String> {
+    let output = madrguard(cwd)
+        .args(["check", "--format", "github-actions"])
+        .args(["--select", "MG109"])
+        .args(args)
+        .write_stdin("# A\n\n# B\n")
+        .output()
+        .expect("run");
+    let stdout = String::from_utf8(output.stdout).expect("UTF-8");
+    let path = |line: &str| {
+        let (_, rest) = line.split_once(" file=").expect("path");
+        let end = rest.find(",line=").or_else(|| rest.find("::"));
+        rest[..end.expect("end of the path")].to_owned()
+    };
+    stdout.lines().map(path).collect()
+}
+
+#[test]
+fn github_paths_are_relative_to_the_repository() {
+    let dir = project(&[
+        ("docs/adr/0001-x.md", "# A\n\n# B\n"),
+        ("services/shop/madrguard.toml", ""),
+        ("services/shop/adr/0001-x.md", "# A\n\n# B\n"),
+    ]);
+    // Reported as a failure instead of a finding.
+    for adr in ["docs/adr", "services/shop/adr"] {
+        fs::write(dir.path().join(adr).join("0002-y.md"), b"# \xff").expect("write");
+    }
+    let named = ["-", "--stdin-filename"];
+    for (adr, runs) in [
+        (
+            "docs/adr",
+            [
+                ("", "docs/adr"),
+                ("docs", "adr"),
+                ("services/shop", "../../docs/adr"),
+            ],
+        ),
+        (
+            "services/shop/adr",
+            [
+                ("", "services/shop/adr"),
+                ("services/shop", "adr"),
+                ("docs", "../services/shop/adr"),
+            ],
+        ),
+    ] {
+        let finding = format!("{adr}/0001-x.md");
+        for (cwd, target) in runs {
+            let cwd = dir.path().join(cwd);
+            assert_eq!(
+                annotated_paths(&cwd, &[target]),
+                [finding.clone(), format!("{adr}/0002-y.md")],
+                "{target} in {}",
+                cwd.display()
+            );
+            let name = format!("{target}/0001-x.md");
+            let args = [named[0], named[1], &name];
+            assert_eq!(annotated_paths(&cwd, &args), [finding.as_str()]);
+        }
+    }
+    // `.git` is a file in linked worktrees and submodules.
+    let linked = dir.path().join("services/shop");
+    fs::write(linked.join(".git"), "gitdir: elsewhere\n").expect("write");
+    let expected = ["adr/0001-x.md", "adr/0002-y.md"];
+    assert_eq!(annotated_paths(&linked.join("adr"), &["."]), expected);
+}
+
+#[test]
+fn github_paths_of_stdin_without_a_name_are_labels() {
+    let dir = project(&[("docs/x.txt", ""), ("services/shop/madrguard.toml", "")]);
+    for cwd in ["", "docs", "services/shop"] {
+        let paths = annotated_paths(&dir.path().join(cwd), &["-"]);
+        assert_eq!(paths, ["stdin.md"], "{cwd}");
+    }
+    // Unchanged in the root of the repository.
+    let paths = annotated_paths(dir.path(), &["-", "--root", "services/shop"]);
+    assert_eq!(paths, ["services/shop/stdin.md"]);
+}
+
+#[test]
+fn github_paths_without_a_repository_are_relative_to_the_current_directory() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let shop = dir.path().join("shop");
+    fs::create_dir_all(shop.join("adr")).expect("mkdir");
+    fs::write(shop.join("madrguard.toml"), "").expect("write");
+    fs::write(shop.join("adr/0001-x.md"), "# A\n\n# B\n").expect("write");
+    for (cwd, target, expected) in [
+        ("", "shop/adr", "shop/adr/0001-x.md"),
+        ("shop", "adr", "adr/0001-x.md"),
+        ("shop/adr", ".", "0001-x.md"),
+    ] {
+        let paths = annotated_paths(&dir.path().join(cwd), &[target]);
+        assert_eq!(paths, [expected], "{cwd}");
+    }
+}
+
 #[test]
 fn stdin_with_logical_filename_resolves_links() {
     let dir = project(&[("adr/0002-other.md", "# Other\n\n## Details\n")]);

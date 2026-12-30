@@ -529,6 +529,12 @@ jobs:
         run: madrguard check docs/decisions --format github-actions
 ```
 
+Paths in the annotations are relative to the root of the Git repository that
+contains the project, so `working-directory` does not matter. This also applies if
+`actions/checkout` puts the repository into a subdirectory (`path`): that directory
+is not part of the paths. Without a Git repository, paths are relative to the
+current directory.
+
 To show findings as code scanning alerts instead, upload a SARIF 2.1.0 log:
 
 ```yaml

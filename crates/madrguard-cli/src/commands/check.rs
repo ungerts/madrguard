@@ -374,7 +374,7 @@ fn publish(request: &Request, outcome: &Outcome) -> Result<(), CliError> {
     let project_dir = project::dir_in_repository(&request.project.root);
     let ctx = RenderContext {
         root: &request.project.root,
-        project_dir: &project_dir,
+        project_dir: project_dir.as_ref(),
         cwd: &request.cwd,
         workspace,
         fail_on: request.fail_on(),
@@ -860,7 +860,7 @@ mod tests {
         let project_dir = project::dir_in_repository(&request.project.root);
         let ctx = RenderContext {
             root: &request.project.root,
-            project_dir: &project_dir,
+            project_dir: project_dir.as_ref(),
             cwd: &request.cwd,
             workspace: &outcome.workspace,
             fail_on: request.fail_on(),
