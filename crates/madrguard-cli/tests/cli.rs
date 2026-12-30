@@ -2040,6 +2040,131 @@ fn external_links_are_opt_in_and_private_hosts_blocked_by_default() {
     handle.join().expect("server");
 }
 
+/// Sends a request that marks a point in the lines recorded by [`serve`].
+fn mark(base: &str) {
+    let mut stream =
+        std::net::TcpStream::connect(base.trim_start_matches("http://")).expect("connect");
+    stream
+        .write_all(b"GET /marker HTTP/1.1\r\n\r\n")
+        .expect("send");
+    // Wait for the answer, so that the marker precedes later requests.
+    let mut line = String::new();
+    let _ = BufReader::new(&stream).read_line(&mut line);
+}
+
+#[test]
+fn no_check_links_sends_no_request() {
+    let (base, handle) = serve(2);
+    let fixable = VALID.replace("* PostgreSQL", "- PostgreSQL") + &format!("\nSee <{base}/ok>.\n");
+    let dir = project(&[
+        ("adr/0001-x.md", &fixable),
+        (
+            "madrguard.toml",
+            "[links]\nnetwork = true\nallow_private_hosts = true\nmax_retries = 0\n",
+        ),
+    ]);
+    let adr = dir.path().join("adr/0001-x.md");
+    let check = |args: &[&str]| {
+        madrguard(dir.path())
+            .args(["check", "adr"])
+            .args(args)
+            .assert()
+    };
+    for args in [
+        &["--no-check-links", "--fail-on", "error"][..],
+        &["--no-check-links", "--fix"],
+        &["--check-links", "--no-check-links", "--fix"],
+    ] {
+        fs::write(&adr, &fixable).expect("write");
+        check(args)
+            .code(0)
+            .stderr(predicate::str::contains("Checking").not());
+        let fixed = fs::read_to_string(&adr).expect("read") != fixable;
+        assert_eq!(fixed, args.contains(&"--fix"), "{args:?}");
+    }
+    // The server answers in order: requests sent so far would precede the marker.
+    mark(&base);
+    // Without the option, the same project uses the network.
+    check(&[]).code(0);
+    assert_eq!(
+        handle.join().expect("server"),
+        ["GET /marker HTTP/1.1", "HEAD /ok HTTP/1.1"]
+    );
+}
+
+#[test]
+fn check_links_overrides_a_configuration_that_disables_them() {
+    let (base, handle) = serve(3);
+    let dir = project(&[
+        ("adr/0001-x.md", &format!("{VALID}\nSee <{base}/ok>.\n")),
+        (
+            "madrguard.toml",
+            "[links]\nnetwork = false\nallow_private_hosts = true\nmax_retries = 0\n",
+        ),
+    ]);
+    let check = |args: &[&str]| {
+        madrguard(dir.path())
+            .args(["check", "adr"])
+            .args(args)
+            .assert()
+            .code(0);
+    };
+    check(&[]);
+    check(&["--check-links", "--no-check-links"]);
+    mark(&base);
+    check(&["--check-links"]);
+    check(&["--no-check-links", "--check-links"]);
+    assert_eq!(
+        handle.join().expect("server"),
+        [
+            "GET /marker HTTP/1.1",
+            "HEAD /ok HTTP/1.1",
+            "HEAD /ok HTTP/1.1"
+        ]
+    );
+}
+
+#[test]
+fn local_link_findings_do_not_depend_on_no_check_links() {
+    // HEAD and GET of the broken link, by the run without the option.
+    let (base, handle) = serve(2);
+    let text = format!(
+        "{VALID}\nSee [a](missing.md), [b](#missing), [c](/missing.md), \
+         [d](C:/missing.md) and [e]({base}/gone).\n"
+    );
+    let dir = project(&[
+        ("adr/0001-x.md", &text),
+        (
+            "madrguard.toml",
+            "[links]\nnetwork = true\nallow_private_hosts = true\nmax_retries = 0\n",
+        ),
+    ]);
+    let findings = |args: &[&str]| {
+        let assert = madrguard(dir.path())
+            .args(["check", "adr", "--format", "json"])
+            .args(args)
+            .assert()
+            .code(1);
+        let report: serde_json::Value =
+            serde_json::from_slice(&assert.get_output().stdout).expect("valid json");
+        report["diagnostics"].as_array().expect("array").clone()
+    };
+    let rules = |findings: &[serde_json::Value]| {
+        let mut rules: Vec<_> = findings
+            .iter()
+            .map(|d| d["rule_id"].as_str().expect("rule").to_owned())
+            .collect();
+        rules.sort();
+        rules
+    };
+    let without = findings(&["--no-check-links"]);
+    let mut with = findings(&[]);
+    assert_eq!(rules(&with), ["MG301", "MG302", "MG303", "MG304", "MG305"]);
+    with.retain(|d| d["rule_id"] != "MG305");
+    assert_eq!(without, with);
+    handle.join().expect("server");
+}
+
 #[test]
 fn config_discovery_stops_at_the_git_repository_boundary() {
     // An outer project whose configuration would match nothing in the inner
@@ -2612,6 +2737,8 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
         ("linked/0001-x.md", &list_marker),
         ("own/madrguard.toml", ""),
         ("own/0001-x.md", VALID),
+        ("network.toml", "[links]\nnetwork = true\n"),
+        ("no-network.toml", "[links]\nnetwork = false\n"),
         (
             "yadr.toml",
             "[files]\nformats = [\"madr\", \"yadr\"]\ninclude = [\"**/*.md\", \"**/*.yaml\"]\n",
@@ -2627,6 +2754,8 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
     let skipped = format!("no applicable check could be performed: MG503 skipped ({LISTING})");
     let off = "no applicable check could be performed: MG305 skipped (link checks are off; \
                enable them with --check-links or `links.network = true`)";
+    let turned_off = "no applicable check could be performed: MG305 skipped (link checks are \
+                      turned off by --no-check-links; pass --check-links instead to enable them)\n";
     let unnamed = "no applicable check could be performed: MG501 skipped \
                    (the path of the document is unknown)";
     let unreadable = "no applicable check could be performed: MG305 skipped \
@@ -2798,6 +2927,43 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
         ),
         // The same for link checks that are off.
         ("external/0001-x.md --select MG305", 2, NONE, off),
+        (
+            "external/0001-x.md --config network.toml --select MG305 --no-check-links",
+            2,
+            NONE,
+            turned_off,
+        ),
+        (
+            "external/0001-x.md --config no-network.toml --select MG305 --no-check-links",
+            2,
+            NONE,
+            turned_off,
+        ),
+        // `links.network` is not set.
+        (
+            "external/0001-x.md --select MG305 --no-check-links",
+            2,
+            NONE,
+            turned_off,
+        ),
+        (
+            "external/0001-x.md --select MG305 --check-links --no-check-links",
+            2,
+            NONE,
+            turned_off,
+        ),
+        (
+            "external/0001-x.md --select MG305 --no-check-links --check-links",
+            2,
+            "",
+            "private or loopback address",
+        ),
+        (
+            "external/0001-x.md --select MG305,MG503 --no-check-links",
+            2,
+            "",
+            "; MG305 skipped (link checks are turned off by --no-check-links; ",
+        ),
         (
             "external --select MG305",
             2,

@@ -288,7 +288,7 @@ How each adapter supplies the facts:
 | `documents` | Read from disk and added as supporting documents | Text in the editor, otherwise like the CLI | `supporting` | `supporting` of the request |
 | `directories` | Listed only below directory arguments, then marked listed | Listed in the whole project | Entries in `files`/`directories` plus `listed` | Same fields of the request |
 | Current date | System clock (UTC) or `--today`, recorded in the workspace | System clock (UTC) | `today`; date checks are skipped without it | `today` of the request, otherwise the system clock (UTC) |
-| `urls` | Checked by `network.rs` only with `links.network` / `--check-links` | Never checked | Checked by the host if it wants, passed as `resources` | Never checked; each is recorded as not checked |
+| `urls` | Checked by `network.rs` only with `links.network` / `--check-links`, not with `--no-check-links` | Never checked | Checked by the host if it wants, passed as `resources` | Never checked; each is recorded as not checked |
 | Result | Rendered by a CLI renderer (including SARIF and GitLab Code Quality); exit code from the report | Protocol diagnostics and code actions for open documents | JavaScript object in the JSON report shape, a SARIF log or a GitLab Code Quality report | JSON report or SARIF log |
 
 The data crosses the boundary of the core in one of two forms:
@@ -737,8 +737,9 @@ The steps:
 
 1. Resolves the project that all paths share, independently of their order.
    Paths of different projects are an error. Loads its configuration and applies
-   CLI overrides (`--select`, `--ignore`, `--fail-on`, `--check-links`), then
-   validates it through `Linter::new`. A configuration without any active rule is valid for the core
+   CLI overrides (`--select`, `--ignore`, `--fail-on`, `--check-links`,
+   `--no-check-links`), then validates it through `Linter::new`. A configuration
+   without any active rule is valid for the core
    but an error here, also with `--allow-empty`.
 2. Discovers lint targets, or reads one document from stdin under
    `--stdin-filename`, a logical path relative to `--root` if given, otherwise

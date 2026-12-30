@@ -123,9 +123,16 @@ pub struct CheckArgs {
     #[arg(long, value_name = "SEVERITY", value_parser = parse_severity)]
     pub fail_on: Option<Severity>,
 
-    /// Validate external http(s) links over the network (opt-in).
-    #[arg(long)]
-    pub check_links: bool,
+    /// Validate external http(s) links over the network (opt-in). If
+    /// `--no-check-links` is also given, the last one wins.
+    #[arg(long, overrides_with = "no_check_links")]
+    check_links: bool,
+
+    /// Do not validate external http(s) links, even with `links.network = true`
+    /// in the configuration file. If `--check-links` is also given, the last
+    /// one wins.
+    #[arg(long, overrides_with = "check_links")]
+    no_check_links: bool,
 
     /// Date used as the current date when looking for due reviews (MG207)
     /// [default: current UTC date].
@@ -170,6 +177,18 @@ pub struct CheckArgs {
     /// Also list checks that could not be performed (human format).
     #[arg(long, short = 'v')]
     pub verbose: bool,
+}
+
+impl CheckArgs {
+    /// Whether to validate external links; `None` leaves it to `links.network`.
+    pub fn link_checks(&self) -> Option<bool> {
+        // clap keeps only the last of the two flags.
+        match (self.check_links, self.no_check_links) {
+            (true, _) => Some(true),
+            (_, true) => Some(false),
+            _ => None,
+        }
+    }
 }
 
 /// Arguments of `rules`.

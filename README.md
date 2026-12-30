@@ -77,6 +77,9 @@ madrguard check docs/decisions --fix
 # Validate external links over the network (opt-in)
 madrguard check docs/decisions --check-links
 
+# Leave them out for one run, even if madrguard.toml enables them
+madrguard check docs/decisions --no-check-links
+
 # Check content from stdin; checks that need its path are skipped
 cat draft.md | madrguard check -
 
@@ -335,7 +338,7 @@ include = ["docs/decisions/**/*.md"]
 exclude = ["**/template.md"]
 
 [links]
-network = false             # same as --check-links
+network = false             # true: same as --check-links
 timeout_seconds = 10
 max_concurrent = 8
 max_redirects = 5
