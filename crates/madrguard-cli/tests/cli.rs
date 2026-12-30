@@ -645,7 +645,13 @@ fn stdin_without_a_name_skips_checks_of_the_name() {
         stdout,
         format!("{skips}\nNo problems found (1 document checked).\n")
     );
-    assert_eq!((code, stderr.as_str()), (0, ""));
+    // Only the context that `-v` shows.
+    assert_eq!((code, stderr.lines().count()), (0, 4), "{stderr}");
+    assert!(stderr.starts_with("Project root: `"), "{stderr}");
+    assert!(
+        stderr.ends_with("\nExternal links: not checked\n"),
+        "{stderr}"
+    );
 
     // A name that violates the rule is still reported, also this one.
     for name in ["stdin.md", "docs/draft.md"] {
@@ -3276,6 +3282,156 @@ fn a_file_named_dash_needs_a_directory() {
         assert!(stderr.contains(role), "{args:?}: {stderr}");
         assert_eq!(fs::read_to_string(&file).expect("read"), "");
     }
+}
+
+/// What `--verbose` shows on stderr. `root` has to be spelled like the paths that
+/// madrguard derives from the current directory.
+fn context(root: &Path, config: Option<&str>, rules: usize, links: &str) -> String {
+    let config = config.map_or_else(
+        || "built-in defaults".to_owned(),
+        |file| format!("`{}`", root.join(file).display()),
+    );
+    format!(
+        "Project root: `{}`\nConfiguration: {config}\nActive rules: {rules}\n\
+         External links: {links}\n",
+        root.display()
+    )
+}
+
+/// The path of `dir` as the current directory of a process: on macOS, the
+/// temporary directory is reached through a symbolic link.
+fn as_current_dir(dir: &TempDir) -> std::path::PathBuf {
+    if cfg!(windows) {
+        dir.path().to_path_buf()
+    } else {
+        dir.path().canonicalize().expect("resolve")
+    }
+}
+
+#[test]
+fn verbose_shows_the_context_on_stderr_only() {
+    let dir = project(&[
+        ("adr/0001-x.md", VALID),
+        ("own/madrguard.toml", "[lint]\nselect = [\"MG1\"]\n"),
+        ("own/0001-x.md", VALID),
+        ("network.toml", "[links]\nnetwork = true\n"),
+    ]);
+    let base = as_current_dir(&dir);
+    let own = base.join("own");
+    let listed = madrguard(&base)
+        .args(["rules", "--format", "json"])
+        .output()
+        .expect("run");
+    let rules: Vec<serde_json::Value> = serde_json::from_slice(&listed.stdout).expect("JSON");
+    let all = rules.len();
+    let mg1 = rules
+        .iter()
+        .filter(|rule| rule["id"].as_str().expect("ID").starts_with("MG1"))
+        .count();
+    let off = "not checked";
+    let inactive = "not checked (enabled, but the rule that checks them is not active)";
+    for (line, expected) in [
+        ("adr", context(&base, None, all, off)),
+        ("own", context(&own, Some("madrguard.toml"), mg1, off)),
+        ("adr --root adr", context(&base.join("adr"), None, all, off)),
+        (
+            "adr --config network.toml",
+            context(&base, Some("network.toml"), all, "checked"),
+        ),
+        (
+            "adr --config network.toml --no-check-links",
+            context(&base, Some("network.toml"), all, off),
+        ),
+        (
+            "adr --select MG1 --ignore MG102",
+            context(&base, None, mg1 - 1, off),
+        ),
+        (
+            "adr --select MG101 --check-links",
+            context(&base, None, 1, inactive),
+        ),
+        ("adr --fix", context(&base, None, all, off)),
+        ("-", context(&base, None, all, off)),
+        (
+            "- --stdin-filename own/0002-y.md",
+            context(&own, Some("madrguard.toml"), mg1, off),
+        ),
+    ] {
+        for format in [
+            "human",
+            "json",
+            "github-actions",
+            "errorformat",
+            "sarif",
+            "gitlab",
+        ] {
+            let mut args: Vec<&str> = line.split(' ').collect();
+            args.extend(["--format", format]);
+            let silent = check(&base, &args, VALID);
+            assert_eq!((silent.0, silent.2.as_str()), (Some(0), ""), "{args:?}");
+            args.push("-v");
+            let verbose = check(&base, &args, VALID);
+            assert_eq!((verbose.0, &verbose.2), (Some(0), &expected), "{args:?}");
+            // The human format also lists skipped checks.
+            if format != "human" {
+                assert_eq!(verbose.1, silent.1, "{args:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn verbose_shows_the_context_before_a_later_error() {
+    let dir = project(&[("adr/0001-x.md", VALID), ("old.txt", "old")]);
+    let base = as_current_dir(&dir);
+    fs::create_dir(base.join("empty")).expect("mkdir");
+    for line in ["empty", "missing", "adr --output old.txt"] {
+        let mut args: Vec<&str> = line.split(' ').collect();
+        let (code, _, error) = check(&base, &args, "");
+        assert_eq!(code, Some(2), "{line}");
+        args.push("--verbose");
+        let (code, stdout, stderr) = check(&base, &args, "");
+        assert_eq!((code, stdout.as_str()), (Some(2), ""), "{line}");
+        assert!(stderr.starts_with("Project root: `"), "{line}: {stderr}");
+        assert!(stderr.ends_with(&format!("\n{error}")), "{line}: {stderr}");
+        assert_eq!(stderr.lines().count(), 5, "{line}: {stderr}");
+    }
+}
+
+#[test]
+fn quiet_suppresses_the_context() {
+    let dir = project(&[("adr/0001-x.md", VALID)]);
+    let (code, stdout, stderr) = check(dir.path(), &["adr/0001-x.md", "-q", "-v"], "");
+    assert_eq!((code, stderr.as_str()), (Some(0), ""));
+    assert!(stdout.contains("skipped MG503"), "{stdout}");
+}
+
+/// Showing the context must not cost the report or the fixes.
+#[test]
+fn verbose_works_if_nobody_reads_stderr() {
+    let text = VALID.replace("\n* MongoDB", "\n- MongoDB");
+    let dir = project(&[("adr/0001-x.md", &text)]);
+    let run = |args: &[&str]| {
+        let (reader, writer) = std::io::pipe().expect("pipe");
+        drop(reader);
+        let output = std::process::Command::new(assert_cmd::cargo::cargo_bin!("madrguard"))
+            .current_dir(dir.path())
+            .args(["check", "adr", "--format", "json"])
+            .args(args)
+            .stderr(writer)
+            .output()
+            .expect("run");
+        let report = String::from_utf8(output.stdout).expect("UTF-8");
+        (output.status.code(), report)
+    };
+    let silent = run(&[]);
+    assert!(silent.1.contains("MG401"), "{}", silent.1);
+    assert_eq!(run(&["-v"]), silent);
+
+    let (code, report) = run(&["-v", "--fix"]);
+    assert_eq!(code, Some(0), "{report}");
+    let fixed = fs::read_to_string(dir.path().join("adr/0001-x.md")).expect("read");
+    assert_eq!(fixed, VALID);
 }
 
 /// Path arguments that are not valid UTF-8.

@@ -131,6 +131,9 @@ cat draft.md | madrguard check - --stdin-filename docs/decisions/0012-draft.md
 # The same from any directory: with --root, the name refers to that root
 cat draft.md | madrguard check - --root ~/shop --stdin-filename docs/decisions/0012-draft.md
 
+# Show on stderr which root, configuration and number of rules a run uses
+madrguard check docs/decisions --verbose
+
 # Discover rules
 madrguard rules
 madrguard explain MG108
@@ -149,6 +152,22 @@ docs/decisions/0004-use-rest.md:16:1: warning[MG108] the chosen option `REST` ha
 
 Found 1 problem (0 errors, 1 warning, 0 info) in 4 documents checked.
 ```
+
+If a result is surprising, `--verbose` shows what the run used, on stderr for
+every output format and before any ADR is read:
+
+```text
+Project root: `/work/shop`
+Configuration: `/work/shop/madrguard.toml`
+Active rules: 40
+External links: not checked
+```
+
+Without a configuration file, the second line says `built-in defaults`. A rule is
+active if it is selected and not ignored. The number therefore includes rules that
+find nothing to check, such as YADR rules in a project without YADR documents and
+MG305 while link checks are off. `--quiet` suppresses these lines. Their wording is
+[not stable](docs/cli-stability.md).
 
 `--output` replaces an existing file only with `--force`, and never a checked
 ADR or the active configuration. A target that cannot be used is rejected
