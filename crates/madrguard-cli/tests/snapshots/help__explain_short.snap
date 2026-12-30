@@ -1,0 +1,14 @@
+---
+source: crates/madrguard-cli/tests/help.rs
+expression: "help(&[&command, \"-h\"])"
+---
+Explain a rule in detail
+
+Usage: madrguard explain <RULE>
+
+Arguments:
+  <RULE>  Rule ID (such as MG101) or name (such as missing-title)
+
+Options:
+  -h, --help     Print help (see more with '--help')
+  -V, --version  Print version

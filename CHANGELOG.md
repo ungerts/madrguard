@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Clearer help. `check --help` groups the options and lists the values of
+  `--fail-on`: `error`, `warning` and `info`; `warn` and other case are still
+  accepted. An invalid value is still an error with exit code 2, with a new
+  wording. `madrguard --help` has a new description and examples. `-h` is compact:
+  details, examples and exit codes are only in `--help`.
+- `--version` after a command names the program, for example `madrguard 0.4.0`
+  instead of `madrguard-check 0.4.0` for `madrguard check --version`.
 - Clearer errors for unknown rules; the exit code is still 2. `check` names
   `--select` or `--ignore` instead of `lint.select` or `lint.ignore` if the
   option contains the unknown rule; errors in `madrguard.toml` are unchanged.

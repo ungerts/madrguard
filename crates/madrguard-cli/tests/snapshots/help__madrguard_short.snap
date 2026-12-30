@@ -1,0 +1,18 @@
+---
+source: crates/madrguard-cli/tests/help.rs
+expression: "help(&[\"-h\"])"
+---
+Linter for Architectural Decision Records (ADRs)
+
+Usage: madrguard <COMMAND>
+
+Commands:
+  check    Check ADR files or directories
+  rules    List all rules, or those that match the given selectors
+  explain  Explain a rule in detail
+  lsp      Run the language server for editors, over stdin and stdout
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help (see more with '--help')
+  -V, --version  Print version

@@ -173,7 +173,7 @@ fn configure(args: &CheckArgs, project: &Project) -> Result<Linter, CliError> {
     }
     config.lint.ignore.extend(args.ignore.iter().cloned());
     if let Some(fail_on) = args.fail_on {
-        config.lint.fail_on = fail_on;
+        config.lint.fail_on = fail_on.into();
     }
     if let Some(network) = args.link_checks() {
         config.links.network = network;

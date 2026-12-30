@@ -1,0 +1,35 @@
+---
+source: crates/madrguard-cli/tests/help.rs
+expression: "help(&[&command, \"--help\"])"
+---
+List all rules, or those that match the given selectors
+
+Usage: madrguard rules [OPTIONS] [SELECTOR]...
+
+Arguments:
+  [SELECTOR]...
+          Rules to list: IDs, ID prefixes such as MG3, or names [default: all].
+
+          Separate several selectors by spaces or commas.
+
+Options:
+  -f, --format <FORMAT>
+          Output format
+
+          Possible values:
+          - human:    Table
+          - json:     JSON array of rule metadata
+          - markdown: Markdown rule reference (used for docs/rules)
+
+          [default: human]
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+Examples:
+  madrguard rules
+  madrguard rules MG3
+  madrguard rules MG1 broken-external-link --format json
