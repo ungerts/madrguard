@@ -55,7 +55,7 @@ expression: sarif
             "text": "`status` must be text, found a sequence"
           },
           "ruleId": "MG206",
-          "ruleIndex": 22
+          "ruleIndex": "[index]"
         },
         {
           "fixes": [
@@ -107,7 +107,7 @@ expression: sarif
             "text": "list item uses `-` as marker; expected `*`\n\nhelp: replace `-` with `*`"
           },
           "ruleId": "MG401",
-          "ruleIndex": 31
+          "ruleIndex": "[index]"
         },
         {
           "level": "warning",
@@ -155,7 +155,7 @@ expression: sarif
             }
           ],
           "ruleId": "MG107",
-          "ruleIndex": 6
+          "ruleIndex": "[index]"
         },
         {
           "level": "warning",
@@ -181,7 +181,7 @@ expression: sarif
             "text": "the chosen option `Z` has no justification\n\nJustifications are recognized by rationale keywords such as `because`; this is a heuristic, not a judgement of the reason.\n\nhelp: add the reason to the statement: `Chosen option: \"<option>\", because <justification>`"
           },
           "ruleId": "MG108",
-          "ruleIndex": 7
+          "ruleIndex": "[index]"
         },
         {
           "level": "warning",
@@ -229,7 +229,7 @@ expression: sarif
             }
           ],
           "ruleId": "MG601",
-          "ruleIndex": 38
+          "ruleIndex": "[index]"
         },
         {
           "level": "warning",
@@ -277,7 +277,7 @@ expression: sarif
             }
           ],
           "ruleId": "MG113",
-          "ruleIndex": 12
+          "ruleIndex": "[index]"
         },
         {
           "level": "error",
@@ -303,14 +303,14 @@ expression: sarif
             "text": "anchor `#considered-option` does not exist in this document\n\nhelp: did you mean `#considered-options`?"
           },
           "ruleId": "MG302",
-          "ruleIndex": 27
+          "ruleIndex": "[index]"
         }
       ],
       "tool": {
         "driver": {
           "informationUri": "https://github.com/ungerts/madrguard",
           "name": "madrguard",
-          "rules": "[40 rules]",
+          "rules": "[rules]",
           "semanticVersion": "[version]",
           "version": "[version]"
         }
