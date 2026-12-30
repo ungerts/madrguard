@@ -1,0 +1,43 @@
+---
+source: crates/madrguard-cli/tests/help.rs
+expression: "help(&[&command, \"-h\"])"
+---
+Check ADR files or directories
+
+Usage: madrguard check [OPTIONS] <PATH>...
+
+Arguments:
+  <PATH>...  Files or directories to check; `-` reads one document from stdin
+
+Options:
+  -h, --help     Print help (see more with '--help')
+  -V, --version  Print version
+
+Project:
+      --config <FILE>          Configuration file [default: nearest madrguard.toml]
+      --root <DIR>             Project root, for project-relative paths and `/`-links
+      --stdin-filename <PATH>  Path under which the document from stdin is checked
+
+Rule selection:
+      --select <RULES>  Rules to enable, replacing `lint.select`
+      --ignore <RULES>  Rules to disable, added to `lint.ignore`
+
+Evaluation:
+      --fail-on <SEVERITY>  Lowest severity to fail on [possible values: error, warning, info]
+      --allow-empty         Exit with 0 instead of 2 when no ADR file is found
+      --today <YYYY-MM-DD>  Current date for due reviews (MG207) [default: current UTC date]
+
+Network:
+      --check-links     Validate external http(s) links over the network
+      --no-check-links  Do not validate external http(s) links
+
+Fixes:
+      --fix  Apply safe automatic fixes to the checked files
+
+Output:
+  -f, --format <FORMAT>  Output format [default: human] [possible values: human, json,
+                         github-actions, errorformat, sarif, gitlab]
+  -o, --output <FILE>    Write the report to FILE instead of stdout
+      --force            Overwrite the output file if it exists
+  -q, --quiet            Print only findings: no summary or progress messages
+  -v, --verbose          Show the settings of the run and the skipped checks

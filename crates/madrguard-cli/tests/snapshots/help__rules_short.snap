@@ -1,0 +1,15 @@
+---
+source: crates/madrguard-cli/tests/help.rs
+expression: "help(&[&command, \"-h\"])"
+---
+List all rules, or those that match the given selectors
+
+Usage: madrguard rules [OPTIONS] [SELECTOR]...
+
+Arguments:
+  [SELECTOR]...  Rules to list: IDs, ID prefixes such as MG3, or names [default: all]
+
+Options:
+  -f, --format <FORMAT>  Output format [default: human] [possible values: human, json, markdown]
+  -h, --help             Print help (see more with '--help')
+  -V, --version          Print version

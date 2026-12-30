@@ -1,0 +1,19 @@
+---
+source: crates/madrguard-cli/tests/help.rs
+expression: "help(&[&command, \"--help\"])"
+---
+Run the language server for editors, over stdin and stdout
+
+Usage: madrguard lsp [OPTIONS]
+
+Options:
+      --stdio
+          Communicate over stdin and stdout (default).
+
+          This is the only transport; the option exists because some editors always pass it.
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
