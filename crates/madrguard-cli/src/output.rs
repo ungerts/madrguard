@@ -5,6 +5,7 @@ use std::io::{self, ErrorKind, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use madrguard_core::Linter;
+use madrguard_fs::display::show;
 use madrguard_fs::load::{self, Inputs};
 use madrguard_fs::project::{self, Project};
 use same_file::Handle;
@@ -44,7 +45,7 @@ pub(crate) fn reject_input_as_target(
     let reject = |role: &str| {
         Err(CliError::Usage(format!(
             "output file `{}` is {role}; choose another file, --force does not lift this protection",
-            target.display()
+            show(target)
         )))
     };
 
@@ -78,7 +79,7 @@ pub(crate) fn check_target(target: &Path, force: bool) -> Result<(), CliError> {
     let reject = |reason: String| {
         Err(CliError::Usage(format!(
             "output file `{}` {reason}",
-            target.display()
+            show(target)
         )))
     };
     match fs::metadata(target) {
@@ -95,12 +96,12 @@ pub(crate) fn check_target(target: &Path, force: bool) -> Result<(), CliError> {
             match fs::metadata(parent) {
                 Ok(found) if !found.is_dir() => reject(format!(
                     "cannot be created: `{}` is not a directory",
-                    parent.display()
+                    show(parent)
                 )),
                 Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
                     reject(format!(
                         "cannot be created: directory `{}` does not exist",
-                        parent.display()
+                        show(parent)
                     ))
                 }
                 _ => Ok(()),
@@ -118,7 +119,7 @@ pub(crate) fn check_target(target: &Path, force: bool) -> Result<(), CliError> {
 fn already_exists(target: &Path) -> CliError {
     CliError::Usage(format!(
         "output file `{}` already exists; pass --force to overwrite it",
-        target.display()
+        show(target)
     ))
 }
 
@@ -158,10 +159,7 @@ fn write_with(
         if error.kind() == ErrorKind::AlreadyExists && !force {
             return already_exists(target);
         }
-        CliError::Io(format!(
-            "cannot write `{}`: {error}{note}",
-            target.display()
-        ))
+        CliError::Io(format!("cannot write `{}`: {error}{note}", show(target)))
     })
 }
 

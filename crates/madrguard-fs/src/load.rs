@@ -8,9 +8,10 @@ use std::sync::Arc;
 use madrguard_core::config::FileMatcher;
 use madrguard_core::diagnostics::OperationalFailure;
 use madrguard_core::workspace::{EntryKind, Existence};
-use madrguard_core::{Config, RelPath, Requirements, SourceDocument, Workspace};
+use madrguard_core::{Config, ConfigError, RelPath, Requirements, SourceDocument, Workspace};
 
 use crate::FsError;
+use crate::display::{config_error, on_one_line, show};
 use crate::project::{missing_path, no_rel_path, to_abs, to_rel};
 
 /// What to analyze.
@@ -42,16 +43,13 @@ pub struct Inputs {
 /// Returns [`FsError::Path`] for missing paths, paths outside the root and paths
 /// whose part below the root is not valid UTF-8.
 pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Inputs, FsError> {
-    let include =
-        FileMatcher::new(&config.files.include, "files.include").map_err(|e| FsError::Config {
-            path: None,
-            message: e.to_string(),
-        })?;
-    let exclude =
-        FileMatcher::new(&config.files.exclude, "files.exclude").map_err(|e| FsError::Config {
-            path: None,
-            message: e.to_string(),
-        })?;
+    let invalid = |e: ConfigError| FsError::Config {
+        path: None,
+        message: e.to_string(),
+        shown: config_error(&e),
+    };
+    let include = FileMatcher::new(&config.files.include, "files.include").map_err(invalid)?;
+    let exclude = FileMatcher::new(&config.files.exclude, "files.exclude").map_err(invalid)?;
     let mut inputs = Inputs::default();
     for path in paths {
         let rel = to_rel(root, path).ok_or_else(|| no_rel_path(path, root))?;
@@ -66,8 +64,11 @@ pub fn discover(root: &Path, paths: &[PathBuf], config: &Config) -> Result<Input
                 .sort_by_file_name(|a, b| a.cmp(b))
                 .build();
             for entry in walker {
-                let entry = entry
-                    .map_err(|e| FsError::Io(format!("cannot walk `{}`: {e}", path.display())))?;
+                let entry = entry.map_err(|e| {
+                    // The error names the path below `path` that causes it.
+                    let error = on_one_line(&e.to_string());
+                    FsError::Io(format!("cannot walk `{}`: {error}", show(path)))
+                })?;
                 if !entry.file_type().is_some_and(|t| t.is_file()) {
                     continue;
                 }

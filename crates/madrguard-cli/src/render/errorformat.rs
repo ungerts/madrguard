@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
 use madrguard_core::Report;
+use madrguard_fs::display::text_on_one_line;
 
 use super::{RenderContext, Renderer};
 
@@ -21,21 +22,21 @@ impl Renderer for Errorformat {
             let _ = writeln!(
                 out,
                 "{}:{line}:{column}: {}: [{}] {}",
-                ctx.display_path(&d.location.path),
+                ctx.leading_path(&d.location.path),
                 d.severity,
                 d.rule_id,
-                d.message.replace('\n', " ")
+                text_on_one_line(&d.message.replace('\n', " "))
             );
         }
         for failure in &report.failures {
             let path = failure
                 .path
                 .as_ref()
-                .map_or_else(|| "madrguard".to_owned(), |p| ctx.display_path(p));
+                .map_or_else(|| "madrguard".to_owned(), |p| ctx.leading_path(p));
             let _ = writeln!(
                 out,
                 "{path}:1:1: error: {}",
-                failure.message.replace('\n', " ")
+                text_on_one_line(&failure.message.replace('\n', " "))
             );
         }
         out

@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use madrguard_core::config::{matching_rules, suggest_rule};
 use madrguard_core::rules::{REGISTRY, Rule, find};
+use madrguard_fs::display::text_on_one_line;
 
 use crate::cli::{ExplainArgs, RulesArgs, RulesFormat};
 use crate::output::write_stdout;
@@ -52,6 +53,7 @@ pub(crate) fn explain(args: &ExplainArgs) -> Result<u8, CliError> {
         // Not explained: a new rule could make the prefix ambiguous.
         [rule] => Some(rule.meta.id),
         rules => {
+            let selector = text_on_one_line(selector);
             return Err(CliError::Usage(format!(
                 "`{selector}` matches {} rules, but `explain` takes one; run `madrguard rules \
                  {selector}` to list them",
@@ -64,6 +66,7 @@ pub(crate) fn explain(args: &ExplainArgs) -> Result<u8, CliError> {
 
 fn unknown(what: &str, value: &str, suggestion: Option<&str>) -> CliError {
     let suggestion = suggestion.map_or_else(String::new, |s| format!(" (did you mean `{s}`?)"));
+    let value = text_on_one_line(value);
     CliError::Usage(format!(
         "unknown {what} `{value}`{suggestion}; run `madrguard rules` to list all rules"
     ))

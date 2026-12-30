@@ -8,6 +8,7 @@ use lsp_types::Uri;
 use madrguard_core::config::FileMatcher;
 use madrguard_core::model::AdrId;
 use madrguard_core::{Config, Linter, RelPath, ResourceResults};
+use madrguard_fs::display::show;
 use madrguard_fs::load::{self, FsCache, Inputs};
 use madrguard_fs::{FsError, current_date, project};
 
@@ -244,7 +245,7 @@ impl State {
             }
             Err(error) => {
                 let problem = match error {
-                    FsError::Config { path, message } => ConfigProblem { path, message },
+                    FsError::Config { path, message, .. } => ConfigProblem { path, message },
                     FsError::Path(message) | FsError::Io(message) => ConfigProblem {
                         path: None,
                         message,
@@ -406,7 +407,7 @@ fn discover(
             .filter(|(path, _)| selection.matches(path))
             .collect(),
         Err(error) => {
-            eprintln!("madrguard: cannot search `{}`: {error}", root.display());
+            eprintln!("madrguard: cannot search `{}`: {error}", show(root));
             BTreeMap::new()
         }
     }

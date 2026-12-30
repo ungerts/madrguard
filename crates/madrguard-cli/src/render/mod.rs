@@ -18,6 +18,7 @@ use std::path::Path;
 use madrguard_core::{RelPath, Report, Severity, Workspace};
 
 use crate::cli::CheckFormat;
+use madrguard_fs::display::{at_line_start, on_one_line};
 use madrguard_fs::project::to_abs;
 
 /// Information renderers need besides the report.
@@ -49,6 +50,9 @@ pub struct RenderContext<'a> {
 impl RenderContext<'_> {
     /// Path as shown to humans and CI systems: relative to the current
     /// directory when possible, with `/` separators.
+    ///
+    /// Not escaped: formats without an escaping of their own use
+    /// `shown_path`.
     #[must_use]
     pub fn display_path(&self, path: &RelPath) -> String {
         let absolute = to_abs(self.root, path);
@@ -60,6 +64,17 @@ impl RenderContext<'_> {
                 .join("/"),
             _ => absolute.to_string_lossy().replace('\\', "/"),
         }
+    }
+
+    /// [`Self::display_path`], escaped as in [`madrguard_fs::display`].
+    #[must_use]
+    pub(crate) fn shown_path(&self, path: &RelPath) -> String {
+        on_one_line(&self.display_path(path))
+    }
+
+    /// [`Self::shown_path`] for the start of a line.
+    pub(crate) fn leading_path(&self, path: &RelPath) -> String {
+        at_line_start(self.shown_path(path))
     }
 }
 

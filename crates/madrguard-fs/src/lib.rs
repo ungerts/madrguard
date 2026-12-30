@@ -3,8 +3,10 @@
 //! `madrguard-core` performs no I/O. This crate answers its questions from
 //! the local disk: it finds the project and its configuration ([`project`]),
 //! discovers ADR files, and fills a workspace with their contents and with
-//! facts about paths ([`load`]). It never prints and never uses the network.
+//! facts about paths ([`load`]). It makes paths safe to show ([`display`]), but
+//! never prints and never uses the network.
 
+pub mod display;
 pub mod load;
 pub mod project;
 
@@ -22,12 +24,14 @@ pub enum FsError {
     #[error("{0}")]
     Path(String),
     /// Invalid configuration.
-    #[error("{message}")]
+    #[error("{shown}")]
     Config {
         /// The configuration file, if the problem lies in one.
         path: Option<PathBuf>,
-        /// What is wrong.
+        /// What is wrong, unchanged. For an editor, which shows text only.
         message: String,
+        /// The same for terminals and logs, escaped as in [`display`].
+        shown: String,
     },
     /// I/O failure.
     #[error("{0}")]

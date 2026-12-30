@@ -8,6 +8,7 @@ use std::io::{self, ErrorKind, Write};
 use std::iter;
 use std::path::{Path, PathBuf};
 
+use madrguard_fs::display::show;
 use same_file::Handle;
 
 /// The complete new content of a file, in a temporary file next to it.
@@ -99,7 +100,7 @@ impl Drop for Staged {
         {
             eprintln!(
                 "warning: cannot remove the temporary file `{}`: {e}",
-                self.temporary.display()
+                show(&self.temporary)
             );
         }
     }
@@ -212,7 +213,7 @@ fn write_new_file(
         if is_ours && let Err(e) = fs::remove_file(destination) {
             eprintln!(
                 "warning: cannot remove the incomplete file `{}`: {e}",
-                destination.display()
+                show(destination)
             );
         }
     }

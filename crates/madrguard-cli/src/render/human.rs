@@ -1,7 +1,8 @@
 use std::fmt::Write as _;
 
-use madrguard_core::Report;
 use madrguard_core::diagnostics::{Diagnostic, Location};
+use madrguard_core::{RelPath, Report};
+use madrguard_fs::display::{ShownLine, at_line_start, text_on_one_line};
 
 use super::{Counts, RenderContext, Renderer};
 
@@ -12,25 +13,30 @@ pub struct Human;
 impl Renderer for Human {
     fn render(&self, report: &Report, ctx: &RenderContext<'_>) -> String {
         let mut out = String::new();
+        let mut latest = LatestLine::default();
         for d in &report.diagnostics {
-            render_diagnostic(&mut out, d, ctx);
+            render_diagnostic(&mut out, d, ctx, &mut latest);
         }
         for failure in &report.failures {
             let path = failure
                 .path
                 .as_ref()
-                .map(|p| format!("{}: ", ctx.display_path(p)))
+                .map(|p| format!("{}: ", ctx.leading_path(p)))
                 .unwrap_or_default();
-            let _ = writeln!(out, "{path}failure: {}\n", failure.message);
+            let _ = writeln!(
+                out,
+                "{path}failure: {}\n",
+                text_on_one_line(&failure.message)
+            );
         }
         if ctx.verbose {
             for skip in &report.skipped {
                 let _ = writeln!(
                     out,
                     "{}: skipped {}: {}",
-                    position(&skip.location, ctx),
+                    at_line_start(position(&skip.location, ctx)),
                     skip.rule_id,
-                    skip.reason
+                    text_on_one_line(&skip.reason)
                 );
             }
             if !report.skipped.is_empty() {
@@ -45,38 +51,43 @@ impl Renderer for Human {
 }
 
 fn position(location: &Location, ctx: &RenderContext<'_>) -> String {
-    let path = ctx.display_path(&location.path);
+    let path = ctx.shown_path(&location.path);
     match location.start {
         Some(start) => format!("{path}:{}:{}", start.line, start.column),
         None => path,
     }
 }
 
-fn render_diagnostic(out: &mut String, d: &Diagnostic, ctx: &RenderContext<'_>) {
+fn render_diagnostic<'a>(
+    out: &mut String,
+    d: &'a Diagnostic,
+    ctx: &RenderContext<'_>,
+    latest: &mut LatestLine<'a>,
+) {
     let _ = writeln!(
         out,
         "{}: {}[{}] {}",
-        position(&d.location, ctx),
+        at_line_start(position(&d.location, ctx)),
         d.severity,
         d.rule_id,
-        d.message
+        text_on_one_line(&d.message)
     );
-    if let Some(snippet) = snippet(&d.location, ctx) {
+    if let Some(snippet) = snippet(&d.location, ctx, latest) {
         out.push_str(&snippet);
     }
     for related in &d.related {
         let _ = writeln!(
             out,
             "   = note: {} ({})",
-            related.message,
+            text_on_one_line(&related.message),
             position(&related.location, ctx)
         );
     }
     if let Some(explanation) = &d.explanation {
-        let _ = writeln!(out, "   = note: {explanation}");
+        let _ = writeln!(out, "   = note: {}", text_on_one_line(explanation));
     }
     if let Some(help) = &d.help {
-        let _ = writeln!(out, "   = help: {help}");
+        let _ = writeln!(out, "   = help: {}", text_on_one_line(help));
     }
     if d.fix.is_some() {
         let _ = writeln!(out, "   = fix available (run with --fix)");
@@ -85,8 +96,25 @@ fn render_diagnostic(out: &mut String, d: &Diagnostic, ctx: &RenderContext<'_>) 
     out.push('\n');
 }
 
+/// The line of the latest excerpt. Escaping a long line again for each of its
+/// findings would be slow; they follow each other in a report.
+#[derive(Default)]
+struct LatestLine<'a>(Option<(&'a RelPath, usize, ShownLine)>);
+
+impl<'a> LatestLine<'a> {
+    fn get(&mut self, path: &'a RelPath, number: usize, line: &str) -> &ShownLine {
+        let latest = self.0.take().filter(|(p, n, _)| (*p, *n) == (path, number));
+        let latest = latest.unwrap_or_else(|| (path, number, ShownLine::new(line)));
+        &self.0.insert(latest).2
+    }
+}
+
 /// The first line of the location with a caret marker.
-fn snippet(location: &Location, ctx: &RenderContext<'_>) -> Option<String> {
+fn snippet<'a>(
+    location: &'a Location,
+    ctx: &RenderContext<'_>,
+    latest: &mut LatestLine<'a>,
+) -> Option<String> {
     let (start, end) = (location.start?, location.end?);
     let source = ctx.workspace.source(&location.path)?;
     let line_span = source.line_index().line_span(source.text(), start.line)?;
@@ -94,21 +122,25 @@ fn snippet(location: &Location, ctx: &RenderContext<'_>) -> Option<String> {
     if line.trim().is_empty() {
         return None;
     }
+    let before = start.column - 1;
     let width = if end.line == start.line {
         end.column.saturating_sub(start.column).max(1)
     } else {
-        line.chars().count().saturating_sub(start.column - 1).max(1)
+        line.chars().count().saturating_sub(before).max(1)
     };
+    let shown = latest.get(&location.path, start.line, line);
     let number = start.line.to_string();
     let pad = " ".repeat(number.len());
-    let indent: String = line
+    let indent: String = shown
+        .text()
         .chars()
-        .take(start.column - 1)
+        .take(shown.column(before))
         .map(|c| if c == '\t' { '\t' } else { ' ' })
         .collect();
     Some(format!(
-        "{pad} |\n{number} | {line}\n{pad} | {indent}{}\n",
-        "^".repeat(width)
+        "{pad} |\n{number} | {}\n{pad} | {indent}{}\n",
+        shown.text(),
+        "^".repeat(shown.column(before + width) - shown.column(before))
     ))
 }
 
@@ -193,7 +225,7 @@ fn plural(n: usize) -> &'static str {
 mod tests {
     use std::path::Path;
 
-    use madrguard_core::{RelPath, Severity, Workspace};
+    use madrguard_core::{Severity, Workspace};
 
     use super::*;
 

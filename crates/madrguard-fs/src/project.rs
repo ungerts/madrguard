@@ -8,6 +8,7 @@ use std::path::{Component, Components, Path, PathBuf};
 use madrguard_core::{Config, RelPath};
 
 use crate::FsError;
+use crate::display::{config_error, show};
 
 /// Name of the configuration file.
 pub const CONFIG_FILE: &str = "madrguard.toml";
@@ -137,10 +138,13 @@ pub fn dir_in_repository(root: &Path) -> RelPath {
         .unwrap_or_else(RelPath::root)
 }
 
-fn config_error(path: &Path, message: String) -> FsError {
+/// The error of the configuration file `path`. `shown` is the escaped form of
+/// `message`.
+fn invalid_config(path: &Path, message: String, shown: String) -> FsError {
     FsError::Config {
         path: Some(path.to_path_buf()),
         message,
+        shown,
     }
 }
 
@@ -189,14 +193,18 @@ impl Location {
                 if !path.is_file() {
                     return Err(FsError::Path(format!(
                         "configuration file `{}` does not exist",
-                        path.display()
+                        show(path)
                     )));
                 }
                 let text = fs::read_to_string(path).map_err(|e| {
-                    config_error(path, format!("cannot read `{}`: {e}", path.display()))
+                    let message = |path: &str| format!("cannot read `{path}`: {e}");
+                    let plain = message(&path.display().to_string());
+                    invalid_config(path, plain, message(&show(path)))
                 })?;
-                Config::from_toml_str(&text)
-                    .map_err(|e| config_error(path, format!("{}: {e}", path.display())))?
+                Config::from_toml_str(&text).map_err(|e| {
+                    let shown = format!("{}: {}", show(path), config_error(&e));
+                    invalid_config(path, format!("{}: {e}", path.display()), shown)
+                })?
             }
             None => Config::default(),
         };
@@ -217,7 +225,7 @@ fn require_directory(root: &Path) -> Result<(), FsError> {
     }
     Err(FsError::Path(format!(
         "project root `{}` is not a directory",
-        root.display()
+        show(root)
     )))
 }
 
@@ -227,19 +235,19 @@ pub fn no_rel_path(path: &Path, root: &Path) -> FsError {
     if is_below(root, path) {
         return FsError::Path(format!(
             "`{}` cannot be used: the path below the project root `{}` is not valid UTF-8",
-            path.display(),
-            root.display()
+            show(path),
+            show(root)
         ));
     }
     FsError::Path(format!(
         "`{}` is outside the project root `{}`; use --root to choose another root",
-        path.display(),
-        root.display()
+        show(path),
+        show(root)
     ))
 }
 
 pub(crate) fn missing_path(path: &Path) -> FsError {
-    FsError::Path(format!("`{}` does not exist", path.display()))
+    FsError::Path(format!("`{}` does not exist", show(path)))
 }
 
 /// The directory in which the search for the project of `path` starts.
@@ -379,12 +387,12 @@ fn conflict(
     for (location, members) in listed.iter().take(MAX_PROJECTS) {
         let config = location.config_path.as_ref().map_or_else(
             || "no configuration file".to_owned(),
-            |path| format!("configuration `{}`", path.display()),
+            |path| format!("configuration `{}`", show(path)),
         );
-        let root = location.root.display();
+        let root = show(&location.root);
         lines.push(format!("  project root `{root}`, {config}:"));
         let paths = members.iter().take(MAX_PATHS);
-        lines.extend(paths.map(|(_, path)| format!("    `{}`", path.display())));
+        lines.extend(paths.map(|(_, path)| format!("    `{}`", show(path))));
         if members.len() > MAX_PATHS {
             lines.push(format!("    and {} more", members.len() - MAX_PATHS));
         }
@@ -461,6 +469,23 @@ mod tests {
         let root = dir.path().join(&name);
         let rel = to_rel(&root, &root.join("adr").join("0001-x.md"));
         assert_eq!(rel.expect("below the root").as_str(), "adr/0001-x.md");
+    }
+
+    /// The language server shows `message` in the editor.
+    #[test]
+    fn invalid_configurations_have_an_unchanged_and_an_escaped_message() {
+        let dir = tree(&["adr/"]);
+        let file = dir.path().join(CONFIG_FILE);
+        let text = r#"lint.select = ["a\n::error::b"]"#;
+        fs::write(&file, text).expect("write");
+        let error = load(dir.path(), &dir.path().join("adr"), None, None).expect_err("invalid");
+        let shown = error.to_string();
+        assert!(shown.contains(r"`a\n::error::b`"), "{shown}");
+        let FsError::Config { message, .. } = error else {
+            panic!("unexpected {error:?}");
+        };
+        let plain = Config::from_toml_str(text).expect_err("invalid");
+        assert_eq!(message, format!("{}: {plain}", file.display()));
     }
 
     /// Creates files; a path that ends in `/` is a directory.
