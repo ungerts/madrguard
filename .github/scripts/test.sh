@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests the scripts in this directory without GitHub: `.github/scripts/test.sh`
+# Needs jq, zip and unzip. `check-image-licenses.sh` is itself a check of `checks.yml`.
 set -uo pipefail
 
 scripts=$(cd "$(dirname "$0")" && pwd)
@@ -30,19 +31,40 @@ names() { # <target>...: the names of the archives, sorted
   done | LC_ALL=C sort
 }
 
+pack() { # <archive> <file>...: packs files from `$work/files`, as release.yml does
+  local archive=$1 directory=${1##*/}
+  directory=${directory%.tar.gz}
+  directory=${directory%.zip}
+  shift
+  rm -rf "$archive" "${work:?}/pack"
+  mkdir -p "$work/pack/$directory"
+  (cd "$work/files" && cp "$@" "$work/pack/$directory/")
+  case "$archive" in
+    *.zip) (cd "$work/pack" && zip -qr "$archive" "$directory") ;;
+    *) tar -czf "$archive" -C "$work/pack" "$directory" ;;
+  esac
+}
+
+mkdir "$work/files"
+echo "own license" > "$work/files/LICENSE"
+echo "all texts" > "$work/files/THIRD-PARTY-LICENSES.txt"
+
 artifacts() { # <target>...: what these builds upload
   local target name
   rm -rf "$work/artifacts" "$work/dist"
   mkdir "$work/artifacts"
   for target in "$@"; do
     mkdir "$work/artifacts/release-$target"
-    for name in $(names "$target"); do echo "$name" > "$work/artifacts/release-$target/$name"; done
+    for name in $(names "$target"); do
+      pack "$work/artifacts/release-$target/$name" LICENSE THIRD-PARTY-LICENSES.txt
+    done
   done
 }
 
 collect() { # sets `code`, `notes`, `published`
   code=0
-  notes=$(bash "$scripts/collect-archives.sh" "$work/artifacts" "$work/dist" v1.2.3 2> "$work/stderr") || code=$?
+  notes=$(bash "$scripts/collect-archives.sh" "$work/artifacts" "$work/dist" v1.2.3 \
+    "$work/files/THIRD-PARTY-LICENSES.txt" 2> "$work/stderr") || code=$?
   published=$(ls "$work/dist" 2> /dev/null | LC_ALL=C sort)
 }
 
@@ -90,6 +112,105 @@ refuses "Windows missing" "missing archives: release-$windows/"
 artifacts $linux $windows $arm $intel
 : > "$work/artifacts/release-$linux/madrguard-v1.2.3-$linux.tar.gz"
 refuses "Linux archive empty" "missing archives: release-$linux/"
+
+artifacts $linux $windows $arm $intel
+pack "$work/artifacts/release-$linux/madrguard-server-v1.2.3-$linux.tar.gz" LICENSE
+refuses "Linux without license texts" "missing archives: release-$linux/madrguard-server-"
+
+artifacts $linux $windows $arm $intel
+pack "$work/artifacts/release-$windows/madrguard-v1.2.3-$windows.zip" THIRD-PARTY-LICENSES.txt
+refuses "Windows without LICENSE" "missing archives: release-$windows/madrguard-v"
+
+artifacts $linux $windows $arm $intel
+printf 'all texts\r\n' > "$work/files/THIRD-PARTY-LICENSES.txt"
+pack "$work/artifacts/release-$windows/madrguard-v1.2.3-$windows.zip" LICENSE THIRD-PARTY-LICENSES.txt
+echo "all texts" > "$work/files/THIRD-PARTY-LICENSES.txt"
+refuses "Windows with other line ends" "missing archives: release-$windows/madrguard-v"
+
+artifacts $linux $windows $arm $intel
+pack "$work/artifacts/release-$arm/madrguard-v1.2.3-$arm.tar.gz" LICENSE
+publishes "Apple silicon without license texts" "$linux $windows $intel" "$arm"
+
+artifacts $linux $windows $arm $intel
+: > "$work/files/THIRD-PARTY-LICENSES.txt"
+refuses "no license texts" "no license texts: "
+echo "all texts" > "$work/files/THIRD-PARTY-LICENSES.txt"
+
+for target in $linux $windows $arm $intel; do
+  check "license texts cover $target" 1 "$(grep -cFx "  $target" "$scripts/../../licenses/collect.sh")"
+done
+
+# `licenses/collect.sh` with a toolchain that knows a single small crate.
+crate=$work/crate
+mkdir -p "$crate/src" "$crate/tests" "$work/toolchain/share/doc/rust" "$work/toolchain/self-contained" "$work/tools"
+echo "Permission is hereby granted, by the license file" > "$crate/LICENSE"
+echo "third party file" > "$crate/THIRD_PARTY"
+printf '/* Copyright 1 Block Author\n * all of\n *\n * its disclaimer\n */\nfn code() {}\n' > "$crate/src/block.rs"
+cp "$crate/src/block.rs" "$crate/src/same.rs"
+cat > "$crate/src/lib.rs" << 'END'
+//! Not a notice
+
+fn code() {}
+    /// See the original.
+    /// Copyright 2 Middle Author
+    ///
+    /// Middle disclaimer
+fn more() {} // Copyright 3 Trailing Author
+/*
+   Copyright 4 Plain Author
+   Plain disclaimer */
+END
+printf '# Copyright 5 Assembly Author\n# Assembly disclaimer\n mov r0, r1\n' > "$crate/src/code.S"
+printf '#!/usr/bin/env perl\n\n# Copyright 7 Generator Author\n# if used, its disclaimer\n@code = ();\n' > "$crate/src/generator.pl"
+echo "// Copyright 6 Test Author" > "$crate/tests/test.rs"
+echo "<body>standard library" > "$work/toolchain/share/doc/rust/COPYRIGHT-library.html"
+cat > "$work/tools/cargo" << END
+#!/usr/bin/env bash
+case "\$1" in
+  metadata) echo '{"workspace_members": [], "packages": [{"name": "small", "version": "1.0.0", "id": "small",
+    "manifest_path": "$crate/Cargo.toml", "license": "MIT", "authors": []}]}' ;;
+  tree) echo "small v1.0.0" ;;
+esac
+END
+cat > "$work/tools/rustc" << END
+#!/usr/bin/env bash
+echo "$work/toolchain"
+END
+chmod +x "$work/tools/"*
+
+license_texts() { # <version of musl>; sets `code`, `texts`
+  printf 'x\0%s\0x' "$1" > "$work/toolchain/self-contained/libc.a"
+  rm -f "$work/texts"
+  code=0
+  PATH="$work/tools:$PATH" bash "$scripts/../../licenses/collect.sh" "$work/texts" 2> "$work/stderr" || code=$?
+  texts=$(cat "$work/texts" 2> /dev/null)
+}
+
+contains() { # <description> <text>
+  check "$1" yes "$([[ "$texts" == *"$2"* ]] && echo yes || echo no)"
+}
+
+musl=$(basename "$scripts"/../../licenses/musl-*-COPYRIGHT | sed 's/^musl-\(.*\)-COPYRIGHT$/\1/')
+license_texts "$musl"
+check "license texts: succeeds" 0 "$code"
+contains "license texts: file THIRD_PARTY" "third party file"
+contains "license texts: block comment" $'\nCopyright 1 Block Author\nall of\n\nits disclaimer\n'
+contains "license texts: names the files" "comment in src/block.rs and 1 more"
+check "license texts: each text once" 1 "$(grep -c "1 Block Author" <<<"$texts")"
+contains "license texts: comment in the middle" $'\nSee the original.\nCopyright 2 Middle Author\n\nMiddle disclaimer\n'
+contains "license texts: comment behind code" $'\nCopyright 3 Trailing Author\n'
+contains "license texts: block without asterisks" $'   Copyright 4 Plain Author\n   Plain disclaimer\n'
+contains "license texts: assembly" $'\nCopyright 5 Assembly Author\nAssembly disclaimer\n'
+contains "license texts: generator" $'\nCopyright 7 Generator Author\nif used, its disclaimer\n'
+check "license texts: no tests, no other comments" 0 "$(grep -cE "Test Author|Not a notice" <<<"$texts")"
+
+license_texts 1.99.0
+check "other version of musl: fails" "1 " "$code $texts"
+check "other version of musl: says why" 1 "$(grep -c "musl '1.99.0'" "$work/stderr")"
+
+rm "$crate/LICENSE"
+license_texts "$musl"
+check "crate without license text: fails" "1 " "$code $texts"
 
 artifacts $arm $intel
 collect

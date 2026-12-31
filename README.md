@@ -55,8 +55,9 @@ docker run --rm -v "$PWD:/work" ghcr.io/ungerts/madrguard:0.5.1 check docs/decis
 ```
 
 Without arguments the image runs `check .`. It contains only the static
-binary and root certificates for `--check-links`, and runs as a non-root user,
-so use `--fix` only on a mount the user `65532` may write to.
+binary, root certificates for `--check-links` and [license texts](#license), and
+runs as a non-root user, so use `--fix` only on a mount the user `65532` may write
+to.
 
 ### Platforms
 
@@ -666,3 +667,13 @@ language server (`madrguard-lsp`) supply those facts from disk through
 ## License
 
 Licensed under the [MIT license](LICENSE).
+
+The programs contain software of others. Its license texts are in
+`THIRD-PARTY-LICENSES.txt`, next to the program in each release archive and in
+`/licenses` in the container images. To copy them from an image, which has no shell:
+
+```shell
+docker create --name madrguard-licenses ghcr.io/ungerts/madrguard:latest
+docker cp madrguard-licenses:/licenses .
+docker rm madrguard-licenses
+```

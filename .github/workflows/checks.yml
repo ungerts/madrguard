@@ -154,3 +154,22 @@ jobs:
             exit 0
           fi
           cargo deny --locked check licenses sources bans
+
+  # Before a release, because `container.yml` builds the images only afterwards.
+  license-texts:
+    name: License texts in the images
+    runs-on: ubuntu-latest
+    env:
+      REF: ${{ inputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Collect the license texts and check both images for them
+        run: |
+          # Only `container.yml`, started by hand, passes a commit.
+          if [ -n "$REF" ] && [ ! -e licenses/collect.sh ]; then
+            echo "::notice::$REF predates the license texts; its images do not contain them"
+            exit 0
+          fi
+          bash .github/scripts/check-image-licenses.sh

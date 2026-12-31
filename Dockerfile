@@ -15,6 +15,18 @@ RUN apk add --no-cache build-base cmake perl ca-certificates
 WORKDIR /src
 COPY . .
 
+# LICENSE and the license texts of the software in the programs. The file is the
+# same for every platform, so it is generated without emulation.
+FROM --platform=$BUILDPLATFORM rust:1-alpine AS licenses
+# The awk of BusyBox would take minutes for the sources of aws-lc-sys.
+RUN apk add --no-cache bash gawk jq
+WORKDIR /src
+COPY . .
+RUN mkdir /licenses \
+    && cp LICENSE /licenses/ \
+    && bash licenses/collect.sh /licenses/THIRD-PARTY-LICENSES.txt \
+    && chmod 644 /licenses/*
+
 FROM source AS build-server
 RUN cargo build --locked --release -p madrguard-server \
     && cp target/release/madrguard-server /madrguard-server \
@@ -33,6 +45,7 @@ LABEL org.opencontainers.image.title="madrguard-server" \
       org.opencontainers.image.version="${VERSION}"
 # Root certificates for fetching the keys of a token issuer.
 COPY --from=build-server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=licenses /licenses/ /licenses/
 COPY --from=build-server /madrguard-server /usr/local/bin/madrguard-server
 USER 65532:65532
 WORKDIR /work
@@ -47,6 +60,7 @@ LABEL org.opencontainers.image.title="madrguard" \
       org.opencontainers.image.version="${VERSION}"
 # Root certificates for the opt-in external link check.
 COPY --from=build-cli /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=licenses /licenses/ /licenses/
 COPY --from=build-cli /madrguard /usr/local/bin/madrguard
 USER 65532:65532
 WORKDIR /work
