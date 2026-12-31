@@ -660,6 +660,7 @@ skipped: a single file says nothing about its neighbors.
 | `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` (non-overlapping edits) |
 | `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher`, metadata field policies (`FieldPolicy`). The sections `files`, `links`, `organization` and `metadata` each have a submodule with their structure, defaults and value ranges; `lint`, whose selectors `selector` checks, and `style` have no value ranges and are in `config` itself. `Config` puts the sections together and determines the order of their checks, and thereby which of several errors is reported. Validation also compiles the globs that rules evaluate (`Matchers`): an invalid one is an error with its key, and `Linter` keeps the result next to the configuration, which cannot change afterwards. `Limits` bounds the cost of patterns and globs for front ends that accept configurations from others; nothing is limited unless the caller asks for it |
 | `date` | `CalendarDate`, a validated `YYYY-MM-DD` date, used for metadata and for the current date supplied by the caller |
+| `text` | Internal text functions that know nothing about ADRs: `edit_distance`, for suggestions |
 | `output` | Serializable report envelope (`schema_version`, tool, summary) and rule listing, shared by CLI JSON and WebAssembly; SARIF and GitLab Code Quality mappings; `AdrOutput`, the content of a parsed ADR for display |
 
 **Spans and positions.** Spans are byte offsets into the UTF-8 text. The
@@ -686,6 +687,7 @@ enforced](#how-the-boundaries-are-enforced).
 | `date` | – |
 | `diagnostics` | `source` |
 | `source` | – |
+| `text` | – |
 | Submodules of `rules` | not on each other |
 
 The submodules of `rules`, such as `rules::links`, are the rule categories.

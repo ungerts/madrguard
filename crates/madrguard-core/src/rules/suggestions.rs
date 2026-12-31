@@ -206,7 +206,7 @@ impl Table {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::edit_distance_for_suggestions as edit_distance;
+    use crate::text::edit_distance;
 
     /// All words of up to four letters from `a`, `b` and `ü`.
     fn words() -> Vec<String> {

@@ -1,9 +1,9 @@
-use crate::config::edit_distance_for_suggestions;
 use crate::diagnostics::Severity;
 use crate::formats::yadr::schema::{self, LEGACY_KEYS, Visit};
 use crate::rules::{
     Category, Check, DocumentContext, Needs, Rule, RuleMeta, RuleOption, Sink, YADR_ONLY,
 };
+use crate::text::edit_distance;
 
 pub(crate) const RULE: Rule = Rule {
     meta: RuleMeta {
@@ -76,7 +76,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
             (None, None) => {
                 let close = known
                     .iter()
-                    .map(|f| (edit_distance_for_suggestions(name, f.key), f.key))
+                    .map(|f| (edit_distance(name, f.key), f.key))
                     .filter(|(d, _)| *d <= 3)
                     .min();
                 match close {

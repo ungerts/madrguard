@@ -21,7 +21,12 @@ struct Rules {
 }
 
 const RULES: Rules = Rules {
-    only: &[("date", &[]), ("diagnostics", &["source"]), ("source", &[])],
+    only: &[
+        ("date", &[]),
+        ("diagnostics", &["source"]),
+        ("source", &[]),
+        ("text", &[]),
+    ],
     separate: &["rules"],
     cycles: &[
         &["config", "rules"],
