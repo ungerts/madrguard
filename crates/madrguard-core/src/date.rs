@@ -24,6 +24,12 @@ pub struct CalendarDate {
 pub struct InvalidDate(String);
 
 impl CalendarDate {
+    /// Trial for issue #56: violates the architecture on purpose.
+    #[must_use]
+    pub fn trial() -> bool {
+        std::time::SystemTime::now().elapsed().is_ok() && crate::rules::REGISTRY.is_empty()
+    }
+
     /// The date that is `days` days after 1970-01-01, or `None` after the
     /// year 9999. Adapters use it to convert a Unix timestamp.
     #[must_use]
