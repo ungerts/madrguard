@@ -60,12 +60,12 @@ so use `--fix` only on a mount the user `65532` may write to.
 
 ### Platforms
 
-Linux and Windows are fully supported: if a test fails there, neither programs nor
-container images are published, and if the build of a program fails, there is no
-release. macOS is supported on a best-effort basis: the same tests run there,
-but a failure does not hold back a release, and errors that only occur on macOS
-may be corrected later. If a macOS build fails or is not finished in time, the
-release appears without its archives, and the release notes name them.
+Linux and Windows are fully supported: if a test or the build of a program fails
+there, neither programs nor container images are published. macOS is supported on
+a best-effort basis: the same tests run there, but a failure does not hold back a
+release, and errors that only occur on macOS may be corrected later. If a macOS
+build fails or is not finished in time, the release appears without its archives,
+and the release notes name them.
 
 "Tested" means that the test suite runs on this system and that the published
 program itself is started before it is published. "Only built" means that no

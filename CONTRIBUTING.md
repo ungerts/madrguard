@@ -163,7 +163,8 @@ is pushed. They are published on GitHub only, not on crates.io.
 
 Nothing is published unless all checks except those on macOS pass for the tagged
 commit. They are defined once, in `.github/workflows/checks.yml`, which the CI
-workflow and both publishing workflows call. Add new checks there.
+workflow and the release workflow call, as does the container workflow when it is
+started by hand. Add new checks there.
 
 macOS is supported on a best-effort basis. The same workflows run its tests from
 `.github/workflows/checks-macos.yml`; keep its steps equal to those of the job
@@ -175,7 +176,8 @@ not prevent publishing:
 * If a macOS build or its smoke test has failed or is not finished by then, the
   release appears without the archives of this architecture, and its notes name
   them. Missing archives for Linux or Windows prevent the release.
-* The container images do not wait for macOS.
+* The container images follow the release. They do not need the macOS jobs, but
+  wait for them as long as the release does.
 
 After each release, look at the workflow runs. If a macOS job failed or did not
 finish, open an issue with a link to the run. A later success, for example after
@@ -194,17 +196,27 @@ workflow changes that.
 Versions `0.x` and versions with a suffix (`1.0.0-rc.1`) are marked as
 pre-releases.
 
-The same tag starts `.github/workflows/container.yml`. After the checks, it
-builds the images of both programs from the `Dockerfile` for `linux/amd64` and
-`linux/arm64`, tests them, and pushes them to `ghcr.io/ungerts/madrguard` and
+After the release workflow has published the release, it calls
+`.github/workflows/container.yml` for the same commit. Without a release, for
+example because a program cannot be built or the changelog has no section for
+the version, no image is pushed. The container workflow builds the images of both
+programs from the `Dockerfile` for `linux/amd64` and `linux/arm64`, tests them,
+and pushes them to `ghcr.io/ungerts/madrguard` and
 `ghcr.io/ungerts/madrguard-server` with the tags `<version>`,
 `<major>.<minor>` and `latest` (no `latest` for versions with a suffix). GitHub
 creates a new package as private: after the first release with
 `madrguard-server`, make its package public in the package settings.
 
-The container workflow can also be started by hand for an existing tag. The
-checks always run on the code of that tag; `--ref` selects which definition of
-the checks is used:
+If the release appears but its images fail, use "Re-run failed jobs" in the
+release run or start the container workflow by hand. Before you re-run an old
+release run, check that no higher version has been released since: its images
+would move `latest` back
+([#108](https://github.com/ungerts/madrguard/issues/108)).
+
+The container workflow can be started by hand for an existing tag that has a
+release. Up to `v0.5.0`, the workflow itself does not check that there is one, but
+all these versions have a release. The checks always run on the code of that tag;
+`--ref` selects which version of the workflow, including its checks, is used:
 
 * `gh workflow run container.yml --ref v<version> -f tag=v<version>` uses the
   checks as they were in that version. Prefer this for older tags, which may
