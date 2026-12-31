@@ -163,6 +163,28 @@ affected, the maintainer decides on an exception.
 Only the maintainer adds a license or an exception to `deny.toml`, and each
 exception states its reason.
 
+**License texts.** `licenses/collect.sh` writes `THIRD-PARTY-LICENSES.txt` for the
+archives and images. It copies the license files from the packages of all crates
+that `cargo tree -e normal` lists for the published programs, and every comment in
+their sources that contains a copyright notice (`licenses/comments.awk`). Sources
+include the Perl and Go scripts that generated code, but not CMake, shell or batch
+files. It takes too many of these comments rather than too few. The file is generated
+for each release and image and not committed, so an update of `Cargo.lock` needs no
+extra step. To see it, build it in a container and copy it out:
+
+```shell
+docker build --target licenses -t madrguard-licenses .
+docker run --rm madrguard-licenses cat /licenses/THIRD-PARTY-LICENSES.txt
+```
+
+The job "License texts in the images" fails if a crate has no license text in its
+package. Do not write one yourself: keep the old version of the crate, ask its
+authors to add the file, and leave any exception to the maintainer. A new target in
+`release.yml` must also be added to the script. The text for musl, which Rust links
+into the programs of the images, is committed in `licenses/`. The job also fails if
+the toolchain delivers another version of musl: then replace the text with the file
+`COPYRIGHT` of that version and put the version into its name.
+
 ## Findings outside the current task
 
 This section decides what happens to a problem that you notice while working on
@@ -229,7 +251,8 @@ finish, open an issue with a link to the run. A later success, for example after
 "Re-run failed jobs", does not add archives to the release.
 
 The scripts in `.github/scripts` decide which archives are published. Test them
-with `bash .github/scripts/test.sh`, as the CI workflow does.
+with `bash .github/scripts/test.sh`, as the CI workflow does; this needs `jq`,
+`zip` and `unzip`.
 
 The release workflow also checks that the tag matches the workspace version and
 that the changelog has a section for it. It builds `madrguard` and

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- The release archives contain `THIRD-PARTY-LICENSES.txt` with the license texts of
+  the software in the programs and the copyright notices from its sources. The
+  container images contain it as well, together with `LICENSE`, in `/licenses`.
+
 ### Changed
 
 - Classes in globs never match `/` now, neither negated ones such as `[!a]` nor
