@@ -111,6 +111,16 @@ meaning of the decision. Never invent content (decisions, rationales,
 metadata, options) and never rename files. Fixes must be idempotent: add a
 test that applies the fix and re-runs the rule.
 
+## Adding a setting
+
+A setting belongs in the module of its section in
+`crates/madrguard-core/src/config/`, with its default, check and tests; `lint` and
+`style`, which have no value ranges, are in `mod.rs`. `Config::compile` only calls the
+checks. Their order decides which of several errors is reported, so add a new check to
+the test `errors_are_reported_in_a_fixed_order`. Add a setting that contains globs to
+`limits::check_globs` as well. Describe the setting in
+[Configuration](docs/configuration.md).
+
 ## Changing the command line
 
 Before you change or remove a command, option, exit code, configuration key or
