@@ -29,6 +29,8 @@ found "docker(\.exe)?${options}(push|login|system[[:space:]]+prune)" && deny "do
 found "docker(\.exe)?[[:space:]].*--privileged" && deny "privileged containers"
 found "(winget|scoop|choco)(\.exe|\.cmd)?[[:space:]]+(install|uninstall|update|upgrade)" && deny "installing programs"
 
+found "pull-request\.sh${options}(merge|clean)" && deny "merging and removing branches"
+
 # `gh`: only commands that read.
 read='(issue|pr|run|release|workflow|label)[[:space:]]+(view|list|status|diff|checks)|search[[:space:]]+[a-z]+'
 rest=$(sed -E "s/$start(gh)(\.exe)?[[:space:]]+($read)$end/ /g" <<<"$input")

@@ -132,6 +132,7 @@ Also run what applies:
 | Rule metadata or the rule list | `cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md` |
 | `docs/decisions`, or rules, parsers, configuration | `cargo run -p madrguard-cli -- check docs/decisions` |
 | `madrguard-core` or its dependencies | `cargo check -p madrguard-core --target wasm32-unknown-unknown` |
+| Doc comments, or names or visibility of items that they link to | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps -p <crate>` |
 | `madrguard-wasm`, or the core's `input` or `output` | `wasm-pack test --node crates/madrguard-wasm` |
 
 On Windows, write the rule reference from Git Bash; Windows PowerShell adds a
