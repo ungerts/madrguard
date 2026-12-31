@@ -255,6 +255,35 @@ wait_for 10 "Build (a)"
 check "job that finishes later: is awaited" "0 Build (a): success" "$code $output"
 wait
 
+macos_note() { # <state of the job>, or "no answer"; sets `code`, `output`
+  code=0
+  printf 'Checks / Test (macos-latest): completed failure\nmacOS / Test (macos-latest)%s\n' "$1" > "$work/jobs"
+  [ "$1" != "no answer" ] || rm "$work/jobs"
+  PATH="$work/bin:$PATH" GITHUB_RUN_ID=7 GH_REPO=o/r GITHUB_SERVER_URL=https://github.com POLL_SECONDS=0 \
+    bash "$scripts/macos-note.sh" "macOS / Test (macos-latest)" > "$work/note" 2> "$work/stderr" || code=$?
+  output=$(cat "$work/note"; echo .) # keeps the blank line at the end
+}
+
+macos_note ": completed success"
+check "macOS tests passed: no paragraph" "0 ." "$code $output"
+
+notes_say() { # <state of the job> <part of the sentence>
+  macos_note "$1"
+  check "macOS tests '$1': the notes say so" "0 > [!WARNING]
+> The checks on macOS (tests, release build and a run of \`madrguard\`) $2: [workflow run](https://github.com/o/r/actions/runs/7).
+
+." "$code $output"
+}
+
+notes_say ": completed failure" "failed for this version"
+notes_say ": completed timed_out" "failed for this version"
+notes_say ": completed cancelled" "were cancelled for this version"
+notes_say ": completed skipped" "did not run for this version"
+notes_say ": in_progress " "had not finished when this version was published"
+notes_say ": queued " "had not finished when this version was published"
+notes_say " (other): completed success" "have no known result for this version"
+notes_say "no answer" "have no known result for this version"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures checks failed"
   exit 1

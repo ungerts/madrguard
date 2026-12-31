@@ -66,7 +66,8 @@ there, neither programs nor container images are published. macOS is supported o
 a best-effort basis: the same tests run there, but a failure does not hold back a
 release, and errors that only occur on macOS may be corrected later. If a macOS
 build fails or is not finished in time, the release appears without its archives,
-and the release notes name them.
+and the release notes name them. The notes also say if the tests on macOS have not
+passed.
 
 "Tested" means that the test suite runs on this system and that the published
 program itself is started before it is published. "Only built" means that no

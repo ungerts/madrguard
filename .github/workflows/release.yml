@@ -9,8 +9,9 @@ name: Release
 #
 # macOS is supported on a best-effort basis: no job may need the jobs `macos` and
 # `build-macos`. The release waits for them for a limited time, leaves out the
-# macOS archives that are missing then, and names them in its notes. A failed
-# macOS job still makes the run fail.
+# macOS archives that are missing then, and names them in its notes, which also
+# say if the tests on macOS have not passed. A failed macOS job still makes the
+# run fail.
 
 on:
   push:
@@ -197,14 +198,19 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: third-party-licenses
-      - name: Collect archives
-        run: >-
-          bash .github/scripts/collect-archives.sh artifacts dist "$GITHUB_REF_NAME"
-          THIRD-PARTY-LICENSES.txt > missing.md
+      # In one step, so that both paragraphs describe the same moment.
+      - name: Collect archives and the result of the macOS tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          bash .github/scripts/collect-archives.sh artifacts dist "$GITHUB_REF_NAME" \
+            THIRD-PARTY-LICENSES.txt > missing.md
+          bash .github/scripts/macos-note.sh "macOS / Test (macos-latest)" > macos.md
       - name: Checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS
-      - name: Release notes from CHANGELOG.md, after missing archives
+      - name: Release notes from CHANGELOG.md, after the notes on macOS
         env:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |
@@ -214,7 +220,7 @@ jobs:
             found { print }
           ' CHANGELOG.md > changes.md
           test -s changes.md
-          cat missing.md changes.md > notes.md
+          cat missing.md macos.md changes.md > notes.md
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}

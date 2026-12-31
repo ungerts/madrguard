@@ -300,6 +300,10 @@ not prevent publishing:
 * If a macOS build or its smoke test has failed or is not finished by then, the
   release appears without the archives of this architecture, and its notes name
   them. Missing archives for Linux or Windows prevent the release.
+* If the macOS tests, or the steps after them in the same job, have failed, were
+  cancelled, did not run or are not finished by then, the notes say so and link to
+  the workflow run. The macOS archives appear anyway if they could be built. If the
+  job has passed, the notes do not mention it.
 * The container images follow the release. They do not need the macOS jobs, but
   wait for them as long as the release does.
 
@@ -307,9 +311,9 @@ After each release, look at the workflow runs. If a macOS job failed or did not
 finish, open an issue with a link to the run. A later success, for example after
 "Re-run failed jobs", does not add archives to the release.
 
-The scripts in `.github/scripts` decide which archives are published. Test them
-with `bash .github/scripts/test.sh`, as the CI workflow does; this needs `jq`,
-`zip` and `unzip`.
+The scripts in `.github/scripts` decide which archives are published and what the
+notes say about macOS. Test them with `bash .github/scripts/test.sh`, as the CI
+workflow does; this needs `jq`, `zip` and `unzip`.
 
 The release workflow also checks that the tag matches the workspace version and
 that the changelog has a section for it. It builds `madrguard` and
