@@ -15,6 +15,7 @@ mod organization;
 mod semantic;
 mod structure;
 mod style;
+mod suggestions;
 
 #[cfg(test)]
 mod option_keys;
@@ -24,6 +25,8 @@ pub(crate) mod testing;
 use std::fmt;
 
 use serde::Serialize;
+
+pub(crate) use suggestions::Suggestions;
 
 use crate::config::{Config, Matchers};
 use crate::diagnostics::{Fix, Severity};
@@ -261,6 +264,8 @@ pub struct DocumentContext<'a> {
     pub config: &'a Config,
     /// Compiled globs of the configuration.
     pub(crate) matchers: &'a Matchers,
+    /// Suggestions for misspelled names, shared by the whole run.
+    pub(crate) suggestions: &'a Suggestions,
     /// Supplied external validation results.
     pub resources: &'a ResourceResults,
 }
