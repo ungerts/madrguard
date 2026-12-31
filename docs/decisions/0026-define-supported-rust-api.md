@@ -37,10 +37,7 @@ engine and the rules can then change without breaking other programs.
 * Internal enums stay exhaustive, so that the compiler shows every place that a new
   variant affects.
 
-### Not confirmed yet
-
-The table does not say the following. The implementation assumes it until the
-maintainer confirms or changes it:
+These details complete the table:
 
 * Types that a supported item exposes are supported as well, such as the model `Adr`
   through `AdrOutput`. Exception: the syntax tree in `ParsedDocument` is internal,
@@ -51,6 +48,9 @@ maintainer confirms or changes it:
 * The entries of `metadata.fields` (`FieldPolicy`, `RequiredWhen`) are extensible like
   the sections, and `RuleOption` like `RuleMeta`. `FieldPolicy::new` was added,
   because other programs could otherwise not create an entry in code.
+* The enums of the settings (`Profile`, `ListMarkerStyle`, `FieldType`) are extensible
+  too. `ConfigError` and `Formats` stay exhaustive: the adapters handle each of their
+  variants, and the compiler should name the places that a new one affects.
 * `config::Limits` is no section of `Config` and stays exhaustive: a caller that
   limits configurations has to decide about every new limit.
 

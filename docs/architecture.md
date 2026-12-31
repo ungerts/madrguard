@@ -693,8 +693,9 @@ The adapters and other Rust programs use the same API. The crate documentation o
 
 * Whatever other crates can access is supported. Everything else is private or
   `pub(crate)`, so the compiler rejects its use.
-* `Config` and its sections, `RuleMeta` and `RuleOption` are `#[non_exhaustive]`:
-  new fields do not break other programs. Those assign the fields of a default
+* `Config` and its sections, the enums of their settings (`Profile`,
+  `ListMarkerStyle`, `FieldType`), `RuleMeta` and `RuleOption` are
+  `#[non_exhaustive]`: new fields and variants do not break other programs. Those assign the fields of a default
   configuration instead of writing a struct expression.
 * `crates/madrguard-core/tests/supported_api.rs` uses the API as another program
   would.

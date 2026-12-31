@@ -62,6 +62,7 @@ pub struct RequiredWhen {
 /// Type of a metadata value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum FieldType {
     /// A single value.
     Text,

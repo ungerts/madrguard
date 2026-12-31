@@ -1,7 +1,8 @@
 //! Uses the crate as another Rust program would. Tests in this directory can only
-//! access the supported API, so they stop compiling if a part of it is removed.
+//! access the supported API. They stop compiling if a part that they use is removed,
+//! but they do not use every part.
 
-use madrguard_core::config::{FieldPolicy, FieldType, RequiredWhen};
+use madrguard_core::config::{FieldPolicy, FieldType, Pattern, RequiredWhen};
 use madrguard_core::input::{ConfigInput, WorkspaceInput};
 use madrguard_core::output::gitlab::GitlabReport;
 use madrguard_core::output::sarif::SarifLog;
@@ -50,13 +51,15 @@ fn config() -> Config {
     let mut date = FieldPolicy::new("date");
     date.field_type = Some(FieldType::Date);
     date.required_when = Some(when);
+    let mut ticket = FieldPolicy::new("ticket");
+    ticket.pattern = Some(Pattern::new("[A-Z]+-[0-9]+").expect("valid pattern"));
 
     let mut config = Config::default();
     config.lint.select = vec!["MG2".to_owned(), "MG3".to_owned()];
     config.lint.fail_on = Severity::Error;
     config.links.network = true;
     config.organization.number_width = 4;
-    config.metadata.fields = vec![date];
+    config.metadata.fields = vec![date, ticket];
     config
         .severity
         .insert("missing-local-target".to_owned(), Severity::Error);

@@ -61,6 +61,7 @@ pub enum ConfigError {
 
 /// MADR template profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum Profile {
     /// MADR 4.x.
     #[default]
@@ -96,6 +97,7 @@ impl Default for LintConfig {
 
 /// Preferred unordered list marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum ListMarkerStyle {
     /// `*` (the MADR convention).
     #[default]

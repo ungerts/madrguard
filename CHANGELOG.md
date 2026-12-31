@@ -49,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     longer compile. Assign the fields of `Config::default()`, or use
     `Config::from_toml_str`. The new `FieldPolicy::new(name)` creates an entry of
     `metadata.fields`.
+  - `Profile`, `ListMarkerStyle` and `FieldType` in `config` can get new variants in any
+    release, so a `match` on them needs an arm `_`.
+  - Patterns that take these structs, `RuleMeta` or `RuleOption` apart need `..`, for
+    example `let LintConfig { select, .. } = config.lint`.
   - `RuleMeta`, `RuleOption` and `Rule` can only be read, no longer created. The fields
     `check` and `needs` of `Rule` are internal; use `Rule::scope()` to tell document
     and workspace rules apart.
