@@ -9,6 +9,16 @@ use crate::diagnostics::Severity;
 use crate::rules::{REGISTRY, Rule};
 use crate::source::RelPath;
 
+/// How deeply the braces of a glob may be nested.
+///
+/// `globset` translates and drops nested braces recursively, which overflows
+/// the stack from about 1,600 levels (debug build, 1 MiB of stack). Newer
+/// versions of it than the locked one reject more than 100 levels themselves.
+const MAX_GLOB_NESTING: usize = 100;
+
+/// How many characters of a glob that is nested too deeply are quoted.
+const QUOTED_GLOB_CHARS: usize = 40;
+
 /// Resolves the effective rule set and severities from a configuration.
 ///
 /// Selectors are rule IDs (case-insensitive), ID prefixes such as `MG` or
@@ -188,7 +198,18 @@ impl FileMatcher {
         let mut paths = GlobSetBuilder::new();
         let mut names = GlobSetBuilder::new();
         for pattern in patterns {
-            let glob = GlobBuilder::new(pattern.trim_start_matches("./"))
+            let text = pattern.trim_start_matches("./");
+            if glob_nesting(text) > MAX_GLOB_NESTING {
+                let start: String = pattern.chars().take(QUOTED_GLOB_CHARS).collect();
+                return Err(ConfigError::InvalidValue {
+                    key: key.to_owned(),
+                    message: format!(
+                        "invalid glob starting with `{start}`: \
+                         braces are nested more than {MAX_GLOB_NESTING} levels deep"
+                    ),
+                });
+            }
+            let glob = GlobBuilder::new(text)
                 .literal_separator(true)
                 .backslash_escape(true)
                 .build()
@@ -232,6 +253,67 @@ impl FileMatcher {
                     .file_name()
                     .is_some_and(|name| self.name_globs.is_match(name)))
     }
+}
+
+/// How `globset` reads the next character of a glob.
+#[derive(Clone, Copy)]
+enum Reading {
+    /// Outside of a class.
+    Text,
+    /// After a backslash.
+    Escaped,
+    /// After the `[` of a class, where `!` or `^` negates it.
+    ClassStart,
+    /// At the first character of a class, where `]` does not end it.
+    ClassFirst,
+    /// In a class, where braces and backslashes are ordinary characters.
+    Class,
+}
+
+/// How deeply the braces of a glob are nested; never less than `globset`
+/// nests them, on any system.
+///
+/// A backslash behind `**` is ambiguous: `globset` takes it for a separator on
+/// Windows, depending on what precedes, and for an escape otherwise. Both ways
+/// to read the rest are followed here, with the greatest depth for each
+/// [`Reading`]. The way that `globset` takes is always among them, and the result
+/// is the same on every system. Nothing else in the nesting depends on the
+/// system.
+fn glob_nesting(glob: &str) -> usize {
+    use Reading::{Class, ClassFirst, ClassStart, Escaped, Text};
+    let mut depths = [None; 5];
+    depths[Text as usize] = Some(0_usize);
+    let (mut deepest, mut stars) = (0, 0);
+    for c in glob.chars() {
+        let mut next = [None; 5];
+        let mut follow = |reading: Reading, depth: usize| {
+            let known = &mut next[reading as usize];
+            *known = (*known).max(Some(depth));
+            deepest = deepest.max(depth);
+        };
+        for reading in [Text, Escaped, ClassStart, ClassFirst, Class] {
+            let Some(depth) = depths[reading as usize] else {
+                continue;
+            };
+            match (reading, c) {
+                (Text, '\\') => {
+                    follow(Escaped, depth);
+                    if stars >= 2 {
+                        follow(Text, depth);
+                    }
+                }
+                (Text, '[') => follow(ClassStart, depth),
+                (Text, '{') => follow(Text, depth + 1),
+                (Text, '}') => follow(Text, depth.saturating_sub(1)),
+                (Text | Escaped, _) | (Class, ']') => follow(Text, depth),
+                (ClassStart, '!' | '^') => follow(ClassFirst, depth),
+                (ClassStart | ClassFirst | Class, _) => follow(Class, depth),
+            }
+        }
+        depths = next;
+        stars = if c == '*' { stars + 1 } else { 0 };
+    }
+    deepest
 }
 
 #[cfg(test)]
@@ -363,6 +445,117 @@ mod tests {
         assert!(!m.matches(&p("docs/other/0001-x.md")));
         let star = FileMatcher::new(&["docs/*.md".into()], "k").expect("valid");
         assert!(!star.matches(&p("docs/adr/x.md")));
+    }
+
+    /// `depth` braces around `inner`.
+    fn nested(depth: usize, inner: &str) -> String {
+        format!("{}{inner}{}", "{".repeat(depth), "}".repeat(depth))
+    }
+
+    #[test]
+    fn deeply_nested_globs_are_rejected() {
+        let max = MAX_GLOB_NESTING;
+        for accepted in [
+            nested(max, "a"),
+            nested(max, ""),
+            format!("{}b{}", "{a,".repeat(max), "}".repeat(max)),
+            // Braces that are not nested, or that are ordinary characters.
+            "{a,{b,c}}".repeat(1000),
+            "\\{".repeat(1000),
+            format!("[{}]", "{".repeat(1000)),
+            format!("[]{}]", "{".repeat(1000)),
+            format!("[!]{}]", "{".repeat(1000)),
+            r"docs/**/\{x\}.md".repeat(1000),
+        ] {
+            let result = FileMatcher::new(std::slice::from_ref(&accepted), "k");
+            assert!(result.is_ok(), "{accepted}: {result:?}");
+        }
+        for rejected in [
+            nested(max + 1, "a"),
+            nested(30_000, "a"),
+            nested(30_000, ""),
+            // Invalid for another reason, found after the nested braces.
+            nested(30_000, "a") + "}",
+            nested(30_000, "a") + "[",
+            // The backslash does not escape the end of the class.
+            format!("[\\]{}", nested(30_000, "a")),
+            format!("./{}", nested(30_000, "ä/")),
+            // On Windows, the backslash behind `**` is a separator.
+            format!("{}a{}", r"**\{".repeat(5000), "}".repeat(5000)),
+        ] {
+            let error = FileMatcher::new(&["*.md".into(), rejected], "k").expect_err("too deep");
+            let error = error.to_string();
+            assert!(
+                error.starts_with("invalid value for `k`: invalid glob starting with `"),
+                "{error}"
+            );
+            assert!(error.ends_with("more than 100 levels deep"), "{error}");
+            assert!(error.len() < 200, "{error}");
+        }
+    }
+
+    /// The nesting of the groups in the expression that `globset` generates.
+    /// Literal parentheses are escaped in it; the groups for `**` do not count.
+    fn group_nesting(regex: &str) -> usize {
+        let regex = regex
+            .strip_prefix("(?-u)")
+            .expect("flags")
+            .replace("(?:/?|.*/)", "")
+            .replace("(?:/|/.*/)", "");
+        let (mut depth, mut deepest) = (0, 0);
+        let mut chars = regex.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '(' => {
+                    depth += 1;
+                    deepest = deepest.max(depth);
+                }
+                ')' => depth -= 1,
+                _ => {}
+            }
+        }
+        deepest
+    }
+
+    #[test]
+    fn glob_nesting_agrees_with_globset() {
+        // All globs of up to five of these characters, alone and in front of
+        // more braces, which reveal a class that ends elsewhere; also behind `[`,
+        // and behind `**\`, which systems read differently.
+        const CHARS: &[u8] = b"{}[]\\!,*/";
+        let (mut nested, mut ambiguous) = (0, 0);
+        for length in 0..=5 {
+            for number in 0..CHARS.len().pow(length) {
+                let mut rest = number;
+                let mut glob = String::new();
+                for _ in 0..length {
+                    glob.push(char::from(CHARS[rest % CHARS.len()]));
+                    rest /= CHARS.len();
+                }
+                let braces = format!("{glob}{{{{{{}}}}}}");
+                for glob in [format!(r"**\{braces}"), format!("[{braces}"), braces, glob] {
+                    let parsed = GlobBuilder::new(&glob)
+                        .literal_separator(true)
+                        .backslash_escape(true)
+                        // Keeps groups without content in the expression.
+                        .empty_alternates(true)
+                        .build();
+                    let Ok(parsed) = parsed else { continue };
+                    let (counted, actual) = (glob_nesting(&glob), group_nesting(parsed.regex()));
+                    if glob.contains(r"**\") {
+                        assert!(counted >= actual, "{glob}: {counted} < {actual}");
+                        ambiguous += 1;
+                    } else {
+                        assert_eq!(counted, actual, "{glob}");
+                        nested += usize::from(actual > 1);
+                    }
+                }
+            }
+        }
+        assert!(nested > 1000 && ambiguous > 1000, "{nested}, {ambiguous}");
     }
 
     #[test]

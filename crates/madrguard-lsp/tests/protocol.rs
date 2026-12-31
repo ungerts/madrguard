@@ -403,6 +403,32 @@ fn invalid_configuration_is_reported_until_fixed() {
 }
 
 #[test]
+fn deeply_nested_globs_are_reported_as_invalid_configuration() {
+    let project = Project::configured();
+    let uri = project.uri("adr/0001-x.md");
+    let client = Client::start();
+    client.open(&uri, "# X\n");
+    assert!(!client.diagnostics(&uri).is_empty());
+
+    let glob = format!("{}a{}", "{".repeat(30_000), "}".repeat(30_000));
+    project.write(
+        "madrguard.toml",
+        &format!("[files]\nexclude = ['{glob}']\n"),
+    );
+    let changes = json!({ "changes": [{ "uri": project.uri("madrguard.toml"), "type": 2 }] });
+    client.notify("workspace/didChangeWatchedFiles", changes.clone());
+    let shown = client.next_notification("window/showMessage");
+    let message = shown["message"].as_str().expect("text");
+    assert!(message.contains("`files.exclude`"), "{message}");
+    assert!(message.len() < 1000, "{message}");
+
+    project.write("madrguard.toml", "[lint]\nselect = [\"MG102\"]\n");
+    client.notify("workspace/didChangeWatchedFiles", changes);
+    while codes(&client.diagnostics(&uri)) != ["MG102"] {}
+    client.stop();
+}
+
+#[test]
 fn nested_projects_use_their_own_configuration() {
     let project = Project::configured();
     project.write("madrguard.toml", "[lint]\nselect = [\"MG102\"]\n");

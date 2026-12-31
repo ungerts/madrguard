@@ -70,6 +70,40 @@ fn links_with_very_deep_paths_are_checked() {
 }
 
 #[test]
+fn deeply_nested_globs_are_invalid_configuration() {
+    let glob = format!("{}a{}", "{".repeat(30_000), "}".repeat(30_000));
+    let config = |section: &str, key: &str| format!("{section}\n{key} = ['{glob}']\n");
+    let field = "[[metadata.fields]]\nname = 'x'\n[metadata.fields.required_when]";
+    for (section, key, name) in [
+        ("[files]", "include", "files.include"),
+        ("[files]", "exclude", "files.exclude"),
+        ("[organization]", "ignore", "organization.ignore"),
+        (field, "paths", "metadata.fields.required_when.paths"),
+    ] {
+        let text = config(section, key);
+        let dir = project(&[
+            ("adr/0001-x.md", VALID),
+            ("found/madrguard.toml", &text),
+            ("found/0001-x.md", VALID),
+        ]);
+        let message = format!("invalid value for `{name}`: invalid glob starting with `{{{{");
+        for args in [
+            &["check", "adr", "--config", "found/madrguard.toml"][..],
+            &["check", "found"],
+            &["check", "-", "--config", "found/madrguard.toml"],
+        ] {
+            madrguard(dir.path())
+                .args(args)
+                .write_stdin(VALID)
+                .assert()
+                .code(2)
+                .stderr(predicate::str::contains(&message))
+                .stderr(predicate::function(|text: &str| text.len() < 1000));
+        }
+    }
+}
+
+#[test]
 fn fail_on_threshold() {
     // Only warnings (list marker).
     let text = VALID.replace("* PostgreSQL", "- PostgreSQL");

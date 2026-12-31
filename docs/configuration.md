@@ -150,6 +150,10 @@ linted if their format is enabled.
 
 Directory walks honor `.gitignore` and skip hidden files.
 
+Braces such as `{a,b}` can be nested up to 100 levels deep in every glob of the
+configuration, also in `organization.ignore` and in `paths` of `required_when`.
+A deeper glob is an invalid value. Directly after `**`, `\{` counts as well.
+
 When `formats` contains `"yadr"`, `include` must contain a pattern for YAML
 files (ending in `.yaml`, `.yml` or `*`); otherwise the configuration is
 rejected, because a directory check would silently skip every YADR document:
