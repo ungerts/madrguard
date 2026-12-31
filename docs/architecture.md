@@ -688,9 +688,10 @@ enforced](#how-the-boundaries-are-enforced).
 | `source` | – |
 | Submodules of `rules` | not on each other |
 
-The submodules of `rules`, such as `rules::links`, are the rule categories. A
-module that is not listed may depend on every module, as long as this creates no
-new cycle. New cycles of any length are forbidden. These four are permitted:
+The submodules of `rules`, such as `rules::links`, are the rule categories.
+`rules::suggestions` is none: rules use it through their context. A module that
+is not listed may depend on every module, as long as this creates no new cycle.
+New cycles of any length are forbidden. These four are permitted:
 
 | Permitted cycle | Reason for the dependencies |
 |---|---|

@@ -1,6 +1,5 @@
 use super::{classified, skip_unresolved, unresolved};
 use crate::diagnostics::Severity;
-use crate::formats::madr::MarkdownSyntax;
 use crate::links::LinkTarget;
 use crate::resources::Requirements;
 use crate::rules::{ALL_FORMATS, Category, Check, DocumentContext, Needs, Rule, RuleMeta, Sink};
@@ -85,7 +84,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
                     continue;
                 }
                 match ctx.workspace.project_document(path) {
-                    Some(doc) => (anchor, doc.parsed.markdown(), Some(path)),
+                    Some(doc) => (anchor, doc.parsed.markdown(), Some(doc.source)),
                     None => {
                         sink.skip(
                             ctx.path().clone(),
@@ -102,38 +101,24 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         };
         let Some(syntax) = syntax else { continue };
         sink.performed();
-        if anchor.is_empty() || anchor == "top" || syntax.anchors().any(|a| a == anchor) {
+        if anchor.is_empty() || anchor == "top" || syntax.has_anchor(anchor) {
             continue;
         }
-        let location = file.map_or_else(|| "this document".to_owned(), |p| format!("`{p}`"));
+        let location =
+            file.map_or_else(|| "this document".to_owned(), |d| format!("`{}`", d.path()));
         let mut finding = ctx.finding(
             link.span,
             format!("anchor `#{anchor}` does not exist in {location}"),
         );
-        if let Some(suggestion) = suggest(syntax, anchor) {
+        let wanted = crate::formats::madr::slug::slugify(anchor);
+        let document = file.unwrap_or(ctx.source);
+        if let Some(suggestion) = ctx.suggestions.anchor(document, syntax, &wanted) {
             finding = finding.help(format!("did you mean `#{suggestion}`?"));
         } else {
             finding = finding.help("anchors are derived from headings: lowercase, punctuation removed, spaces replaced by `-`");
         }
         sink.report(finding);
     }
-}
-
-fn suggest<'a>(syntax: &'a MarkdownSyntax, anchor: &str) -> Option<&'a str> {
-    let wanted = crate::formats::madr::slug::slugify(anchor);
-    syntax
-        .anchors()
-        .map(|a| {
-            let distance = if a == wanted {
-                0
-            } else {
-                crate::config::edit_distance_for_suggestions(a, &wanted)
-            };
-            (distance, a)
-        })
-        .filter(|(d, a)| *d <= 2.max(a.len() / 5))
-        .min()
-        .map(|(_, a)| a)
 }
 
 #[cfg(test)]

@@ -5,6 +5,9 @@
 //! and by MADR normalization; format-independent rules use
 //! [`Adr`](crate::model::Adr) instead.
 
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
 use serde::Serialize;
 
 use super::frontmatter::FrontMatter;
@@ -39,6 +42,8 @@ pub struct MarkdownSyntax {
     pub hard_breaks: Vec<Span>,
     /// Where the chosen option is stated in the Decision Outcome section.
     pub chosen_statement: Option<ChosenStatement>,
+    /// The [`Self::anchors`], built when the first one is looked up.
+    anchor_index: OnceLock<HashSet<String>>,
 }
 
 /// Markdown-specific placement of the chosen-option statement.
@@ -214,5 +219,13 @@ impl MarkdownSyntax {
             .iter()
             .map(|h| h.anchor.as_str())
             .chain(self.html_anchors.iter().map(String::as_str))
+    }
+
+    /// Whether `anchor` is one of the [`Self::anchors`]. The document must be
+    /// parsed completely.
+    pub(crate) fn has_anchor(&self, anchor: &str) -> bool {
+        self.anchor_index
+            .get_or_init(|| self.anchors().map(str::to_owned).collect())
+            .contains(anchor)
     }
 }

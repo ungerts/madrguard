@@ -266,17 +266,22 @@ impl Workspace {
         if !self.listed.contains(dir) {
             return None;
         }
+        let prefix = if dir.is_root() {
+            String::new()
+        } else {
+            format!("{dir}/")
+        };
+        // Only the entries below `dir`, which are next to each other.
+        let from = (Bound::Included(prefix.as_str()), Bound::Unbounded);
+        let below = self
+            .entries
+            .range::<str, _>(from)
+            .take_while(|(path, _)| path.as_str().starts_with(&prefix))
+            .filter(|(path, _)| !path.is_root());
         let mut children = BTreeMap::new();
-        for (path, kind) in &self.entries {
-            if !path.starts_with(dir) || path == dir {
-                continue;
-            }
+        for (path, kind) in below {
             // Map descendants to the immediate child below `dir`.
-            let rest = if dir.is_root() {
-                path.as_str()
-            } else {
-                &path.as_str()[dir.as_str().len() + 1..]
-            };
+            let rest = &path.as_str()[prefix.len()..];
             match rest.split_once('/') {
                 None => {
                     children.insert(path.clone(), *kind);
@@ -566,6 +571,25 @@ mod tests {
                 assert!(lookups < 20, "{lookups} for {link}");
             }
         }
+    }
+
+    #[test]
+    fn children_of_directories_with_similar_names() {
+        let mut ws = Workspace::new();
+        for file in ["a-b/1.md", "a/2.md", "a/b/3.md", "a/b/c/4.md", "a0/5.md"] {
+            ws.add_file(p(file));
+        }
+        ws.add_missing(p("a/6.md"));
+        let mut children = |dir: RelPath| {
+            ws.mark_listed(dir.clone());
+            let children = ws.children(&dir).expect("listed");
+            children
+                .into_iter()
+                .map(|(path, _)| path.as_str().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(children(p("a")), ["a/2.md", "a/b"]);
+        assert_eq!(children(RelPath::root()), ["a", "a-b", "a0"]);
     }
 
     #[test]

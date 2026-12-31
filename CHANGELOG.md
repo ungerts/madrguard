@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where one small request ended the process and with it all other requests. Such a
   link is now judged like any other: MG301 or MG303 reports it if its target is
   missing. Results for other links are unchanged.
+- Many broken links (MG301, MG303) or anchors (MG302) no longer take quadratic
+  time. The effort for "did you mean" is now limited for each run: if there are very
+  many different broken links or anchors and very many names to compare them with,
+  the remaining findings come without a suggestion. Findings and exit codes are
+  unchanged.
 
 ## [0.5.0] - 2026-12-31
 

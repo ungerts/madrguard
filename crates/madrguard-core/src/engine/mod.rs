@@ -12,7 +12,8 @@ use crate::diagnostics::{
 use crate::formats::{InputFormat, ParsedDocument, UnsupportedFormat};
 use crate::resources::{Requirements, ResourceResults};
 use crate::rules::{
-    Check, DocumentContext, Finding, Formats, Needs, Rule, Sink, Skip, WorkspaceContext,
+    Check, DocumentContext, Finding, Formats, Needs, Rule, Sink, Skip, Suggestions,
+    WorkspaceContext,
 };
 use crate::source::{RelPath, SourceDocument, Span};
 use crate::workspace::{DocumentRef, Workspace};
@@ -117,6 +118,7 @@ impl Linter {
     #[must_use]
     pub fn requirements(&self, workspace: &Workspace) -> Requirements {
         let resources = ResourceResults::disabled();
+        let suggestions = Suggestions::default();
         let mut requirements = Requirements::default();
         for (rule, _) in &self.rules {
             match rule.needs {
@@ -132,6 +134,7 @@ impl Linter {
                             workspace,
                             config: &self.config,
                             matchers: &self.matchers,
+                            suggestions: &suggestions,
                             resources: &resources,
                         };
                         needs(&ctx, &mut requirements);
@@ -161,6 +164,16 @@ impl Linter {
     /// check was performed.
     #[must_use]
     pub fn analyze(&self, workspace: &Workspace, resources: &ResourceResults) -> Analysis {
+        self.analyze_with(workspace, resources, &Suggestions::default())
+    }
+
+    /// Like [`Linter::analyze`], with a given limit of the effort for suggestions.
+    pub(crate) fn analyze_with(
+        &self,
+        workspace: &Workspace,
+        resources: &ResourceResults,
+        suggestions: &Suggestions,
+    ) -> Analysis {
         let mut analysis = Analysis::default();
         let report = &mut analysis.report;
         for path in workspace.targets() {
@@ -193,6 +206,7 @@ impl Linter {
                             workspace,
                             config: &self.config,
                             matchers: &self.matchers,
+                            suggestions,
                             resources,
                         };
                         check(&ctx, &mut sink);

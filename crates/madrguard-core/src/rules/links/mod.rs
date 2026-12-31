@@ -13,7 +13,7 @@ use crate::links::{Link, LinkKind, LinkTarget, UnresolvedTarget, classify_in};
 use crate::resources::Requirements;
 use crate::rules::{DocumentContext, Sink, UNKNOWN_PATH};
 use crate::source::RelPath;
-use crate::workspace::{EntryKind, Existence};
+use crate::workspace::Existence;
 
 /// All links of the document (Markdown links, or links in YADR string
 /// values) with their classified targets, except for [`unresolved`] ones.
@@ -122,7 +122,7 @@ fn missing(
             )
         },
     );
-    if let Some(suggestion) = similar_sibling(ctx, path) {
+    if let Some(suggestion) = ctx.suggestions.sibling(ctx.workspace, path) {
         finding = finding.help(format!("did you mean `{suggestion}`?"));
     } else if root_relative && looks_like_absolute_system_path(path) {
         finding = finding.help("paths starting with `/` are resolved against the project root on every platform; absolute file system paths only work on one machine");
@@ -130,28 +130,6 @@ fn missing(
         finding = finding.help("correct the path or add the missing file");
     }
     finding
-}
-
-/// A sibling of `path` that differs only in letter case, or by a small
-/// typo, when the parent directory is fully known.
-fn similar_sibling(ctx: &DocumentContext<'_>, path: &RelPath) -> Option<String> {
-    let name = path.file_name()?;
-    let siblings = ctx.workspace.children(&path.parent()?)?;
-    siblings
-        .iter()
-        .filter(|(_, kind)| *kind == EntryKind::File || *kind == EntryKind::Directory)
-        .filter_map(|(p, _)| p.file_name().map(str::to_owned))
-        .map(|candidate| {
-            let distance = if candidate.eq_ignore_ascii_case(name) {
-                0
-            } else {
-                crate::config::edit_distance_for_suggestions(&candidate, name)
-            };
-            (distance, candidate)
-        })
-        .filter(|(d, _)| *d <= 2)
-        .min()
-        .map(|(_, c)| c)
 }
 
 fn looks_like_absolute_system_path(path: &RelPath) -> bool {
@@ -163,11 +141,11 @@ fn looks_like_absolute_system_path(path: &RelPath) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::config::Config;
-    use crate::diagnostics::Report;
+    use crate::diagnostics::{Diagnostic, Report};
     use crate::engine::Linter;
     use crate::resources::{Requirements, ResourceResults};
     use crate::rules::testing::{path, unreadable_yadr, yadr_config};
-    use crate::rules::{Category, REGISTRY};
+    use crate::rules::{Category, REGISTRY, Suggestions};
     use crate::source::SourceDocument;
     use crate::workspace::Workspace;
 
@@ -266,6 +244,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn findings_survive_a_used_up_effort() {
+        let mut ws = Workspace::new();
+        let text =
+            "# Title\n\n[a](0002-z.md) [b](/adr/0002-x.md) [c](#titel) [d](0002-y.md#fila)\n";
+        ws.add_target(SourceDocument::new(path("adr/0001-x.md"), text));
+        ws.add_supporting_document(SourceDocument::new(path("adr/0002-y.md"), "# File\n"));
+        ws.mark_listed(path("adr"));
+        let linter = linter(&["MG3"]);
+        let run = |effort| {
+            let suggestions = Suggestions::with_effort(effort);
+            let analysis = linter.analyze_with(&ws, &ResourceResults::disabled(), &suggestions);
+            assert_eq!(skipped(&analysis.report), []);
+            analysis.report.diagnostics
+        };
+        let suggested = |diagnostic: &Diagnostic| {
+            let help = diagnostic.help.as_deref().expect("help");
+            help.contains("did you mean")
+        };
+        let mut complete = run(1_000_000);
+        let mut limited = run(0);
+        assert_eq!(complete.len(), 4);
+        assert!(complete.iter().all(suggested), "{complete:?}");
+        assert!(!limited.iter().any(suggested), "{limited:?}");
+        // Nothing else differs.
+        for diagnostic in complete.iter_mut().chain(&mut limited) {
+            diagnostic.help = None;
+        }
+        assert_eq!(complete, limited);
     }
 
     #[test]
