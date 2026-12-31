@@ -118,6 +118,41 @@ output format, read [Stability of the command line](docs/cli-stability.md). It
 says what is promised to users and
 [how to retire a command or option](docs/cli-stability.md#retiring-a-command-or-option).
 
+## Dependencies, updates and advisories
+
+[cargo-deny](https://github.com/EmbarkStudios/cargo-deny), a separate program,
+checks the crates in `Cargo.lock` that are built on any platform, including those
+for tests. `deny.toml` configures it:
+
+```shell
+cargo deny --locked check licenses sources bans
+cargo deny --locked check advisories
+```
+
+* **Licenses and sources** are part of the checks of every commit. A license that
+  `deny.toml` does not list, or a crate from elsewhere than crates.io, fails.
+  Several versions of the same crate only cause a warning.
+* **Advisories** are checked every Monday for `main`, by
+  `.github/workflows/advisories.yml`. A new one makes only this run fail; it holds
+  back neither a pull request nor a release.
+
+**Updates.** Dependabot proposes them weekly, in one pull request each for Cargo,
+GitHub Actions and Docker; a major version of a crate gets its own. Treat them
+like any other pull request: read the release notes, and merge only if all checks
+pass. The job "Minimum supported Rust version" shows whether a new `Cargo.lock`
+still builds with that version. Actions are pinned to a commit, with the version
+as a comment. `dtolnay/rust-toolchain` needs a commit of its branch `master` and
+the input `toolchain`.
+
+**Advisories.** Find out whether madrguard uses the affected code. If a corrected
+version exists, update with `cargo update -p <crate>` in a pull request of its
+own. If the advisory affects users of a published version, follow
+[SECURITY.md](SECURITY.md). If there is no correction or madrguard is not
+affected, the maintainer decides on an exception.
+
+Only the maintainer adds a license or an exception to `deny.toml`, and each
+exception states its reason.
+
 ## Findings outside the current task
 
 This section decides what happens to a problem that you notice while working on
@@ -224,7 +259,8 @@ all these versions have a release. The checks always run on the code of that tag
   workflow publishes without running the checks.
 * `gh workflow run container.yml -f tag=v<version>` uses the current checks from
   `main`. `v0.1.0` and `v0.2.0` fail them, so their images cannot be rebuilt
-  this way.
+  this way. Licenses and sources are not checked for tags without a `deny.toml`
+  (`v0.5.1` and earlier).
 
 For tags that predate the web service (`v0.3.0` and earlier), only the image of
 the CLI is built.

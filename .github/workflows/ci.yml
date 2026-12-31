@@ -8,6 +8,14 @@ on:
 permissions:
   contents: read
 
+# A new commit in a pull request cancels the run of the previous one. The number
+# separates pull requests from forks whose branches have the same name. All other
+# runs have a group of their own, so that every push to `main` finishes. Only
+# here: in a called workflow, the same group would cancel releases as well.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   checks:
     name: Checks
@@ -22,5 +30,5 @@ jobs:
     name: Release scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: bash .github/scripts/test.sh

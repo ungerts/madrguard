@@ -1,0 +1,35 @@
+# Configuration of cargo-deny. `checks.yml` checks licenses, sources and duplicate
+# versions, `advisories.yml` checks advisories. Which crate may depend on what is
+# checked by `crates/madrguard-cli/tests/dependencies.rs`.
+#
+# Only the maintainer decides on new licenses and on exceptions. Each exception
+# needs a reason.
+
+# Without `targets`, the crates for all platforms are checked.
+[graph]
+all-features = true
+
+[licenses]
+include-dev = true
+# What the crates in Cargo.lock need, not everything that would be acceptable.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[bans]
+multiple-versions = "warn"
+multiple-versions-include-dev = true
+
+[advisories]
+yanked = "deny"
