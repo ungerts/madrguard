@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.5.1] - 2026-12-31
+
+This version corrects crashes and long running times that constructed documents
+and configurations can cause. Update if you run the web service or check files from
+others. Limits for the size of reports are still missing
+([#112](https://github.com/ungerts/madrguard/issues/112)), so do not open the web
+service to untrusted callers yet.
+
 ### Fixed
 
 - A link with thousands of directories in its path no longer ends madrguard with a
@@ -471,6 +479,7 @@ affect the most users. The entries below contain the details.
 - A check that finds no Markdown file exits with code 2; `--allow-empty`
   accepts an empty file set.
 
+[0.5.1]: https://github.com/ungerts/madrguard/releases/tag/v0.5.1
 [0.5.0]: https://github.com/ungerts/madrguard/releases/tag/v0.5.0
 [0.3.0]: https://github.com/ungerts/madrguard/releases/tag/v0.3.0
 [0.2.0]: https://github.com/ungerts/madrguard/releases/tag/v0.2.0
