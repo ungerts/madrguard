@@ -1,8 +1,5 @@
-use std::collections::HashMap;
-
-use super::{root, walk};
+use super::root;
 use crate::diagnostics::Severity;
-use crate::formats::yaml::YamlNode;
 use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
 
 pub(crate) const RULE: Rule = Rule {
@@ -28,26 +25,12 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(root) = root(ctx) else { return };
-    walk(root, &mut |node| {
-        let YamlNode::Mapping { entries, .. } = node else {
-            return;
-        };
-        let mut seen: HashMap<&str, &YamlNode> = HashMap::new();
-        for (key, _) in entries {
-            let Some(name) = key.as_scalar() else {
-                continue;
-            };
-            match seen.get(name) {
-                Some(first) => sink.report(
-                    ctx.finding(key.span(), format!("duplicate front matter key `{name}`"))
-                        .help("remove one of the entries")
-                        .related(ctx.path().clone(), Some(first.span()), "first defined here"),
-                ),
-                None => {
-                    seen.insert(name, key);
-                }
-            }
-        }
+    root.walk_duplicate_keys(&mut |name, key, first| {
+        sink.report(
+            ctx.finding(key, format!("duplicate front matter key `{name}`"))
+                .help("remove one of the entries")
+                .related(ctx.path().clone(), Some(first), "first defined here"),
+        );
     });
 }
 
@@ -74,6 +57,21 @@ mod tests {
     fn duplicate_nested_key_and_same_key_in_different_mappings() {
         let text = "---\na:\n  x: 1\n  x: 2\nb:\n  x: 3\n---\n# T\n";
         assert_eq!(positions(&run("MG202", text)), vec![(4, 3)]);
+    }
+
+    #[test]
+    fn threefold_key_in_nested_mapping_refers_to_the_first() {
+        let text = "---\na:\n  - x: 1\n    'x': 2\n    x: 3\n---\n# T\n";
+        let d = run("MG202", text);
+        assert_eq!(positions(&d), vec![(4, 5), (5, 5)]);
+        for finding in &d {
+            assert_eq!(finding.message, "duplicate front matter key `x`");
+            let first = finding.related[0]
+                .location
+                .start
+                .map(|p| (p.line, p.column));
+            assert_eq!(first, Some((3, 5)));
+        }
     }
 
     #[test]
