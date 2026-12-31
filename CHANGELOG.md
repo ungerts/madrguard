@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   many different broken links or anchors and very many names to compare them with,
   the remaining findings come without a suggestion. Findings and exit codes are
   unchanged.
+- A glob with thousands of nested braces in the configuration no longer ends
+  madrguard with a stack overflow. Braces can now be nested up to 100 levels deep;
+  a deeper glob is an invalid value of its key: exit code 2, or status 400 in the
+  web service. Before, almost 250 levels worked, and more if the braces were empty.
 
 ## [0.5.0] - 2026-12-31
 

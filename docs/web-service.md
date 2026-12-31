@@ -105,14 +105,9 @@ The cost of patterns and globs in the configuration of a request is limited as
 well (status 400); see [Configuration](configuration.md#server). Other lists in
 the configuration and the size of the report are not limited yet
 ([#112](https://github.com/ungerts/madrguard/issues/112)): a constructed request
-of 42 KB leads to a response of 141 MB. Do not open the service to untrusted
-callers.
-
-A constructed request can also end the process, and with it all other requests, by
-an extremely nested glob in the configuration
-([#156](https://github.com/ungerts/madrguard/issues/156)). Until these gaps are
-closed, let the service restart automatically, and do not pass it documents or
-configurations from strangers.
+of 42 KB leads to a response of 141 MB. Until this gap is closed, do not open the
+service to untrusted callers, do not pass it documents or configurations from
+strangers, and let it restart automatically.
 
 An analysis that has started cannot be interrupted and uses a processor until
 it ends, even after a timeout. Therefore, also limit processors and memory of

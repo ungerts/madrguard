@@ -108,7 +108,7 @@ counted test modules as production code and accepted misspelled names.
 |---|---|
 | Permitted dependencies | Test `dependencies` |
 | Forbidden APIs | Clippy; the test `forbidden_apis` checks its configuration |
-| Releases only with passed checks | `release.yml` and `container.yml` call `checks.yml` before they publish; the tests on macOS are in `checks-macos.yml` and hold nothing back |
+| Releases only with passed checks | `release.yml` calls `checks.yml` before it publishes and starts `container.yml` afterwards; started by hand, `container.yml` calls `checks.yml` itself; the tests on macOS are in `checks-macos.yml` and hold nothing back |
 | ADRs | `madrguard check docs/decisions` in CI, for their form; review, for their content |
 | Module rules | Test `module_rules` |
 | Pull requests, exceptions | Convention and review only |

@@ -416,6 +416,33 @@ async fn number_and_length_of_patterns_and_globs_are_limited() {
 }
 
 #[tokio::test]
+async fn deeply_nested_globs_do_not_stop_the_service() {
+    let app = open_service();
+    let nested = |depth| format!("{}a{}", "{".repeat(depth), "}".repeat(depth));
+    let limit = "more than 100 levels deep";
+    for (section, key) in [
+        ("files", "include"),
+        ("files", "exclude"),
+        ("organization", "ignore"),
+    ] {
+        let config = |depth| both_forms(&json!({ section: { key: [nested(depth)] } }));
+        for config in config(100) {
+            assert_eq!(lint_with(&app, &config).await.status, StatusCode::OK);
+        }
+        let setting = format!("`{section}.{key}`");
+        for config in [config(101), config(30_000)].concat() {
+            assert_rejected(&lint_with(&app, &config).await, &setting, limit);
+            assert_rejected(&parse_with(&app, &config).await, &setting, limit);
+        }
+    }
+    let field = json!({ "name": "x", "required_when": { "paths": [nested(30_000)] } });
+    let setting = "`metadata.fields.required_when.paths`";
+    for config in both_forms(&json!({ "metadata": { "fields": [field] } })) {
+        assert_rejected(&lint_with(&app, &config).await, setting, limit);
+    }
+}
+
+#[tokio::test]
 async fn size_of_compiled_patterns_is_limited() {
     let app = open_service();
     // 8 MiB each.
