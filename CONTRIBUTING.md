@@ -379,6 +379,9 @@ tag, with the same steps as in a release, and adds them:
 2. Start it again with "dry_run" turned off. It builds the archives anew.
 3. Compare the release with the log of the last job.
 
+Never move the tag of a published release: the workflow builds the commit to which the
+tag points now, and does not notice that the other archives are from another one.
+
 Published archives are never replaced. `SHA256SUMS` keeps its lines and gets new
 ones. In the notes, only the paragraph on missing archives is corrected or removed;
 if it has been edited, the notes stay as they are and the workflow says so. A

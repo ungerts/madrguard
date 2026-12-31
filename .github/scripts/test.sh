@@ -319,6 +319,8 @@ case "$*" in
   "api -X PATCH https://assets/"*" -f name="*)
     name=${6#name=}
     changes "rename ${4##*/} $name" || exit 1
+    # Somebody edits the notes while the script runs.
+    [ ! -e edited ] || edit --rawfile body edited '.body = $body'
     ! exists "$name"
     mv "files/${4##*/}" "files/$name"
     edit --arg url "$4" --arg name "$name" \
@@ -473,6 +475,20 @@ pack "$work/archives/madrguard-v1.2.3-$arm.tar.gz" LICENSE
 pack "$work/archives/madrguard-v1.2.3-$intel.tar.gz" LICENSE
 publish
 check "no license texts: fails, changes nothing" "1 0" "$code $(changed)"
+
+released "$before$(paragraph $arm $intel)"$'\n\n'"$after" $linux $windows
+printf %s "$(cat "$github/files/SHA256SUMS")" > "$work/no-line-end"
+cp "$work/no-line-end" "$github/files/SHA256SUMS"
+built $arm $intel
+publish
+check "SHA256SUMS without the last line end: succeeds" 0 "$code"
+consistent "SHA256SUMS without the last line end" $linux $windows $arm $intel
+
+released "$before$(paragraph $arm $intel)"$'\n\n'"$after" $linux $windows
+printf %s "Edited. $before$(paragraph $arm $intel)"$'\n\n'"$after" > "$github/edited"
+publish
+check "notes edited in the meantime: succeeds" 0 "$code"
+notes_are "notes edited in the meantime: the edit stays" "Edited. $before$after"
 
 # The form in which GitHub's editor can save the notes.
 crlf=$(paragraph $arm; echo .)

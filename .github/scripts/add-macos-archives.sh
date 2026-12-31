@@ -199,6 +199,8 @@ publish() {
     || fail "the published archives do not match $sums"
 
   cp "$work/published/$sums" "$work/SHA256SUMS.new"
+  # A file edited by hand can lack the last line end; new lines would join its last.
+  [ -z "$(tail -c 1 "$work/SHA256SUMS.new")" ] || echo >> "$work/SHA256SUMS.new"
   for name in "${unlisted[@]}"; do
     # Without a line in SHA256SUMS, only GitHub knows what was uploaded.
     # shellcheck disable=SC2016 # a variable of jq
@@ -219,6 +221,7 @@ publish() {
         continue
       elif [ "$built" = true ]; then
         add+=("$name")
+        cp "$archives/$name" "$work/published/"
         (cd "$archives" && sha256sum "$name") >> "$work/SHA256SUMS.new"
       else
         still_missing+=("$name")
@@ -227,6 +230,8 @@ publish() {
   done
   echo "SHA256SUMS afterwards:"
   cat "$work/SHA256SUMS.new"
+  (cd "$work/published" && sha256sum --check --strict --quiet "$work/SHA256SUMS.new") \
+    || fail "the new SHA256SUMS does not match the archives"
 
   if [ "$sums" = SHA256SUMS.new ]; then
     delete_unfinished SHA256SUMS
