@@ -449,7 +449,8 @@ YADR documents (`.yaml`, `.yml`) are checked by the format-independent rules
 and by YADR-specific rules derived from the YADR 0.1.0 schema: YAML syntax and
 duplicate keys (MG114), unknown keys (MG115), value types (MG116),
 schema-required elements (MG117) and pros and cons for unknown options
-(MG602). Option IDs are the anchors of `considered-options`, and
+(MG602). MG206 checks the madrguard extensions `review-date` and `last-reviewed`
+(see [Review dates](#review-dates)). Option IDs are the anchors of `considered-options`, and
 `chosen-option.link` is resolved through its alias (`link: *postgresql`).
 String values are read as Markdown, so their links and images are checked by
 the link rules (MG301–MG305) like links in MADR documents.
@@ -488,7 +489,11 @@ madrguard check docs/decisions --select MG207 --fail-on info
 The current date is the UTC date of the system clock; `--today YYYY-MM-DD`
 overrides it, for example to list the reviews due by the end of a quarter.
 `review-date` and `last-reviewed` are madrguard extensions, not part of MADR or
-the YADR schema.
+the YADR schema. Both must be dates in the form `YYYY-MM-DD`; otherwise,
+`metadata-value-type` (MG206) reports a warning in both formats, because the review
+would never be announced. In YADR documents, MG116 reports lists and mappings
+instead. `date` must have this form only in MADR documents; in YADR
+documents, it is any text, as in the YADR schema.
 
 ### Project-specific metadata
 

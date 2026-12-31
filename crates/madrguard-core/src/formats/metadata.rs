@@ -23,20 +23,35 @@ pub(crate) struct KnownField {
     pub name: &'static str,
     /// Expected value.
     pub kind: FieldKind,
+    /// Whether madrguard defines the field, not MADR or YADR. Its `kind` then
+    /// applies to every format.
+    pub extension: bool,
 }
 
 const fn field(name: &'static str, kind: FieldKind) -> KnownField {
-    KnownField { name, kind }
+    KnownField {
+        name,
+        kind,
+        extension: false,
+    }
+}
+
+const fn extension(name: &'static str, kind: FieldKind) -> KnownField {
+    KnownField {
+        name,
+        kind,
+        extension: true,
+    }
 }
 
 /// The metadata fields of MADR 4 and the madrguard extensions `review-date`
-/// and `last-reviewed`. YADR has a schema of its own (`yadr::schema`); a test
-/// there states the differences.
+/// and `last-reviewed`. YADR has a schema of its own (`yadr::schema`) for the
+/// fields that are no extensions; a test there states the differences.
 pub(crate) const KNOWN_FIELDS: &[KnownField] = &[
     field("status", FieldKind::Text),
     field("date", FieldKind::Date),
-    field("review-date", FieldKind::Date),
-    field("last-reviewed", FieldKind::Date),
+    extension("review-date", FieldKind::Date),
+    extension("last-reviewed", FieldKind::Date),
     field("decision-makers", FieldKind::TextOrList),
     field("consulted", FieldKind::TextOrList),
     field("informed", FieldKind::TextOrList),
