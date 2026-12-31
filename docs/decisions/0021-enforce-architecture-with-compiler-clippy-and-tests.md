@@ -55,7 +55,7 @@ compares them, mirror it.
 They apply to the production code of the top-level modules of `madrguard-core`.
 A module and its own submodules do not count as a cycle.
 
-* `source` and `date` depend on no other module.
+* `source`, `date` and `text` depend on no other module.
 * `diagnostics` depends only on `source`.
 * Rule categories do not import each other.
 * Four existing cycles are permitted: `config` ↔ `rules`, `formats` ↔ `model`,

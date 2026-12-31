@@ -52,6 +52,7 @@ pub mod output;
 pub mod resources;
 pub mod rules;
 pub mod source;
+mod text;
 pub mod workspace;
 
 pub use config::{Config, ConfigError};

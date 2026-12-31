@@ -20,7 +20,6 @@ pub use links::LinksConfig;
 pub use metadata::MetadataConfig;
 pub use organization::OrganizationConfig;
 pub use policy::{FieldPolicy, FieldType, Pattern, RequiredWhen};
-pub(crate) use selector::edit_distance as edit_distance_for_suggestions;
 pub use selector::{
     CancelledSelector, FileMatcher, cancelled_selectors, matching_rules, resolve_rules,
     suggest_rule,
