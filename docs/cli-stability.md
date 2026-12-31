@@ -9,7 +9,7 @@ version 1.0 ([ADR 0023](decisions/0023-promise-stability-per-cli-interface.md)).
 | [Exit codes](configuration.md#result-of-a-run) `0`, `1` and `2` | Kept; new special cases are documented |
 | Keys and defaults in `madrguard.toml` | Not changed silently: the changelog names every change |
 | `check` with `--format json`, `sarif` or `gitlab`, and `rules --format json` | Structure changes only as a documented [schema change](#machine-readable-output) |
-| Rule IDs and names | Never reused for another rule |
+| Rule IDs and names | Never reused for another rule; [retired with a deprecation](#retiring-a-rule) |
 | Human-readable output, help and the output of `--verbose` | Not stable; do not parse them |
 | Number of findings | [Can change with new rules](#new-rules-and-your-ci); the changelog says so |
 
@@ -61,3 +61,20 @@ This also applies to aliases and to values of options. For contributors:
    published.
 4. **Remove it** in a later release. List it under "Removed" in the changelog,
    with the replacement.
+
+## Retiring a rule
+
+No rule has been renamed or removed so far. If it happens, it follows
+[ADR 0024](decisions/0024-retire-rules-in-three-steps.md):
+
+1. The changelog and the rule reference announce the rule as deprecated for at
+   least one minor release. Using its ID or name explicitly prints a warning.
+2. After the removal, madrguard reports the ID or name as removed, with the release
+   and the replacement, if there is one.
+3. The ID and the name are never used for another rule.
+
+If you select rules by prefix, such as the default `MG`, you do not name the rule
+and get no warning. Read the changelog before you update.
+
+For contributors, the steps are in
+[Renaming or retiring a rule](../CONTRIBUTING.md#renaming-or-retiring-a-rule).

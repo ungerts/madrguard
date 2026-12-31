@@ -104,6 +104,52 @@ cargo test --release -p madrguard-lsp --test protocol -- --ignored --nocapture l
 
 The engine does not need to change.
 
+## Renaming or retiring a rule
+
+Published IDs and names are never reused. A rule is renamed or retired in the steps
+of [ADR 0024](docs/decisions/0024-retire-rules-in-three-steps.md), and only the
+maintainer decides that it happens. No rule has been retired yet, and **the program
+does not support it yet**: whoever retires the first rule adds the code for the
+warnings and for removed IDs and names, with tests. Until then, an ID or name that is
+not in `REGISTRY` is an error, in the CLI with exit code 2.
+
+**To rename a rule**, change only its name. The ID stays, so nothing changes for those
+who use the ID. The old name is retired in the steps below, with the new name as its
+replacement.
+
+**To retire a rule:**
+
+1. **Deprecate it** in a minor release. It keeps working as before. Using its ID or
+   name explicitly prints a warning that names the replacement, if there is one.
+2. **Announce it** under "Deprecated" in the changelog and in the rule reference,
+   which is generated from the metadata of the rules.
+3. **Wait** until at least one minor release with the warning has been published.
+4. **Remove it** in a later release: the rule file, its module and its line in
+   `REGISTRY`. Record ID, name, release and replacement, so that the program reports
+   them as removed and nobody uses them again. List it under "Removed" in the
+   changelog, with the replacement.
+
+What each step means for the places that name a rule:
+
+| Place | Deprecated | Removed |
+|---|---|---|
+| `lint.select`, `--select` | Works, with a warning | Reported as removed |
+| `lint.ignore`, `--ignore` | Works, with a warning | Reported as removed |
+| `[severity]` | Works, with a warning | Reported as removed |
+| `madrguard explain` | Explains the rule, with a warning | Says that it was removed, in which release, and names the replacement |
+| Prefixes such as `MG3` | Match the rule, without a warning | No longer match it; a prefix that matches no rule is an error |
+| Suppressions in SARIF consumers | Keep working | No longer match a finding |
+
+* The core prints nothing; it returns the warnings as data. All adapters resolve the
+  same configuration, so decide for each of them how it shows the warnings.
+* An ID or name that never existed stays an error.
+* madrguard does not know the suppressions in tools that read its SARIF reports, such
+  as dismissed alerts, and cannot warn about them. The reports identify a rule by its
+  ID, which a new name does not change. Findings of a replacement have another ID and
+  appear as new, so the changelog has to say that suppressions must be set again.
+* The links to the rule reference in SARIF reports contain the name. After a rename,
+  the links in old reports no longer lead to the rule.
+
 ## Fixes
 
 Only offer a fix when the replacement is unambiguous and cannot change the
@@ -212,6 +258,11 @@ pass `madrguard check docs/decisions`.
 
 Releases are built by `.github/workflows/release.yml` when a tag `v<version>`
 is pushed. They are published on GitHub only, not on crates.io.
+
+Before the first step, measure run time and memory of the CLI and the language server
+for the goals in [ADR 0025](docs/decisions/0025-judge-changes-by-quality-goals.md).
+Add the values with commit and computer to
+[Quality measurements](docs/quality-measurements.md).
 
 1. Set the new version in the workspace `Cargo.toml`: `version` under
    `[workspace.package]` and the `version` of each `madrguard-*` crate under

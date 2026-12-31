@@ -29,7 +29,8 @@ Decision Records.
 ## Rules of thumb
 
 * Adding a rule: follow `CONTRIBUTING.md`; the engine must not change.
-* Rule IDs and names are stable; never reuse or renumber them.
+* Rule IDs and names are stable; never reuse or renumber them. Rename or retire a
+  rule only as described in "Renaming or retiring a rule" in `CONTRIBUTING.md`.
 * Change or remove commands, options, exit codes, TOML keys, defaults or
   machine-readable output only as `docs/cli-stability.md` permits.
 * Rules are pure and deterministic; report unknown facts as skipped checks,
@@ -84,6 +85,7 @@ Decision Records.
    | Positions, spans, columns | 0007, 0014, 0018 |
    | New dependencies | 0002, 0003, 0008; crate table in `docs/architecture.md` |
    | Architecture rules, their checks or exceptions | 0021 |
+   | Run time, memory, load on the web service, crashes, `--fix`, changed findings | 0025 |
 
 5. Start when you can name the places to change, their callers, the binding
    constraints and the test that proves the result. Repeat step 3 when the
