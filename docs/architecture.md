@@ -158,6 +158,8 @@ an architecture change. Dependencies and forbidden APIs are checked
 automatically, as described here, and so are the
 [module rules of the core](#module-rules). Not checked, and left to review, is
 the rule that parser types stay out of public APIs.
+`bash .github/scripts/check-architecture.sh` runs all these checks. CI runs it
+as the job "Architecture", which must pass before a merge into `main`.
 
 The test `crates/madrguard-cli/tests/dependencies.rs` contains the rules for
 dependencies and runs with `cargo test --workspace`:

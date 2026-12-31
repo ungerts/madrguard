@@ -6,10 +6,16 @@
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
-cargo check -p madrguard-core --target wasm32-unknown-unknown   # needs: rustup target add wasm32-unknown-unknown
+bash .github/scripts/check-architecture.sh                       # needs: rustup target add wasm32-unknown-unknown
 wasm-pack test --node crates/madrguard-wasm                      # needs: cargo install wasm-pack, Node.js
 cargo run -p madrguard-cli -- check docs/decisions               # lint our own ADRs
 ```
+
+`check-architecture.sh` (on Windows, in Git Bash) checks the boundaries between
+crates and modules: permitted dependencies, module rules, forbidden APIs, and
+that the core compiles for WebAssembly. CI runs the same script as the job
+"Architecture", and a pull request can only be merged if it passes. The script
+runs all checks even if one fails, and names the failed ones at the end.
 
 The tests need Clippy (`rustup component add clippy`): one of them checks the
 APIs that `clippy.toml` forbids in each crate. Another test,

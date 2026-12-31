@@ -34,8 +34,12 @@ decides on exceptions?
 
 Chosen option: "Automatic checks, with a convention for merges and a gate for
 releases", because it checks rules automatically with the tools the project
-already has, and needs neither GitHub Pro nor a public repository. This applies
-for now.
+already has, and needs neither GitHub Pro nor a public repository.
+
+Changed on 2026-12-31: the repository is public since 2026-12-30, so GitHub can
+protect `main`. It accepts changes only through pull requests, and a merge
+requires that the architecture checks pass. For all other checks, the convention
+still applies.
 
 ### Authoritative sources
 
@@ -96,9 +100,11 @@ counted test modules as production code and accepted misspelled names.
   is supported on a best-effort basis
   ([#46](https://github.com/ungerts/madrguard/issues/46)).
 * Neutral, because the permitted cycles stay; the code does not change.
-* Bad, because pull requests are only a convention: GitHub prevents neither a
-  direct push to `main` nor a merge with failed checks. The gate stops the
-  release, not the merge.
+* Good, because GitHub prevents a direct push to `main` (since 2026-12-30) and a
+  merge with failed architecture checks (since 2026-12-31,
+  [#56](https://github.com/ungerts/madrguard/issues/56)).
+* Bad, because GitHub does not prevent a merge if only other checks fail. For
+  these, the gate stops the release, not the merge.
 * Bad, because the check of the module rules is code of our own to maintain, and
   does not see types that are used without being named.
 
@@ -111,7 +117,9 @@ counted test modules as production code and accepted misspelled names.
 | Releases only with passed checks | `release.yml` calls `checks.yml` before it publishes and starts `container.yml` afterwards; started by hand, `container.yml` calls `checks.yml` itself; the tests on macOS are in `checks-macos.yml` and hold nothing back |
 | ADRs | `madrguard check docs/decisions` in CI, for their form; review, for their content |
 | Module rules | Test `module_rules` |
-| Pull requests, exceptions | Convention and review only |
+| Pull requests | Protection of `main` on GitHub |
+| Merges only with passed architecture checks | Protection of `main` on GitHub, which requires the check "Checks / Architecture" from `checks.yml` |
+| Merges only with other passed checks, exceptions | Convention and review only |
 
 [How the boundaries are enforced](../architecture.md#how-the-boundaries-are-enforced)
 describes the checks and what they cannot see.
@@ -121,7 +129,8 @@ describes the checks and what they cannot see.
 ### Automatic checks, with a convention for merges and a gate for releases
 
 * Good, because it works with the repository as it is.
-* Bad, because a merge with failed checks remains possible.
+* Bad, because a merge with failed checks remains possible; since 2026-12-31,
+  only if the architecture checks pass.
 
 ### Automatic checks, with merges blocked by GitHub
 

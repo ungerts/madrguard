@@ -125,10 +125,12 @@ instead if you changed `madrguard-core`, `Cargo.lock`, or any `Cargo.toml` or
 cargo fmt --all -- --check
 cargo clippy -p <crate> --all-targets -- -D warnings
 cargo test -p <crate>
+bash .github/scripts/check-architecture.sh
 ```
 
-CI checks the whole workspace on every pull request. Name the crates and
-operating systems that you did not check.
+The last command runs the architecture checks for all crates; GitHub accepts no
+merge while they fail. CI checks the whole workspace on every pull request. Name
+the crates and operating systems that you did not check.
 
 Also run what applies:
 
@@ -136,7 +138,6 @@ Also run what applies:
 |---|---|
 | Rule metadata or the rule list | `cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md` |
 | `docs/decisions`, or rules, parsers, configuration | `cargo run -p madrguard-cli -- check docs/decisions` |
-| `madrguard-core` or its dependencies | `cargo check -p madrguard-core --target wasm32-unknown-unknown` |
 | Doc comments, or names or visibility of items that they link to | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps -p <crate>` |
 | `madrguard-wasm`, or the core's `input` or `output` | `wasm-pack test --node crates/madrguard-wasm` |
 
