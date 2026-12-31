@@ -57,6 +57,19 @@ fn violations_exit_with_one_and_show_locations() {
 }
 
 #[test]
+fn links_with_very_deep_paths_are_checked() {
+    let deep = "a/".repeat(200_000);
+    let text = format!("{VALID}\n[a]({deep}x.md) [b](/{deep}y.md#z)\n");
+    let dir = project(&[("adr/0001-x.md", &text)]);
+    madrguard(dir.path())
+        .args(["check", "adr"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("error[MG301]"))
+        .stdout(predicate::str::contains("error[MG303]"));
+}
+
+#[test]
 fn fail_on_threshold() {
     // Only warnings (list marker).
     let text = VALID.replace("* PostgreSQL", "- PostgreSQL");

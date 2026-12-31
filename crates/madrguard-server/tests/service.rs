@@ -502,6 +502,21 @@ async fn hostile_documents_do_not_stop_the_service() {
 }
 
 #[tokio::test]
+async fn links_with_very_deep_paths_do_not_stop_the_service() {
+    let app = open_service();
+    let link = format!("[a]({}x.md)", "a/".repeat(200_000));
+    let mut request = json!({
+        "targets": [{ "path": "0001-x.md", "text": link }],
+        "config": { "lint": { "select": ["MG301"] } },
+    });
+    let report = send(&app, post("/lint-reports", &request)).await.json();
+    assert_eq!(report["skipped"].as_array().expect("array").len(), 1);
+    request["listed"] = json!([""]);
+    let report = send(&app, post("/lint-reports", &request)).await.json();
+    assert_eq!(report["diagnostics"][0]["rule_id"], "MG301");
+}
+
+#[tokio::test]
 async fn rules_are_paginated() {
     let app = router(&config(
         "[server]\npublic_url = \"https://x.example/adr/\"\n",

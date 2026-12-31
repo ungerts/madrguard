@@ -171,18 +171,21 @@ impl FsCache {
     /// Whether `path` exists with exactly this spelling (letter case
     /// included), independent of the platform's file system semantics.
     pub fn exists_exact(&mut self, path: &RelPath) -> Option<EntryKind> {
-        if path.is_root() {
-            return Some(EntryKind::Directory);
+        // From the root down to the first part that is missing or no directory.
+        // A loop, because a path from a document can have any depth.
+        let mut directory = RelPath::root();
+        let mut segments = path.segments().peekable();
+        while let Some(name) = segments.next() {
+            let (_, kind) = self.list(&directory)?.iter().find(|(n, _)| n == name)?;
+            if segments.peek().is_none() {
+                return Some(*kind);
+            }
+            if *kind != EntryKind::Directory {
+                return None;
+            }
+            directory = directory.join(name).ok()?;
         }
-        let parent = path.parent()?;
-        if !parent.is_root() && self.exists_exact(&parent) != Some(EntryKind::Directory) {
-            return None;
-        }
-        let name = path.file_name()?.to_owned();
-        self.list(&parent)?
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, kind)| *kind)
+        Some(EntryKind::Directory)
     }
 }
 
@@ -247,6 +250,21 @@ pub fn satisfy(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_existence_of_a_very_deep_path() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::create_dir_all(dir.path().join("a/a")).expect("directories");
+        fs::write(dir.path().join("b"), "").expect("write");
+        let mut cache = FsCache::new(dir.path());
+        for first in ["a", "b", "c"] {
+            let path = format!("{first}/{}", "a/".repeat(200_000));
+            let path = RelPath::new(&path).expect("path");
+            assert_eq!(cache.exists_exact(&path), None);
+        }
+        let known: Vec<_> = cache.listings.keys().map(RelPath::as_str).collect();
+        assert_eq!(known.len(), 3, "only the root, `a` and `a/a`: {known:?}");
+    }
 
     #[test]
     fn buffers_take_precedence_over_the_disk() {

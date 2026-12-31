@@ -95,7 +95,9 @@ pub struct Workspace {
     /// project file, so these are kept apart.
     unlocated: BTreeMap<RelPath, DocumentEntry>,
     targets: BTreeSet<RelPath>,
-    entries: BTreeMap<RelPath, Option<EntryKind>>,
+    entries: BTreeMap<RelPath, EntryKind>,
+    /// Paths recorded as missing. An entry with the same path takes precedence.
+    missing: BTreeSet<RelPath>,
     listed: BTreeSet<RelPath>,
     today: Option<CalendarDate>,
 }
@@ -144,17 +146,17 @@ impl Workspace {
 
     /// Records that a file exists.
     pub fn add_file(&mut self, path: RelPath) {
-        self.entries.insert(path, Some(EntryKind::File));
+        self.entries.insert(path, EntryKind::File);
     }
 
     /// Records that a directory exists.
     pub fn add_directory(&mut self, path: RelPath) {
-        self.entries.insert(path, Some(EntryKind::Directory));
+        self.entries.insert(path, EntryKind::Directory);
     }
 
-    /// Records that a path does not exist.
+    /// Records that a path does not exist, unless it is recorded as existing.
     pub fn add_missing(&mut self, path: RelPath) {
-        self.entries.entry(path).or_insert(None);
+        self.missing.insert(path);
     }
 
     /// Records that all immediate children of `dir` have been added, so that
@@ -173,34 +175,88 @@ impl Workspace {
     /// What is known about `path`.
     #[must_use]
     pub fn existence(&self, path: &RelPath) -> Existence {
+        self.existence_with(path, &|| {})
+    }
+
+    /// Like [`Workspace::existence`]. Calls `on_lookup` for each lookup in
+    /// [`closest_recorded`], so that tests can count them.
+    fn existence_with(&self, path: &RelPath, on_lookup: &impl Fn()) -> Existence {
         if path.is_root() {
             return Existence::Exists(EntryKind::Directory);
         }
-        match self.entries.get(path) {
-            Some(Some(kind)) => return Existence::Exists(*kind),
-            Some(None) => return Existence::Missing,
-            None => {}
+        let path = path.as_str();
+        // What is recorded about the path or, failing that, about its closest
+        // ancestor decides. A path can have any depth, so this does not recurse.
+        let directory = self.with_descendant(path);
+        // Ancestors of a known directory do not matter. Without this bound, a
+        // recorded path next to every ancestor would make each of them count.
+        let shortest = directory.map_or(0, str::len);
+        let entry = closest_recorded(path, shortest, |p| {
+            on_lookup();
+            let mut entries = self.entries.range::<str, _>(up_to(p));
+            entries.next_back().map(|(entry, _)| entry)
+        });
+        let missing = closest_recorded(path, shortest, |p| {
+            on_lookup();
+            self.missing.range::<str, _>(up_to(p)).next_back()
+        });
+        let known = [
+            // Of equally long paths, the last one counts.
+            self.absent_from_listing(path, shortest, on_lookup)
+                .map(|p| (p, Existence::Missing)),
+            directory.map(|p| (p, Existence::Exists(EntryKind::Directory))),
+            missing.map(|p| (p, Existence::Missing)),
+            entry.and_then(|p| Some((p, Existence::Exists(*self.entries.get(p)?)))),
+        ];
+        match known.into_iter().flatten().max_by_key(|(p, _)| p.len()) {
+            Some((p, existence)) if p == path => existence,
+            None | Some((_, Existence::Exists(EntryKind::Directory))) => Existence::Unknown,
+            // Nothing exists below a missing path or a file.
+            Some(_) => Existence::Missing,
         }
-        // A known descendant implies a directory.
-        let prefix = format!("{}/", path.as_str());
-        if self
-            .entries
-            .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
-            .take_while(|(p, _)| p.as_str().starts_with(&prefix))
-            .any(|(_, kind)| kind.is_some())
-        {
-            return Existence::Exists(EntryKind::Directory);
-        }
-        // Absent from a completely listed parent means missing.
-        match path.parent() {
-            Some(parent) if self.listed.contains(&parent) => Existence::Missing,
-            Some(parent) => match self.existence(&parent) {
-                Existence::Missing => Existence::Missing,
-                Existence::Exists(EntryKind::File) => Existence::Missing,
-                _ => Existence::Unknown,
-            },
-            None => Existence::Unknown,
-        }
+    }
+
+    /// The longest of `path` and its ancestors that is absent from its
+    /// completely listed parent directory, or would be if it were not recorded.
+    /// If the parent has less than `shortest` bytes, the result can also be
+    /// shorter or `None`.
+    fn absent_from_listing<'p>(
+        &self,
+        path: &'p str,
+        shortest: usize,
+        on_lookup: &impl Fn(),
+    ) -> Option<&'p str> {
+        let parent = path.rfind('/').map_or("", |end| &path[..end]);
+        let listed = closest_recorded(parent, shortest, |p| {
+            on_lookup();
+            self.listed.range::<str, _>(up_to(p)).next_back()
+        });
+        let start = match listed {
+            Some(directory) => directory.len() + 1,
+            None if self.listed.contains("") => 0,
+            None => return None,
+        };
+        let end = path[start..].find('/').map_or(path.len(), |i| start + i);
+        Some(&path[..end])
+    }
+
+    /// The longest of `path` and its ancestors that has a known descendant,
+    /// which implies that it is a directory.
+    fn with_descendant<'p>(&self, path: &'p str) -> Option<&'p str> {
+        let prefix = format!("{path}/");
+        let from = (Bound::Included(prefix.as_str()), Bound::Unbounded);
+        // The entries that have the most in common with `prefix` are next to it.
+        let after = self.entries.range::<str, _>(from).next();
+        let before = self.entries.range::<str, _>(up_to(&prefix)).next_back();
+        [before, after]
+            .into_iter()
+            .flatten()
+            .filter_map(|(entry, _)| {
+                let common = common_length(&prefix, entry.as_str());
+                prefix.as_bytes()[..common].iter().rposition(|b| *b == b'/')
+            })
+            .max()
+            .map(|end| &path[..end])
     }
 
     /// Immediate children of a listed directory, sorted; `None` if the
@@ -212,7 +268,6 @@ impl Workspace {
         }
         let mut children = BTreeMap::new();
         for (path, kind) in &self.entries {
-            let Some(kind) = kind else { continue };
             if !path.starts_with(dir) || path == dir {
                 continue;
             }
@@ -297,6 +352,51 @@ impl Workspace {
     }
 }
 
+/// The longest of `path` and its ancestors, except for the root, that is
+/// recorded and has at least `shortest` bytes. `last_up_to` returns the last
+/// recorded path in the sort order that is not after its argument.
+///
+/// Skips the ancestors that cannot be recorded according to the sort order.
+/// Looking up each of them would take quadratic time for a long path similar to
+/// a recorded one. Only paths recorded next to many ancestors still lead to many
+/// lookups, at most one for each such path.
+fn closest_recorded<'p, 'r>(
+    path: &'p str,
+    shortest: usize,
+    last_up_to: impl Fn(&str) -> Option<&'r RelPath>,
+) -> Option<&'p str> {
+    let mut candidate = path;
+    while !candidate.is_empty() && candidate.len() >= shortest {
+        let recorded = last_up_to(candidate)?.as_str();
+        if recorded == candidate {
+            return Some(candidate);
+        }
+        // Everything sorted between an ancestor and `candidate` begins with the
+        // ancestor. A recorded ancestor is therefore no longer than the part
+        // that `candidate` and `recorded` have in common.
+        let common = common_length(candidate, recorded);
+        let end = if candidate.as_bytes().get(common) == Some(&b'/') {
+            Some(common)
+        } else {
+            candidate.as_bytes()[..common]
+                .iter()
+                .rposition(|b| *b == b'/')
+        };
+        candidate = &candidate[..end?];
+    }
+    None
+}
+
+/// The number of bytes that `a` and `b` have in common at the beginning.
+fn common_length(a: &str, b: &str) -> usize {
+    a.bytes().zip(b.bytes()).take_while(|(a, b)| a == b).count()
+}
+
+/// The range of everything that is not sorted after `path`.
+fn up_to(path: &str) -> (Bound<&str>, Bound<&str>) {
+    (Bound::Unbounded, Bound::Included(path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,6 +427,145 @@ mod tests {
         ws.add_missing(p("docs/other.md"));
         assert_eq!(ws.existence(&p("docs/other.md")), Existence::Missing);
         assert_eq!(ws.existence(&p("docs/adr/0001-a.md/x")), Existence::Missing);
+    }
+
+    /// What [`Workspace::existence`] means, one ancestor after the other.
+    fn existence_by_definition(ws: &Workspace, path: &RelPath) -> Existence {
+        let Some(parent) = path.parent() else {
+            return Existence::Exists(EntryKind::Directory);
+        };
+        if let Some(kind) = ws.entries.get(path) {
+            return Existence::Exists(*kind);
+        }
+        if ws.missing.contains(path) {
+            return Existence::Missing;
+        }
+        if ws.entries.keys().any(|e| e != path && e.starts_with(path)) {
+            return Existence::Exists(EntryKind::Directory);
+        }
+        if ws.listed.contains(&parent) {
+            return Existence::Missing;
+        }
+        match existence_by_definition(ws, &parent) {
+            Existence::Missing | Existence::Exists(EntryKind::File) => Existence::Missing,
+            _ => Existence::Unknown,
+        }
+    }
+
+    #[test]
+    fn existence_equals_its_definition() {
+        // `-` is sorted before `/`, and `0` after it.
+        let names = ["a", "A", "a-", "a0", "é"];
+        let mut paths = vec![RelPath::root()];
+        let mut start = 0;
+        for _ in 0..3 {
+            let end = paths.len();
+            for i in start..end {
+                for name in names {
+                    paths.push(paths[i].join(name).expect("path"));
+                }
+            }
+            start = end;
+        }
+        // A simple generator (xorshift) for reproducible workspaces.
+        let mut state = 0x2545_f491_u32;
+        let mut random = |below: usize| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as usize % below
+        };
+        for _ in 0..2_000 {
+            let mut ws = Workspace::new();
+            for _ in 0..random(8) {
+                let path = paths[random(paths.len())].clone();
+                match random(4) {
+                    0 => ws.add_file(path),
+                    1 => ws.add_directory(path),
+                    2 => ws.add_missing(path),
+                    _ => ws.mark_listed(path),
+                }
+            }
+            for path in &paths {
+                assert_eq!(
+                    ws.existence(path),
+                    existence_by_definition(&ws, path),
+                    "{path} in {ws:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn missing_and_existing_paths_in_any_order() {
+        let mut ws = Workspace::new();
+        ws.add_missing(p("a/x"));
+        ws.add_file(p("a/x"));
+        ws.add_missing(p("a/x"));
+        let file = Existence::Exists(EntryKind::File);
+        assert_eq!(ws.existence(&p("a/x")), file);
+        ws.add_missing(p("b"));
+        ws.add_file(p("b/x"));
+        assert_eq!(ws.existence(&p("b")), Existence::Missing);
+        assert_eq!(ws.existence(&p("b/x")), file);
+        assert_eq!(ws.existence(&p("b/y")), Existence::Missing);
+    }
+
+    #[test]
+    fn existence_of_very_deep_paths() {
+        let prefix = "a/".repeat(200_000);
+        let deep = p(&prefix);
+        let mut ws = Workspace::new();
+        ws.add_file(p("docs/x.md"));
+        assert_eq!(ws.existence(&deep), Existence::Unknown);
+        ws.add_missing(deep.clone());
+        // Looking up every ancestor would compare 40 GB for each of these.
+        for i in 0..20 {
+            let sibling = p(&format!("{prefix}{i}"));
+            assert_eq!(ws.existence(&sibling), Existence::Missing);
+            let cousin = p(&format!("{prefix}../{i}/x"));
+            assert_eq!(ws.existence(&cousin), Existence::Unknown);
+        }
+        ws.add_file(p(&format!("{prefix}x/y")));
+        let directory = p(&format!("{prefix}x"));
+        assert_eq!(
+            ws.existence(&directory),
+            Existence::Exists(EntryKind::Directory)
+        );
+        ws.mark_listed(RelPath::root());
+        assert_eq!(
+            ws.existence(&p(&prefix.replace('a', "b"))),
+            Existence::Missing
+        );
+    }
+
+    /// A document in a very deep directory, with something recorded next to each
+    /// ancestor, can contain many short links.
+    #[test]
+    fn neighbors_of_ancestors_do_not_add_lookups() {
+        let depth = 200;
+        let records: [fn(&mut Workspace, RelPath); 4] = [
+            Workspace::add_file,
+            Workspace::add_directory,
+            Workspace::add_missing,
+            Workspace::mark_listed,
+        ];
+        for record in records {
+            let mut ws = Workspace::new();
+            let directory = "a/".repeat(depth);
+            ws.add_file(p(&format!("{directory}0001-x.md")));
+            for i in 1..=depth {
+                record(&mut ws, p(&format!("{}-", "a/".repeat(i))));
+            }
+            for link in ["x", "x/y/z", "../x", "../../b/x"] {
+                let path = p(&format!("{directory}{link}"));
+                let lookups = std::cell::Cell::new(0);
+                let existence = ws.existence_with(&path, &|| lookups.set(lookups.get() + 1));
+                assert_eq!(existence, Existence::Unknown);
+                let lookups = lookups.get();
+                assert!(lookups < 20, "{lookups} for {link}");
+            }
+        }
     }
 
     #[test]

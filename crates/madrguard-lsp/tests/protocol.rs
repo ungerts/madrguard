@@ -235,6 +235,17 @@ fn diagnostics_follow_the_text_and_are_cleared() {
 }
 
 #[test]
+fn links_with_very_deep_paths_are_checked() {
+    let project = Project::configured();
+    let uri = project.uri("adr/0001-x.md");
+    let client = Client::start();
+    let link = format!("[a]({}x.md)", "a/".repeat(200_000));
+    client.open(&uri, &adr("Use A", &link));
+    assert_eq!(codes(&client.diagnostics(&uri)), ["MG301"]);
+    client.stop();
+}
+
+#[test]
 fn only_selected_files_are_checked() {
     let project = Project::configured();
     let client = Client::start();
