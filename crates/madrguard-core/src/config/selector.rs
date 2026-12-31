@@ -29,7 +29,9 @@ const QUOTED_GLOB_CHARS: usize = 40;
 /// # Errors
 ///
 /// Returns [`ConfigError::UnknownRule`] for selectors matching no rule.
-pub fn resolve_rules(config: &Config) -> Result<Vec<(&'static Rule, Severity)>, ConfigError> {
+pub(crate) fn resolve_rules(
+    config: &Config,
+) -> Result<Vec<(&'static Rule, Severity)>, ConfigError> {
     let mut enabled: BTreeMap<&'static str, &'static Rule> = BTreeMap::new();
     for selector in &config.lint.select {
         for rule in matching(selector, "lint.select")? {
@@ -72,7 +74,7 @@ pub struct CancelledSelector {
 
 /// Finds the entries of `lint.select` that `lint.ignore` cancels completely.
 ///
-/// If [`resolve_rules`] returns no rule, these are all entries; `lint.select`
+/// If the configuration selects no rule, these are all entries; `lint.select`
 /// is empty if there are none.
 ///
 /// # Errors
@@ -116,7 +118,8 @@ pub fn cancelled_selectors(config: &Config) -> Result<Vec<CancelledSelector>, Co
 
 /// The rules that a selector matches, in registry order; none if it is unknown.
 ///
-/// See [`resolve_rules`] for what a selector can be.
+/// A selector is a rule ID (case-insensitive), an ID prefix such as `MG` or
+/// `MG3`, or a rule name.
 #[must_use]
 pub fn matching_rules(selector: &str) -> Vec<&'static Rule> {
     let trimmed = selector.trim();

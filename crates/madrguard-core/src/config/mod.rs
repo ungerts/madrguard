@@ -20,9 +20,9 @@ pub use links::LinksConfig;
 pub use metadata::MetadataConfig;
 pub use organization::OrganizationConfig;
 pub use policy::{FieldPolicy, FieldType, Pattern, RequiredWhen};
+pub(crate) use selector::resolve_rules;
 pub use selector::{
-    CancelledSelector, FileMatcher, cancelled_selectors, matching_rules, resolve_rules,
-    suggest_rule,
+    CancelledSelector, FileMatcher, cancelled_selectors, matching_rules, suggest_rule,
 };
 
 use std::collections::BTreeMap;
@@ -61,6 +61,7 @@ pub enum ConfigError {
 
 /// MADR template profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum Profile {
     /// MADR 4.x.
     #[default]
@@ -71,6 +72,7 @@ pub enum Profile {
 /// `[lint]`: rule selection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct LintConfig {
     /// Template profile.
     pub profile: Profile,
@@ -95,6 +97,7 @@ impl Default for LintConfig {
 
 /// Preferred unordered list marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum ListMarkerStyle {
     /// `*` (the MADR convention).
     #[default]
@@ -127,14 +130,35 @@ impl ListMarkerStyle {
 /// `[style]`: Markdown style.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct StyleConfig {
     /// Unordered list marker convention.
     pub list_marker: ListMarkerStyle,
 }
 
 /// The complete configuration (`madrguard.toml`).
+///
+/// Every release can add settings. Outside this crate, start from
+/// [`Config::default`] or [`Config::from_toml_str`] and assign the fields:
+///
+/// ```
+/// use madrguard_core::Config;
+///
+/// let mut config = Config::default();
+/// config.lint.select = vec!["MG1".to_owned()];
+/// assert!(config.validate().is_ok());
+/// ```
+///
+/// A struct expression does not compile, not even with `..Config::default()`:
+///
+/// ```compile_fail,E0639
+/// use madrguard_core::Config;
+///
+/// let config = Config { ..Config::default() };
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Config {
     /// Rule selection.
     pub lint: LintConfig,

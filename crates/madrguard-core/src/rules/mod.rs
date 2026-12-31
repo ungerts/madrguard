@@ -1,12 +1,16 @@
 //! Rule definitions and the static rule registry.
 //!
+//! Callers read the metadata of the rules through [`registry`] and [`find`].
+//! They cannot create rules: the contract between the rules and the engine is
+//! internal to this crate.
+//!
 //! A rule is a [`Rule`] value: static metadata plus a plain function. To add
 //! a rule, create a file with a `pub(crate) const RULE: Rule`, add one entry
-//! to [`REGISTRY`], and write tests and documentation. The engine itself does
+//! to `REGISTRY`, and write tests and documentation. The engine itself does
 //! not change.
 //!
 //! Rules are pure: they read an immutable context, never perform I/O, and
-//! report through a [`Sink`]. They must not depend on other rules or on the
+//! report through a `Sink`. They must not depend on other rules or on the
 //! order in which rules run.
 
 mod links;
@@ -145,6 +149,7 @@ pub(crate) const YADR_ONLY: Formats = Formats::Only(&[InputFormat::Yadr]);
 
 /// A configuration setting that influences a rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
 pub struct RuleOption {
     /// Configuration key, such as `organization.number_width`.
     pub key: &'static str,
@@ -155,6 +160,7 @@ pub struct RuleOption {
 /// Static rule metadata. Rule listings and documentation are generated
 /// from this, so it is the single source of truth.
 #[derive(Debug, Clone, Copy, Serialize)]
+#[non_exhaustive]
 pub struct RuleMeta {
     /// Stable identifier, never reused, such as `MG101`.
     pub id: &'static str,
@@ -188,7 +194,7 @@ pub struct RuleMeta {
 
 /// A rule's check function.
 #[derive(Clone, Copy)]
-pub enum Check {
+pub(crate) enum Check {
     /// Runs once per analyzable document.
     Document(fn(&DocumentContext<'_>, &mut Sink)),
     /// Runs once per analysis.
@@ -206,7 +212,7 @@ impl fmt::Debug for Check {
 
 /// How a rule declares what it needs from the caller.
 #[derive(Clone, Copy)]
-pub enum Needs {
+pub(crate) enum Needs {
     /// Nothing beyond the documents.
     Nothing,
     /// Per-document requirements.
@@ -231,9 +237,9 @@ pub struct Rule {
     /// Metadata.
     pub meta: RuleMeta,
     /// The check.
-    pub check: Check,
+    pub(crate) check: Check,
     /// What the rule needs from the caller.
-    pub needs: Needs,
+    pub(crate) needs: Needs,
 }
 
 impl Rule {
@@ -249,11 +255,11 @@ impl Rule {
 
 /// Reason of checks that are skipped because the document has no known path
 /// ([`SourceDocument::without_path`]).
-pub const UNKNOWN_PATH: &str = "the path of the document is unknown";
+pub(crate) const UNKNOWN_PATH: &str = "the path of the document is unknown";
 
 /// Context for document rules.
 #[derive(Debug, Clone, Copy)]
-pub struct DocumentContext<'a> {
+pub(crate) struct DocumentContext<'a> {
     /// The document source.
     pub source: &'a SourceDocument,
     /// The parse result.
@@ -345,20 +351,18 @@ impl<'a> DocumentContext<'a> {
 
 /// Context for workspace rules.
 #[derive(Debug, Clone, Copy)]
-pub struct WorkspaceContext<'a> {
+pub(crate) struct WorkspaceContext<'a> {
     /// The workspace.
     pub workspace: &'a Workspace,
     /// Effective configuration.
     pub config: &'a Config,
     /// Compiled globs of the configuration.
     pub(crate) matchers: &'a Matchers,
-    /// Supplied external validation results.
-    pub resources: &'a ResourceResults,
 }
 
 /// A secondary location in a finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RelatedFinding {
+pub(crate) struct RelatedFinding {
     /// File.
     pub path: RelPath,
     /// Range, if any.
@@ -370,7 +374,7 @@ pub struct RelatedFinding {
 /// A violation reported by a rule. The engine adds rule ID, name and
 /// effective severity when converting it into a diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Finding {
+pub(crate) struct Finding {
     /// File.
     pub path: RelPath,
     /// Range, if any.
@@ -442,7 +446,7 @@ impl Finding {
 
 /// A check that could not be performed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Skip {
+pub(crate) struct Skip {
     /// File.
     pub path: RelPath,
     /// Range, if any.
@@ -458,7 +462,7 @@ pub struct Skip {
 /// that can skip, or that may have nothing to judge, says so with
 /// [`Sink::performed`] and [`Sink::not_applicable`].
 #[derive(Debug, Default)]
-pub struct Sink {
+pub(crate) struct Sink {
     pub(crate) findings: Vec<Finding>,
     pub(crate) skipped: Vec<Skip>,
     pub(crate) unvalidated: bool,
@@ -520,7 +524,7 @@ impl Sink {
 }
 
 /// All rules, ordered by ID. This is the only place rules are registered.
-pub static REGISTRY: &[&Rule] = &[
+pub(crate) static REGISTRY: &[&Rule] = &[
     &structure::missing_title::RULE,
     &structure::missing_context::RULE,
     &structure::missing_considered_options::RULE,
@@ -563,7 +567,7 @@ pub static REGISTRY: &[&Rule] = &[
     &semantic::unknown_option_id::RULE,
 ];
 
-/// All registered rules.
+/// All registered rules, ordered by ID.
 #[must_use]
 pub fn registry() -> &'static [&'static Rule] {
     REGISTRY

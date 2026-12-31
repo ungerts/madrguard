@@ -1,15 +1,15 @@
 //! Format detection and format-specific parsers.
 //!
 //! Every supported format turns a [`SourceDocument`] into a [`ParsedDocument`]:
-//! a format-independent [`Adr`] plus format-specific [`FormatSyntax`] that
+//! a format-independent [`Adr`] plus format-specific `FormatSyntax` that
 //! format-specific rules may inspect. Adding a format means adding a variant
-//! to [`InputFormat`] and [`FormatSyntax`], a parser module, and a branch in
+//! to [`InputFormat`] and `FormatSyntax`, a parser module, and a branch in
 //! [`parse`]; semantic rules keep working on [`Adr`] unchanged.
 
-pub mod madr;
+pub(crate) mod madr;
 pub(crate) mod metadata;
-pub mod yadr;
-pub mod yaml;
+pub(crate) mod yadr;
+pub(crate) mod yaml;
 
 use std::fmt;
 
@@ -117,7 +117,7 @@ impl UnsupportedFormat {
 /// # Errors
 ///
 /// Returns [`UnsupportedFormat::Unknown`] for unknown extensions.
-pub fn detect(document: &SourceDocument) -> Result<InputFormat, UnsupportedFormat> {
+pub(crate) fn detect(document: &SourceDocument) -> Result<InputFormat, UnsupportedFormat> {
     match document.path().extension() {
         Some(extension) => InputFormat::from_extension(extension)
             .ok_or_else(|| UnsupportedFormat::Unknown(format!(".{extension}"))),
@@ -125,7 +125,12 @@ pub fn detect(document: &SourceDocument) -> Result<InputFormat, UnsupportedForma
     }
 }
 
-/// Like [`detect`], but rejects formats that are not in `enabled`.
+/// Determines the input format from a document's file name and rejects formats
+/// that are not in `enabled` ([`FilesConfig::formats`]).
+///
+/// Only the extension counts, not the content.
+///
+/// [`FilesConfig::formats`]: crate::config::FilesConfig::formats
 ///
 /// # Errors
 ///
@@ -145,8 +150,7 @@ pub fn detect_enabled(
 
 /// Format-specific syntax retained for format-specific rules.
 #[derive(Debug, Clone)]
-#[non_exhaustive]
-pub enum FormatSyntax {
+pub(crate) enum FormatSyntax {
     /// Markdown structure of a MADR document.
     Markdown(Box<madr::MarkdownSyntax>),
     /// YAML structure of a YADR document.
@@ -161,7 +165,7 @@ pub struct ParsedDocument {
     /// Normalized, format-independent ADR content.
     pub adr: Adr,
     /// Format-specific syntax information.
-    pub syntax: FormatSyntax,
+    pub(crate) syntax: FormatSyntax,
     /// Whether `adr` reflects the whole document. `false` when the content
     /// could not be read at all (for example a YADR document with a YAML
     /// syntax error): absent elements are then unknown, not missing, and
@@ -172,7 +176,7 @@ pub struct ParsedDocument {
 impl ParsedDocument {
     /// Markdown syntax, if the document is a Markdown document.
     #[must_use]
-    pub fn markdown(&self) -> Option<&madr::MarkdownSyntax> {
+    pub(crate) fn markdown(&self) -> Option<&madr::MarkdownSyntax> {
         match &self.syntax {
             FormatSyntax::Markdown(md) => Some(md.as_ref()),
             FormatSyntax::Yaml(_) => None,
@@ -181,7 +185,7 @@ impl ParsedDocument {
 
     /// YADR syntax, if the document is a YADR document.
     #[must_use]
-    pub fn yadr(&self) -> Option<&yadr::YadrSyntax> {
+    pub(crate) fn yadr(&self) -> Option<&yadr::YadrSyntax> {
         match &self.syntax {
             FormatSyntax::Yaml(yaml) => Some(yaml),
             FormatSyntax::Markdown(_) => None,

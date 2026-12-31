@@ -8,6 +8,8 @@ license.workspace = true
 authors.workspace = true
 keywords.workspace = true
 categories = ["development-tools", "parser-implementations"]
+# Not on crates.io before 1.0 (issue #39)
+publish = false
 
 [dependencies]
 pulldown-cmark.workspace = true
