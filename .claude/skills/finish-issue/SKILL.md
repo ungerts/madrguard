@@ -22,6 +22,10 @@ documentation and changelog that are not true, and leftovers.
 `verifier` check the local commit first, and push only after the maintainer has
 agreed to publish.
 
+If the change affects the release, a pull request has to run the new steps in the
+same way as the release does, for example in the same container. Otherwise, an
+error shows only during the release.
+
 ## 2. Pull request
 
 One commit for each issue. Push the branch and open the pull request with
@@ -44,6 +48,10 @@ Start at the same time:
 | Unrelated problem | "Findings outside the current task" in `CONTRIBUTING.md` |
 | Failed CI job | Read its log. A job that never got a runner is not a failed test |
 
+Before a correction, search for the whole class of the defect, not only for the
+reported case: which other inputs, file types or places can have the same gap?
+Count them in a way that does not depend on the code to be corrected.
+
 After a correction, amend the commit and push with `--force-with-lease`. Let the
 `verifier` check the difference if behavior changed.
 
@@ -60,6 +68,9 @@ If another pull request was merged in the meantime and changes the same
 functions, test both together first.
 
 ## 5. Clean up
+
+Only after the merge, also the worktree of the `verifier`: without it, the agent
+cannot be resumed to check a correction.
 
 * `pull-request.sh clean <pr>` removes the branch and its worktree, if nothing
   in them would be lost.
