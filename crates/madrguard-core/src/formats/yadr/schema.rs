@@ -247,3 +247,30 @@ fn walk_map<'a>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formats::metadata::KNOWN_FIELDS;
+
+    /// Known metadata fields that the YADR schema does not have.
+    const NOT_IN_YADR: &[&str] = &["type", "tags"];
+
+    #[test]
+    fn metadata_has_the_known_fields_except_the_intended_differences() {
+        let mut expected: Vec<_> = KNOWN_FIELDS.iter().map(|field| field.name).collect();
+        for name in NOT_IN_YADR {
+            assert!(expected.contains(name), "`{name}` is no known field");
+        }
+        expected.retain(|name| !NOT_IN_YADR.contains(name));
+        expected.sort_unstable();
+        let mut keys: Vec<_> = METADATA.iter().map(|field| field.key).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, expected);
+        // Unlike in MADR, also the people are text, not text or a list, and the
+        // schema does not require the form of a date.
+        for field in METADATA {
+            assert_eq!(field.shape, Text, "`{}`", field.key);
+        }
+    }
+}

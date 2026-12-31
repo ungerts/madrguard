@@ -391,3 +391,41 @@ pub fn apply_fixes(
     let fixes: Vec<Fix> = from_js(fixes, "fixes")?;
     to_js(&api::apply_fixes(text, &fixes))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::{AdrOutput, api};
+
+    /// `madrguard-core` compares the metadata of the model with the known fields.
+    #[test]
+    fn typescript_has_the_metadata_of_the_model() {
+        let parsed = api::parse_document("0001-x.md", "# T\n", None).expect("parsed");
+        let output = serde_json::to_value(AdrOutput::new(&parsed)).expect("JSON");
+        let metadata = output["adr"]["metadata"].as_object().expect("object");
+        let expected: BTreeMap<_, _> = metadata
+            .iter()
+            .map(|(name, value)| {
+                let is_list = value.is_array();
+                let kind = if is_list {
+                    "Spanned[]"
+                } else {
+                    "Spanned | null"
+                };
+                (name.as_str(), kind)
+            })
+            .collect();
+
+        // `wasm_bindgen` removes the constant with the types from the program.
+        let declared: BTreeMap<_, _> = include_str!("lib.rs")
+            .lines()
+            .skip_while(|line| *line != "  metadata: {")
+            .skip(1)
+            .take_while(|line| *line != "  };")
+            .map(|line| line.trim().trim_end_matches(';'))
+            .map(|line| line.split_once(": ").expect("name and type"))
+            .collect();
+        assert_eq!(declared, expected);
+    }
+}
