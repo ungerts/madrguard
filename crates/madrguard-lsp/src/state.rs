@@ -62,8 +62,8 @@ pub struct ConfigProblem {
 enum Selection {
     /// As configured in `madrguard.toml`.
     Configured {
-        include: FileMatcher,
-        exclude: FileMatcher,
+        include: Box<FileMatcher>,
+        exclude: Box<FileMatcher>,
     },
     /// Without `madrguard.toml`, nothing says where the ADRs are, and the
     /// default `files.include` matches every Markdown file. Only numbered
@@ -81,8 +81,8 @@ impl Selection {
             FileMatcher::new(patterns, key).map_err(|e| e.to_string())
         };
         Ok(Selection::Configured {
-            include: matcher(&config.files.include, "files.include")?,
-            exclude: matcher(&config.files.exclude, "files.exclude")?,
+            include: Box::new(matcher(&config.files.include, "files.include")?),
+            exclude: Box::new(matcher(&config.files.exclude, "files.exclude")?),
         })
     }
 
