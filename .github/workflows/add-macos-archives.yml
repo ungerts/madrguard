@@ -1,0 +1,104 @@
+name: Add macOS archives
+
+# Builds the macOS archives that a published release lacks and adds them.
+# Started by hand only; see "Adding missing macOS archives" in CONTRIBUTING.md.
+#
+# The workflow and its scripts are those of the branch on which it is started
+# (`main`); the programs and their license texts come from the commit of the tag.
+# Only the last job can change the release. It runs no code of the tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the published release, for example v0.6.0
+        type: string
+        required: true
+      dry_run:
+        description: Only build and check; do not change the release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: add-macos-archives-${{ inputs.tag }}
+
+jobs:
+  plan:
+    name: Compare the release
+    runs-on: ubuntu-latest
+    outputs:
+      work: ${{ steps.plan.outputs.work }}
+      targets: ${{ steps.plan.outputs.targets }}
+      revision: ${{ steps.plan.outputs.revision }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Find out what is missing
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: bash .github/scripts/add-macos-archives.sh plan "$TAG"
+
+  # Keep the steps equal to those in `release.yml`.
+  licenses:
+    name: License texts
+    needs: plan
+    if: needs.plan.outputs.work == 'true' && needs.plan.outputs.targets != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.revision }}
+      - run: |
+          docker build --target licenses -t licenses .
+          docker run --rm licenses cat /licenses/THIRD-PARTY-LICENSES.txt > THIRD-PARTY-LICENSES.txt
+          test -s THIRD-PARTY-LICENSES.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: third-party-licenses
+          path: THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+
+  build:
+    name: Build macOS
+    needs: [plan, licenses]
+    uses: ./.github/workflows/build.yml
+    with:
+      targets: ${{ needs.plan.outputs.targets }}
+      tag: ${{ inputs.tag }}
+      revision: ${{ needs.plan.outputs.revision }}
+      version: ${{ needs.plan.outputs.version }}
+
+  publish:
+    name: Add to the release
+    needs: [plan, licenses, build]
+    # Also if one architecture could not be built, or if nothing had to be built and
+    # only the checksums or notes of an earlier attempt are left to correct.
+    if: ${{ !cancelled() && needs.plan.outputs.work == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: archives
+          # Without this, the directories depend on the number of artifacts.
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.licenses.result == 'success'
+        with:
+          name: third-party-licenses
+      - name: Add the archives, then correct checksums and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: bash .github/scripts/add-macos-archives.sh publish "$TAG" archives THIRD-PARTY-LICENSES.txt

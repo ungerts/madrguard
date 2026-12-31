@@ -11,7 +11,7 @@ name: Release
 # `build-macos`. The release waits for them for a limited time, leaves out the
 # macOS archives that are missing then, and names them in its notes, which also
 # say if the tests on macOS have not passed. A failed macOS job still makes the
-# run fail.
+# run fail. `add-macos-archives.yml`, started by hand, can add the archives later.
 
 on:
   push:
@@ -64,7 +64,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # Once for all archives, so that each contains the same file. The Dockerfile
-  # generates it, so that the checks of a pull request try the same way.
+  # generates it, so that the checks of a pull request try the same way. Keep the
+  # steps equal to those in `add-macos-archives.yml`.
   licenses:
     name: License texts
     runs-on: ubuntu-latest
@@ -81,95 +82,24 @@ jobs:
           if-no-files-found: error
 
   build:
-    name: Build (${{ matrix.target }})
+    name: Build
     needs: [tag, licenses]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
-            native: true
-          - target: x86_64-pc-windows-msvc
-            os: windows-latest
-            native: true
-    runs-on: ${{ matrix.os }}
-    env: &build-env
-      ARCHIVE_SUFFIX: ${{ github.ref_name }}-${{ matrix.target }}
-    steps: &build-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: ${{ matrix.target }}
-      # Separate builds: a common one would unify the features of dependencies.
-      - run: cargo build --locked --release -p madrguard-cli --target ${{ matrix.target }}
-      - run: cargo build --locked --release -p madrguard-server --target ${{ matrix.target }}
-      - name: Smoke test
-        if: matrix.native
-        shell: bash
-        env:
-          VERSION: ${{ needs.tag.outputs.version }}
-        run: |
-          bin=target/${{ matrix.target }}/release/madrguard
-          "$bin" --version
-          "$bin" check docs/decisions
-          "$bin-server" --version | grep -Fx "madrguard-server $VERSION"
-          MADRGUARD_SERVER_LISTEN=127.0.0.1:18080 "$bin-server" &
-          trap 'kill $!' EXIT
-          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:18080/health/ready
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: third-party-licenses
-      - name: Package (Unix)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          for program in madrguard madrguard-server; do
-            archive="$program-$ARCHIVE_SUFFIX"
-            mkdir "$archive"
-            cp "target/${{ matrix.target }}/release/$program" README.md LICENSE THIRD-PARTY-LICENSES.txt CHANGELOG.md "$archive/"
-            tar -czf "$archive.tar.gz" "$archive"
-          done
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh # Windows PowerShell can write `\` into the paths of the archive
-        run: |
-          foreach ($program in 'madrguard', 'madrguard-server') {
-            $archive = "$program-$env:ARCHIVE_SUFFIX"
-            New-Item -ItemType Directory $archive | Out-Null
-            Copy-Item "target/${{ matrix.target }}/release/$program.exe", README.md, LICENSE, THIRD-PARTY-LICENSES.txt, CHANGELOG.md $archive
-            Compress-Archive -Path $archive -DestinationPath "$archive.zip"
-          }
-      # Must stay the last step: the release takes an artifact as proof that the
-      # build and the smoke test passed.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-${{ matrix.target }}
-          path: |
-            madrguard-${{ env.ARCHIVE_SUFFIX }}.*
-            madrguard-server-${{ env.ARCHIVE_SUFFIX }}.*
-          if-no-files-found: error
+    uses: ./.github/workflows/build.yml
+    with:
+      targets: '["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]'
+      tag: ${{ github.ref_name }}
+      revision: ${{ needs.tag.outputs.revision }}
+      version: ${{ needs.tag.outputs.version }}
 
   build-macos:
-    name: Build (${{ matrix.target }})
+    name: Build macOS
     needs: [tag, licenses]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            native: true
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            native: false
-    runs-on: ${{ matrix.os }}
-    env: *build-env
-    steps: *build-steps
+    uses: ./.github/workflows/build.yml
+    with:
+      targets: '["aarch64-apple-darwin", "x86_64-apple-darwin"]'
+      tag: ${{ github.ref_name }}
+      revision: ${{ needs.tag.outputs.revision }}
+      version: ${{ needs.tag.outputs.version }}
 
   release:
     name: Publish GitHub release
@@ -188,8 +118,8 @@ jobs:
         run: >-
           bash .github/scripts/wait-for-jobs.sh 30
           "macOS / Test (macos-latest)"
-          "Build (aarch64-apple-darwin)"
-          "Build (x86_64-apple-darwin)"
+          "Build macOS / aarch64-apple-darwin"
+          "Build macOS / x86_64-apple-darwin"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           # The checks upload artifacts too; they are not part of the release.
