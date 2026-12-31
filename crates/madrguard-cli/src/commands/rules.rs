@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use madrguard_core::config::{matching_rules, suggest_rule};
-use madrguard_core::rules::{REGISTRY, Rule, find};
+use madrguard_core::rules::{Rule, find, registry};
 use madrguard_fs::display::text_on_one_line;
 
 use crate::cli::{ExplainArgs, RulesArgs, RulesFormat};
@@ -26,7 +26,7 @@ pub(crate) fn list(args: &RulesArgs) -> Result<u8, CliError> {
 /// there is no selector.
 fn select(selectors: &[String]) -> Result<Vec<&'static Rule>, CliError> {
     if selectors.is_empty() {
-        return Ok(REGISTRY.to_vec());
+        return Ok(registry().to_vec());
     }
     let mut selected = BTreeSet::new();
     for selector in selectors {
@@ -37,7 +37,7 @@ fn select(selectors: &[String]) -> Result<Vec<&'static Rule>, CliError> {
         }
         selected.extend(rules.iter().map(|rule| rule.meta.id));
     }
-    let rules = REGISTRY.iter().copied();
+    let rules = registry().iter().copied();
     Ok(rules.filter(|r| selected.contains(r.meta.id)).collect())
 }
 

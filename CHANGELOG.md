@@ -41,6 +41,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that is not valid UTF-8 or behind a single `!` are no longer lost, a tab at the end
   of a line belongs to the pattern, and `.git/info/exclude` also applies in linked
   worktrees.
+- **Breaking for Rust programs that use `madrguard-core`**; the programs, their output
+  and the WebAssembly bindings do not change. The crate documentation now lists the
+  supported API, and everything else is internal:
+  - `Config`, its sections, `FieldPolicy` and `RequiredWhen` can get new fields in any
+    release, so struct expressions such as `Config { lint, ..Config::default() }` no
+    longer compile. Assign the fields of `Config::default()`, or use
+    `Config::from_toml_str`. The new `FieldPolicy::new(name)` creates an entry of
+    `metadata.fields`.
+  - `RuleMeta`, `RuleOption` and `Rule` can only be read, no longer created. The fields
+    `check` and `needs` of `Rule` are internal; use `Rule::scope()` to tell document
+    and workspace rules apart.
+  - `rules::REGISTRY` is internal; use `rules::registry()`.
+  - `Check`, `Needs`, `DocumentContext`, `WorkspaceContext`, `Sink`, `Finding`,
+    `RelatedFinding`, `Skip` and `UNKNOWN_PATH` in `rules` are internal, without a
+    replacement: rules cannot be added from outside. Findings are in
+    `Report::diagnostics`, skipped checks in `Report::skipped`.
+  - `config::resolve_rules` is internal; use `Linter::rules()`.
+  - `formats::detect` is internal; use `formats::detect_enabled` with
+    `InputFormat::ALL`.
+  - The modules `formats::madr`, `formats::yadr` and `formats::yaml`, `FormatSyntax`,
+    and `syntax`, `markdown()` and `yadr()` of `ParsedDocument` are internal; read the
+    content from `ParsedDocument::adr`.
+  - The module `links` is internal; the links of an ADR to files and URLs are
+    in `Adr::references`.
 
 ### Fixed
 

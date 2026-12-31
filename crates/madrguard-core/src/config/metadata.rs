@@ -9,6 +9,7 @@ use super::{ConfigError, range};
 /// `[metadata]`: front matter checks and metadata policies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct MetadataConfig {
     /// Maximum front matter line length in characters.
     pub max_line_length: usize,

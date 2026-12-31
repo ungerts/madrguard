@@ -7,6 +7,7 @@ use super::{ConfigError, FileMatcher, range};
 /// `[organization]`: ADR directory conventions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct OrganizationConfig {
     /// Number of digits in ADR file names.
     pub number_width: usize,

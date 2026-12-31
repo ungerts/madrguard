@@ -11,6 +11,7 @@ use crate::source::RelPath;
 /// What a project expects of one metadata field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct FieldPolicy {
     /// The metadata key.
     pub name: String,
@@ -31,9 +32,25 @@ pub struct FieldPolicy {
     pub pattern: Option<Pattern>,
 }
 
+impl FieldPolicy {
+    /// A policy for the field `name` that demands nothing yet.
+    #[must_use]
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            required: false,
+            required_when: None,
+            field_type: None,
+            values: None,
+            pattern: None,
+        }
+    }
+}
+
 /// Conditions that must all hold; within a list, one match suffices.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct RequiredWhen {
     /// Statuses such as `accepted`; `superseded` also covers
     /// `superseded by ADR-0005`.

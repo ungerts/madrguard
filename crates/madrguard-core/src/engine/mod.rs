@@ -145,7 +145,6 @@ impl Linter {
                         workspace,
                         config: &self.config,
                         matchers: &self.matchers,
-                        resources: &resources,
                     };
                     needs(&ctx, &mut requirements);
                 }
@@ -218,7 +217,6 @@ impl Linter {
                         workspace,
                         config: &self.config,
                         matchers: &self.matchers,
-                        resources,
                     };
                     let mut sink = Sink::default();
                     check(&ctx, &mut sink);

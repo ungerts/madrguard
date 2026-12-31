@@ -449,7 +449,7 @@ flowchart TB
     comp -->|"no"| engskip["Engine records a Skip"]
     comp -->|"yes"| dctx["DocumentContext<br/>source, parsed, workspace,<br/>config, compiled globs, resources"]
 
-    kind -->|"Check::Workspace"| wctx["WorkspaceContext<br/>workspace, config,<br/>compiled globs, resources"]
+    kind -->|"Check::Workspace"| wctx["WorkspaceContext<br/>workspace, config,<br/>compiled globs"]
 
     dctx --> fn["Pure check function"]
     wctx --> fn
@@ -660,15 +660,15 @@ skipped: a single file says nothing about its neighbors.
 |---|---|
 | `source` | `SourceDocument`; UTF-8 byte `Span`s and `Spanned<T>`; `LineIndex` (LF and CRLF, 1-based lines, columns in Unicode scalar values); `RelPath` (platform-independent project paths with `/`) |
 | `formats` | `InputFormat` detection by extension; `ParsedDocument` = `FormatSyntax` + normalized `Adr` + `complete` flag; `parse` dispatch |
-| `formats::madr` | Front matter split, one `pulldown-cmark` pass for headings, sections, blocks, list items, links and anchors, GitHub-style heading slugs, normalization |
-| `formats::yadr` | YADR parser on the YAML tree (option IDs from anchors, chosen option through aliases), Markdown links in string values located in the YAML source, YADR schema table and walker |
-| `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets; shared by MADR front matter and YADR |
+| `formats::madr` | Internal: front matter split, one `pulldown-cmark` pass for headings, sections, blocks, list items, links and anchors, GitHub-style heading slugs, normalization |
+| `formats::yadr` | Internal: YADR parser on the YAML tree (option IDs from anchors, chosen option through aliases), Markdown links in string values located in the YAML source, YADR schema table and walker |
+| `formats::yaml` | Internal: span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets; shared by MADR front matter and YADR |
 | `formats::metadata` | Internal: the known metadata fields with the kinds of their values, and the reader that converts them into the model |
 | `model` | Format-independent `Adr`: ID, title, metadata, context, drivers, options (description, pros and cons) and their title comparison, outcome (chosen option, justification, consequences, confirmation), more information, references |
-| `links` | Format-neutral `Link`, destination classification and resolution (`/` = project root, non-portable paths such as drive letters, UNC and `file:`, percent-decoding) |
+| `links` | Internal: format-neutral `Link`, destination classification and resolution (`/` = project root, non-portable paths such as drive letters, UNC and `file:`, percent-decoding) |
 | `workspace` | Lint targets, supporting documents, file system knowledge (exists / missing / unknown), complete directory listings, the current date if supplied, lazily cached parse results |
 | `resources` | `Requirements` (paths, documents, directories, URLs) and `ResourceResults` with seven `ResourceOutcome`s |
-| `rules` | `Rule`, `RuleMeta`, `Check`, `Needs`, contexts, `Finding`, `Skip`, `Sink`, the static `REGISTRY` |
+| `rules` | `Rule`, `RuleMeta`, `registry` and `find`; internal: `Check`, `Needs`, contexts, `Finding`, `Skip`, `Sink`, the static `REGISTRY` |
 | `engine` | `Linter`: rule selection, requirement collection, format and completeness gating, execution, conversion to diagnostics |
 | `diagnostics` | `Diagnostic`, `SkippedCheck`, `OperationalFailure`, `Report` (deterministic order), `Fix`/`TextEdit`, `apply_fixes` (non-overlapping edits) |
 | `config` | Typed configuration parsed from TOML and validated (unknown keys, rule selectors with suggestions, globs), `FileMatcher`, metadata field policies (`FieldPolicy`). The sections `files`, `links`, `organization` and `metadata` each have a submodule with their structure, defaults and value ranges; `lint`, whose selectors `selector` checks, and `style` have no value ranges and are in `config` itself. `Config` puts the sections together and determines the order of their checks, and thereby which of several errors is reported. Validation also compiles the globs that rules evaluate (`Matchers`): an invalid one is an error with its key, and `Linter` keeps the result next to the configuration, which cannot change afterwards. `Limits` bounds the cost of patterns and globs for front ends that accept configurations from others; nothing is limited unless the caller asks for it |
@@ -684,6 +684,20 @@ Unicode scalar values when it builds a diagnostic.
 `TextEdit`s on byte spans, applied together or not at all. `apply_fixes`
 skips fixes that overlap an earlier one; running the check again yields
 them. Fixes never invent content or rename files.
+
+### Supported API
+
+The adapters and other Rust programs use the same API. The crate documentation of
+`madrguard-core` (`src/lib.rs`) lists what is supported
+([ADR 0026](decisions/0026-define-supported-rust-api.md)):
+
+* Whatever other crates can access is supported. Everything else is private or
+  `pub(crate)`, so the compiler rejects its use.
+* `Config` and its sections, `RuleMeta` and `RuleOption` are `#[non_exhaustive]`:
+  new fields do not break other programs. Those assign the fields of a default
+  configuration instead of writing a struct expression.
+* `crates/madrguard-core/tests/supported_api.rs` uses the API as another program
+  would.
 
 ### Module rules
 

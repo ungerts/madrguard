@@ -47,6 +47,9 @@ Decision Records.
   places, except `README.md` and the descriptions of MG115 and MG206.
 * Do not expose parser types (`pulldown-cmark`, `saphyr-parser`) in public
   APIs.
+* "Supported API" in `crates/madrguard-core/src/lib.rs` lists what other crates
+  may use. Make new items of the core `pub(crate)`; justify in the pull request
+  why the supported API has to grow.
 * `clippy.toml` in each crate is the source for the APIs that the crate must not
   use. Before changing an entry, read "How the boundaries are enforced" in
   `docs/architecture.md`.

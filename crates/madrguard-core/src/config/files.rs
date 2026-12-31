@@ -8,6 +8,7 @@ use crate::formats::InputFormat;
 /// `[files]`: which files are linted when a directory is checked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct FilesConfig {
     /// ADR formats to analyze. YADR (YAML) is opt-in, so that YAML files
     /// are never mistaken for ADRs by default.

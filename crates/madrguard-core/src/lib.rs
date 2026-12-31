@@ -26,19 +26,30 @@
 //! [`Requirements`] (unknown paths, documents, directory listings, URLs),
 //! satisfy them, and call [`Linter::check_workspace`].
 //!
-//! ## Architecture
+//! ## Supported API
 //!
-//! * [`source`]: documents, byte spans, line/column conversion, project paths;
-//! * [`formats`]: format detection and parsers (MADR and YADR);
-//! * [`model`]: the normalized, format-independent ADR model;
-//! * [`rules`]: rule metadata and the static registry;
-//! * [`engine`]: rule execution;
-//! * [`diagnostics`]: findings, skipped checks, failures, fixes;
-//! * [`config`]: typed and validated configuration;
-//! * [`date`]: calendar dates, such as the current date supplied by callers;
-//! * [`workspace`] and [`resources`]: project knowledge supplied by callers;
-//! * [`input`]: deserializable input shared by front ends without a disk;
-//! * [`output`]: serializable report and rule listings shared by front ends.
+//! What this documentation shows is the supported API; everything else is
+//! internal and not accessible. Before version 1.0, a release can still change
+//! it. The changelog then names the change and how to adapt.
+//!
+//! | Module | Supported | Use |
+//! |---|---|---|
+//! | [`engine`] | [`Linter`], [`Analysis`] | run the rules |
+//! | [`workspace`], [`resources`] | [`Workspace`], [`Requirements`], [`ResourceResults`] | what the caller knows about the project, and what the linter asks for |
+//! | [`diagnostics`] | [`Report`], [`Diagnostic`], [`Fix`], [`apply_fixes`] | findings, skipped checks, failures, fixes |
+//! | [`source`], [`date`] | [`SourceDocument`], [`RelPath`], [`Span`], [`CalendarDate`] | documents, project paths, positions, dates |
+//! | [`input`], [`output`] | all | input from JSON or JavaScript; reports as JSON, SARIF and GitLab Code Quality; rule listings |
+//! | [`config`] | [`Config`] and its sections | settings; **extensible**: assign fields, struct expressions do not compile |
+//! | [`rules`] | [`registry`](rules::registry), [`find`](rules::find), [`RuleMeta`](rules::RuleMeta) | **for reading**: rules cannot be created outside this crate |
+//! | [`formats`], [`model`] | [`parse`](formats::parse), [`Adr`](model::Adr) | the content of one ADR, **for reading** |
+//!
+//! Internal are the contract between rules and engine (checks, needs, contexts,
+//! sink, rule-side findings), the syntax trees of the parsers, and the
+//! classification of links. This does not compile:
+//!
+//! ```compile_fail,E0603
+//! use madrguard_core::rules::Sink;
+//! ```
 
 pub mod config;
 pub mod date;
@@ -46,7 +57,7 @@ pub mod diagnostics;
 pub mod engine;
 pub mod formats;
 pub mod input;
-pub mod links;
+mod links;
 pub mod model;
 pub mod output;
 pub mod resources;

@@ -7,6 +7,7 @@ use super::{ConfigError, range};
 /// `[links]`: link validation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct LinksConfig {
     /// Validate external links over the network (opt-in).
     pub network: bool,

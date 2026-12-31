@@ -14,10 +14,7 @@ pub(crate) mod structure;
 pub mod syntax;
 
 pub use sections::MadrSection;
-pub use syntax::{
-    Block, BlockKind, ChosenStatement, Heading, Link, LinkKind, ListItem, ListMarker,
-    MarkdownSyntax, Section,
-};
+pub use syntax::{Block, Heading, Link, ListItem, ListMarker, MarkdownSyntax};
 
 use frontmatter::FrontMatterScan;
 
