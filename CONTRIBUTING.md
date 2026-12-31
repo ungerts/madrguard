@@ -300,16 +300,22 @@ not prevent publishing:
 * If a macOS build or its smoke test has failed or is not finished by then, the
   release appears without the archives of this architecture, and its notes name
   them. Missing archives for Linux or Windows prevent the release.
+* If the macOS tests, or the steps after them in the same job, have failed, were
+  cancelled, did not run or are not finished by then, the notes say so and link to
+  the workflow run. The macOS archives appear anyway if they could be built. If the
+  job has passed, the notes do not mention it.
 * The container images follow the release. They do not need the macOS jobs, but
   wait for them as long as the release does.
 
 After each release, look at the workflow runs. If a macOS job failed or did not
-finish, open an issue with a link to the run. A later success, for example after
-"Re-run failed jobs", does not add archives to the release.
+finish, open an issue with a link to the run. "Re-run failed jobs" shows whether
+the failure was temporary, but does not add archives to the release.
+[Adding missing macOS archives](#adding-missing-macos-archives) describes how to do
+that.
 
-The scripts in `.github/scripts` decide which archives are published. Test them
-with `bash .github/scripts/test.sh`, as the CI workflow does; this needs `jq`,
-`zip` and `unzip`.
+The scripts in `.github/scripts` decide which archives are published and what the
+notes say about macOS. Test them with `bash .github/scripts/test.sh`, as the CI
+workflow does; this needs `jq`, `zip` and `unzip`.
 
 The release workflow also checks that the tag matches the workspace version and
 that the changelog has a section for it. It builds `madrguard` and
@@ -320,6 +326,9 @@ a `SHA256SUMS` file and the changelog section as notes. The README lists
 workflow changes that.
 Versions `0.x` and versions with a suffix (`1.0.0-rc.1`) are marked as
 pre-releases.
+
+The programs are built by `.github/workflows/build.yml`, for a release as well as
+for archives that are added later.
 
 After the release workflow has published the release, it calls
 `.github/workflows/container.yml` for the same commit. Without a release, for
@@ -357,3 +366,39 @@ the CLI is built.
 
 Build the images locally with `docker build -t madrguard .` and
 `docker build --target madrguard-server -t madrguard-server .`.
+
+### Adding missing macOS archives
+
+The workflow "Add macOS archives" (`.github/workflows/add-macos-archives.yml`)
+builds the macOS archives that a published release lacks from the commit of its
+tag, with the same steps as in a release, and adds them:
+
+1. Start the workflow on `main` with the tag. By default it is a dry run: it
+   builds and checks everything, and its last job shows the new `SHA256SUMS`, the
+   change of the notes and each change that it would make.
+2. Start it again with "dry_run" turned off. It builds the archives anew.
+3. Compare the release with the log of the last job.
+
+Never move the tag of a published release: the workflow builds the commit to which the
+tag points now, and does not notice that the other archives are from another one.
+
+Published archives are never replaced. `SHA256SUMS` keeps its lines and gets new
+ones. In the notes, only the paragraph on missing archives is corrected or removed;
+if it has been edited, the notes stay as they are and the workflow says so. A
+paragraph on the macOS tests stays. If the release lacks nothing, the workflow
+builds and changes nothing.
+
+If the workflow fails, start it again: it continues with what is still missing. The
+release stays usable in between, but for a short time or after a failure
+
+* `SHA256SUMS` may not list a new archive yet, or
+* the checksums are in `SHA256SUMS.new` instead of `SHA256SUMS`.
+
+It does not work
+
+* for releases up to 0.5.1, whose archives have no `THIRD-PARTY-LICENSES.txt`;
+* if the license texts or programs of the tag cannot be built with the current
+  stable Rust any more. Then nothing is changed;
+* if [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+  were enabled for the repository when the release was published: GitHub does not
+  permit adding files to such a release. Only a new version helps then.

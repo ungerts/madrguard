@@ -1,0 +1,108 @@
+name: Build archives
+
+# Builds madrguard and madrguard-server for the given targets, tests the programs
+# that the runner can start, and uploads the archives of each target as the
+# artifact `release-<target>` of the calling run. `release.yml` and
+# `add-macos-archives.yml` call it, after they have uploaded the artifact
+# `third-party-licenses`.
+#
+# `release.yml` waits for the macOS jobs by name: "<name of the caller> / <target>".
+
+on:
+  workflow_call:
+    inputs:
+      targets:
+        description: Rust targets, as a JSON list
+        type: string
+        required: true
+      tag:
+        description: Version tag, for the names of the archives
+        type: string
+        required: true
+      revision:
+        description: Commit of the tag, which is built
+        type: string
+        required: true
+      version:
+        description: Version that the programs must report
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.targets) }}
+    runs-on: >-
+      ${{ contains(matrix.target, '-windows-') && 'windows-latest'
+      || contains(matrix.target, '-apple-') && 'macos-latest'
+      || 'ubuntu-latest' }}
+    env:
+      ARCHIVE_SUFFIX: ${{ inputs.tag }}-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      # Separate builds: a common one would unify the features of dependencies.
+      - run: cargo build --locked --release -p madrguard-cli --target ${{ matrix.target }}
+      - run: cargo build --locked --release -p madrguard-server --target ${{ matrix.target }}
+      - name: Smoke test
+        if: matrix.target != 'x86_64-apple-darwin' # cross-compiled on Apple silicon
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          bin=target/${{ matrix.target }}/release/madrguard
+          "$bin" --version
+          "$bin" check docs/decisions
+          "$bin-server" --version | grep -Fx "madrguard-server $VERSION"
+          MADRGUARD_SERVER_LISTEN=127.0.0.1:18080 "$bin-server" &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:18080/health/ready
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: third-party-licenses
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          for program in madrguard madrguard-server; do
+            archive="$program-$ARCHIVE_SUFFIX"
+            mkdir "$archive"
+            cp "target/${{ matrix.target }}/release/$program" README.md LICENSE THIRD-PARTY-LICENSES.txt CHANGELOG.md "$archive/"
+            tar -czf "$archive.tar.gz" "$archive"
+          done
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh # Windows PowerShell can write `\` into the paths of the archive
+        run: |
+          foreach ($program in 'madrguard', 'madrguard-server') {
+            $archive = "$program-$env:ARCHIVE_SUFFIX"
+            New-Item -ItemType Directory $archive | Out-Null
+            Copy-Item "target/${{ matrix.target }}/release/$program.exe", README.md, LICENSE, THIRD-PARTY-LICENSES.txt, CHANGELOG.md $archive
+            Compress-Archive -Path $archive -DestinationPath "$archive.zip"
+          }
+      # Must stay the last step: the callers take an artifact as proof that the
+      # build and the smoke test passed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            madrguard-${{ env.ARCHIVE_SUFFIX }}.*
+            madrguard-server-${{ env.ARCHIVE_SUFFIX }}.*
+          if-no-files-found: error

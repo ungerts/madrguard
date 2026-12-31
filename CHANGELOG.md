@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The release notes say if the tests on macOS failed, were cancelled or were not
+  finished when the version was published, with a link to the workflow run.
 - The release archives contain `THIRD-PARTY-LICENSES.txt` with the license texts of
   the software in the programs and the copyright notices from its sources. The
   container images contain it as well, together with `LICENSE`, in `/licenses`.
