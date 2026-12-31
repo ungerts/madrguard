@@ -6,11 +6,19 @@
 //! built-in defaults, then repository configuration, then explicit caller
 //! overrides (applied by mutating the public fields before validation).
 
+mod files;
 mod limits;
+mod links;
+mod metadata;
+mod organization;
 mod policy;
 mod selector;
 
+pub use files::FilesConfig;
 pub use limits::Limits;
+pub use links::LinksConfig;
+pub use metadata::MetadataConfig;
+pub use organization::OrganizationConfig;
 pub use policy::{FieldPolicy, FieldType, Pattern, RequiredWhen};
 pub(crate) use selector::edit_distance as edit_distance_for_suggestions;
 pub use selector::{
@@ -25,7 +33,6 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::diagnostics::Severity;
-use crate::formats::InputFormat;
 
 /// Configuration error.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -87,113 +94,6 @@ impl Default for LintConfig {
     }
 }
 
-/// `[files]`: which files are linted when a directory is checked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct FilesConfig {
-    /// ADR formats to analyze. YADR (YAML) is opt-in, so that YAML files
-    /// are never mistaken for ADRs by default.
-    pub formats: Vec<InputFormat>,
-    /// Glob patterns (project-relative) of files to lint.
-    pub include: Vec<String>,
-    /// Glob patterns of files not to lint.
-    pub exclude: Vec<String>,
-}
-
-impl Default for FilesConfig {
-    fn default() -> Self {
-        Self {
-            formats: vec![InputFormat::Madr],
-            include: vec!["**/*.md".to_owned()],
-            exclude: Vec::new(),
-        }
-    }
-}
-
-impl FilesConfig {
-    /// Whether `format` is enabled.
-    #[must_use]
-    pub fn enables(&self, format: InputFormat) -> bool {
-        self.formats.contains(&format)
-    }
-
-    /// Whether `path` has the extension of an enabled format.
-    #[must_use]
-    pub fn is_adr_path(&self, path: &crate::source::RelPath) -> bool {
-        self.formats.iter().any(|f| f.matches_path(path))
-    }
-}
-
-/// `[links]`: link validation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct LinksConfig {
-    /// Validate external links over the network (opt-in).
-    pub network: bool,
-    /// Per-request timeout.
-    pub timeout_seconds: u64,
-    /// Maximum concurrent requests.
-    pub max_concurrent: usize,
-    /// Maximum redirects to follow.
-    pub max_redirects: usize,
-    /// Retries for transient failures (timeouts, connection errors).
-    pub max_retries: usize,
-    /// Allow requests to loopback, private and link-local addresses.
-    pub allow_private_hosts: bool,
-    /// URL prefixes that are never checked.
-    pub exclude: Vec<String>,
-}
-
-impl Default for LinksConfig {
-    fn default() -> Self {
-        Self {
-            network: false,
-            timeout_seconds: 10,
-            max_concurrent: 8,
-            max_redirects: 5,
-            max_retries: 1,
-            allow_private_hosts: false,
-            exclude: Vec::new(),
-        }
-    }
-}
-
-/// `[organization]`: ADR directory conventions.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct OrganizationConfig {
-    /// Number of digits in ADR file names.
-    pub number_width: usize,
-    /// Allowed numbers for the first ADR.
-    pub start_numbers: Vec<u32>,
-    /// Whether gaps in numbering are reported.
-    pub require_contiguous_numbers: bool,
-    /// Glob patterns of files in ADR directories that organization rules
-    /// ignore. Patterns without `/` match file names; others match
-    /// project-relative paths.
-    pub ignore: Vec<String>,
-}
-
-impl Default for OrganizationConfig {
-    fn default() -> Self {
-        Self {
-            number_width: 4,
-            start_numbers: vec![0, 1],
-            require_contiguous_numbers: true,
-            ignore: [
-                "README.md",
-                "readme.md",
-                "index.md",
-                "template.md",
-                "adr-template.md",
-                ".*",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-        }
-    }
-}
-
 /// Preferred unordered list marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum ListMarkerStyle {
@@ -231,25 +131,6 @@ impl ListMarkerStyle {
 pub struct StyleConfig {
     /// Unordered list marker convention.
     pub list_marker: ListMarkerStyle,
-}
-
-/// `[metadata]`: front matter checks and metadata policies.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct MetadataConfig {
-    /// Maximum front matter line length in characters.
-    pub max_line_length: usize,
-    /// Project-specific policies for metadata fields.
-    pub fields: Vec<FieldPolicy>,
-}
-
-impl Default for MetadataConfig {
-    fn default() -> Self {
-        Self {
-            max_line_length: 80,
-            fields: Vec::new(),
-        }
-    }
 }
 
 /// The complete configuration (`madrguard.toml`).
@@ -306,55 +187,21 @@ impl Config {
 
     /// Validates all values and returns the compiled globs, so that rules
     /// cannot meet an invalid one.
+    ///
+    /// Each section checks its own values. The order of the calls decides which
+    /// of several errors is reported; some sections are therefore checked in
+    /// several steps.
     pub(crate) fn compile(&self) -> Result<Matchers, ConfigError> {
         resolve_rules(self)?;
-        self.validate_formats()?;
+        self.files.validate_formats()?;
         limits::check_globs(self)?;
-        FileMatcher::new(&self.files.include, "files.include")?;
-        FileMatcher::new(&self.files.exclude, "files.exclude")?;
-        let organization_ignore =
-            FileMatcher::new(&self.organization.ignore, "organization.ignore")?;
-        range("links.timeout_seconds", self.links.timeout_seconds, 1, 300)?;
-        range(
-            "links.max_concurrent",
-            self.links.max_concurrent as u64,
-            1,
-            64,
-        )?;
-        range(
-            "links.max_redirects",
-            self.links.max_redirects as u64,
-            0,
-            20,
-        )?;
-        range("links.max_retries", self.links.max_retries as u64, 0, 5)?;
-        range(
-            "organization.number_width",
-            self.organization.number_width as u64,
-            1,
-            9,
-        )?;
-        range(
-            "metadata.max_line_length",
-            self.metadata.max_line_length as u64,
-            20,
-            10_000,
-        )?;
-        let required_when = policy::compile(&self.metadata.fields)?;
-        if self.organization.start_numbers.is_empty() {
-            return Err(ConfigError::InvalidValue {
-                key: "organization.start_numbers".into(),
-                message: "must contain at least one number".into(),
-            });
-        }
-        for prefix in &self.links.exclude {
-            if prefix.trim().is_empty() {
-                return Err(ConfigError::InvalidValue {
-                    key: "links.exclude".into(),
-                    message: "entries must not be empty".into(),
-                });
-            }
-        }
+        self.files.validate_globs()?;
+        let organization_ignore = self.organization.compile_ignore()?;
+        self.links.validate_ranges()?;
+        self.organization.validate_number_width()?;
+        let required_when = self.metadata.compile()?;
+        self.organization.validate_start_numbers()?;
+        self.links.validate_exclude()?;
         Ok(Matchers {
             organization_ignore,
             required_when,
@@ -362,39 +209,7 @@ impl Config {
     }
 }
 
-impl Config {
-    fn validate_formats(&self) -> Result<(), ConfigError> {
-        let invalid = |message: &str| ConfigError::InvalidValue {
-            key: "files.formats".into(),
-            message: message.into(),
-        };
-        if self.files.formats.is_empty() {
-            return Err(invalid("must contain at least one format"));
-        }
-        let mut seen = Vec::new();
-        for format in &self.files.formats {
-            if seen.contains(format) {
-                return Err(invalid(&format!("`{format}` is listed twice")));
-            }
-            seen.push(*format);
-        }
-        // Enabling YADR without including any YAML file would silently
-        // check nothing in directories.
-        if self.files.enables(InputFormat::Yadr)
-            && !self.files.include.iter().any(|p| {
-                let p = p.to_ascii_lowercase();
-                p.ends_with('*') || p.ends_with(".yaml") || p.ends_with(".yml")
-            })
-        {
-            return Err(ConfigError::InvalidValue {
-                key: "files.include".into(),
-                message: "\"yadr\" is enabled in `files.formats`, but no pattern matches YAML files; add one such as \"docs/decisions/**/*.yaml\"".into(),
-            });
-        }
-        Ok(())
-    }
-}
-
+/// Checks that the value of the setting `key` is in `min..=max`.
 fn range(key: &str, value: u64, min: u64, max: u64) -> Result<(), ConfigError> {
     if (min..=max).contains(&value) {
         Ok(())
@@ -410,48 +225,8 @@ fn range(key: &str, value: u64, min: u64, max: u64) -> Result<(), ConfigError> {
 mod tests {
     use super::*;
     use crate::engine::Linter;
+    use crate::formats::InputFormat;
     use crate::input::ConfigInput;
-
-    #[test]
-    fn formats_default_to_madr_and_yadr_is_opt_in() {
-        assert_eq!(Config::default().files.formats, vec![InputFormat::Madr]);
-        let config = Config::from_toml_str(
-            "[files]\nformats = [\"madr\", \"yadr\"]\ninclude = [\"**/*.md\", \"adr/**/*.yaml\"]\n",
-        )
-        .expect("valid");
-        assert!(config.files.enables(InputFormat::Yadr));
-        assert!(
-            config
-                .files
-                .is_adr_path(&crate::source::RelPath::new("adr/0001-a.yaml").expect("path"))
-        );
-        assert!(
-            !Config::default()
-                .files
-                .is_adr_path(&crate::source::RelPath::new("adr/0001-a.yaml").expect("path"))
-        );
-    }
-
-    #[test]
-    fn invalid_formats_are_rejected() {
-        for text in [
-            "[files]\nformats = []\n",
-            "[files]\nformats = [\"madr\", \"madr\"]\n",
-            "[files]\nformats = [\"yadr\"]\n",
-        ] {
-            assert!(
-                matches!(
-                    Config::from_toml_str(text),
-                    Err(ConfigError::InvalidValue { .. })
-                ),
-                "{text}"
-            );
-        }
-        assert!(matches!(
-            Config::from_toml_str("[files]\nformats = [\"json\"]\n"),
-            Err(ConfigError::Parse(_))
-        ));
-    }
 
     #[test]
     fn defaults_are_valid() {
@@ -626,5 +401,135 @@ max_line_length = 100
         let error = Config::from_toml_str("[organization]\nignore = [\"[\"]\nignroe = []\n")
             .expect_err("unknown key");
         assert!(matches!(error, ConfigError::Parse(m) if m.contains("unknown field `ignroe`")));
+    }
+
+    /// Fixes which of several errors is reported. The configuration has every
+    /// error at once; each step expects the error of one check and repairs it.
+    #[test]
+    fn errors_are_reported_in_a_fixed_order() {
+        type Repair = fn(&mut Config);
+        let limits = Limits {
+            patterns: 1,
+            pattern_bytes: 1,
+            compiled_bytes: 1,
+            glob_bytes: 100,
+            matching: 1,
+        };
+        let globs = || vec!["[".to_owned()];
+        let mut config = Config::default();
+        config.lint.select = vec!["MG9".into()];
+        config.lint.ignore = vec!["missing-titel".into()];
+        config.severity.insert("MG999".into(), Severity::Error);
+        config.files = FilesConfig {
+            formats: Vec::new(),
+            include: globs(),
+            exclude: globs(),
+        };
+        config.links = LinksConfig {
+            timeout_seconds: 301,
+            max_concurrent: 0,
+            max_redirects: 21,
+            max_retries: 6,
+            exclude: vec![" ".into()],
+            ..LinksConfig::default()
+        };
+        config.organization.number_width = 10;
+        config.organization.start_numbers.clear();
+        config.organization.ignore = vec!["[".repeat(101)];
+        config.metadata.max_line_length = 19;
+        config.metadata.fields = vec![FieldPolicy {
+            name: String::new(),
+            required: false,
+            required_when: Some(RequiredWhen {
+                status: Vec::new(),
+                paths: globs(),
+            }),
+            field_type: None,
+            values: None,
+            pattern: None,
+        }];
+
+        let steps: [(&str, Repair); 19] = [
+            ("unknown rule selector `MG9` in `lint.select`", |c| {
+                c.lint.select = vec!["MG".into()];
+            }),
+            (
+                "unknown rule selector `missing-titel` in `lint.ignore` (did you mean `missing-title`?)",
+                |c| c.lint.ignore.clear(),
+            ),
+            ("unknown rule selector `MG999` in `severity`", |c| {
+                c.severity.clear();
+            }),
+            (
+                "invalid value for `files.formats`: must contain at least one format",
+                |c| c.files.formats = vec![InputFormat::Yadr; 2],
+            ),
+            (
+                "invalid value for `files.formats`: `yadr` is listed twice",
+                |c| c.files.formats.truncate(1),
+            ),
+            (
+                "invalid value for `files.include`: \"yadr\" is enabled in `files.formats`, but no pattern matches YAML files; add one such as \"docs/decisions/**/*.yaml\"",
+                |c| c.files.formats = vec![InputFormat::Madr],
+            ),
+            (
+                "invalid value for `organization.ignore`: the globs of all settings are longer than 100 bytes in total",
+                |c| c.organization.ignore = vec!["[".into()],
+            ),
+            (
+                "invalid value for `files.include`: invalid glob `[`: error parsing glob '[': unclosed character class; missing ']'",
+                |c| c.files.include.clear(),
+            ),
+            (
+                "invalid value for `files.exclude`: invalid glob `[`: error parsing glob '[': unclosed character class; missing ']'",
+                |c| c.files.exclude.clear(),
+            ),
+            (
+                "invalid value for `organization.ignore`: invalid glob `[`: error parsing glob '[': unclosed character class; missing ']'",
+                |c| c.organization.ignore.clear(),
+            ),
+            (
+                "invalid value for `links.timeout_seconds`: 301 is outside the allowed range 1..=300",
+                |c| c.links.timeout_seconds = 300,
+            ),
+            (
+                "invalid value for `links.max_concurrent`: 0 is outside the allowed range 1..=64",
+                |c| c.links.max_concurrent = 64,
+            ),
+            (
+                "invalid value for `links.max_redirects`: 21 is outside the allowed range 0..=20",
+                |c| c.links.max_redirects = 20,
+            ),
+            (
+                "invalid value for `links.max_retries`: 6 is outside the allowed range 0..=5",
+                |c| c.links.max_retries = 5,
+            ),
+            (
+                "invalid value for `organization.number_width`: 10 is outside the allowed range 1..=9",
+                |c| c.organization.number_width = 9,
+            ),
+            (
+                "invalid value for `metadata.max_line_length`: 19 is outside the allowed range 20..=10000",
+                |c| c.metadata.max_line_length = 20,
+            ),
+            (
+                "invalid value for `metadata.fields`: `` is not a field name; it must not be empty or start or end with spaces",
+                |c| c.metadata.fields.clear(),
+            ),
+            (
+                "invalid value for `organization.start_numbers`: must contain at least one number",
+                |c| c.organization.start_numbers = vec![7],
+            ),
+            (
+                "invalid value for `links.exclude`: entries must not be empty",
+                |c| c.links.exclude.clear(),
+            ),
+        ];
+        for (expected, repair) in steps {
+            let error = limits.enforce(|| error_in_every_form(&config));
+            assert_eq!(error.as_deref(), Ok(expected));
+            repair(&mut config);
+        }
+        assert_eq!(config.validate(), Ok(()));
     }
 }
