@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The release archives contain `THIRD-PARTY-LICENSES.txt` with the license texts of
   the software in the programs and the copyright notices from its sources. The
   container images contain it as well, together with `LICENSE`, in `/licenses`.
+- Documentation: [Stability of the command line](https://github.com/ungerts/madrguard/blob/main/docs/cli-stability.md#retiring-a-rule)
+  says how a rule will be renamed or retired: with a deprecation first. No rule is
+  affected yet.
 
 ### Changed
 

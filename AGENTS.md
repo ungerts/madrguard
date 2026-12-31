@@ -29,7 +29,8 @@ Decision Records.
 ## Rules of thumb
 
 * Adding a rule: follow `CONTRIBUTING.md`; the engine must not change.
-* Rule IDs and names are stable; never reuse or renumber them.
+* Rule IDs and names are stable; never reuse or renumber them. Rename or retire a
+  rule only as described in "Renaming or retiring a rule" in `CONTRIBUTING.md`.
 * Change or remove commands, options, exit codes, TOML keys, defaults or
   machine-readable output only as `docs/cli-stability.md` permits.
 * Rules are pure and deterministic; report unknown facts as skipped checks,
