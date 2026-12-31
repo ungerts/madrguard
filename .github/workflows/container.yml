@@ -41,7 +41,7 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.checked_commit || format('refs/tags/{0}', inputs.tag) }}
       - name: Tag must match the workspace version
@@ -119,7 +119,7 @@ jobs:
       VERSION: ${{ needs.tag.outputs.version }}
     steps:
       # The checked commit, even if the tag has been moved in the meantime.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.tag.outputs.revision }}
       - name: Use this workflow's Dockerfile for tags that predate it
@@ -143,15 +143,15 @@ jobs:
             for tag in $TAGS; do echo "$name:$tag"; done
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - name: Build for smoke test (linux/amd64)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           target: ${{ env.TARGET }}
@@ -182,7 +182,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/rules/MG101 | grep -F '"missing-title"'
           docker rm -f smoke
       - name: Build and push (linux/amd64, linux/arm64)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           target: ${{ env.TARGET }}
