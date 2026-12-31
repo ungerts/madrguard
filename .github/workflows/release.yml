@@ -3,7 +3,9 @@ name: Release
 # Builds the programs madrguard (CLI) and madrguard-server (web service) for
 # each platform when a version tag is pushed and publishes them, in separate
 # archives, as a GitHub release if all checks pass for the tagged commit.
-# Nothing is published to crates.io.
+# Nothing is published to crates.io. The container images follow the release:
+# `container.yml` is called here, because an event caused by the token of a
+# workflow, such as the published release, does not start another workflow.
 #
 # macOS is supported on a best-effort basis: no job may need the jobs `macos` and
 # `build-macos`. The release waits for them for a limited time, leaves out the
@@ -34,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      revision: ${{ steps.version.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -51,7 +54,11 @@ jobs:
             echo "::error::CHANGELOG.md has no section for $version"
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          revision=$(git rev-parse HEAD)
+          {
+            echo "version=$version"
+            echo "revision=$revision"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: Build (${{ matrix.target }})
@@ -194,3 +201,15 @@ jobs:
             --title "madrguard $VERSION" \
             --notes-file notes.md \
             "${prerelease[@]}"
+
+  images:
+    name: Container images
+    # Without `if`, so that no image appears without the release.
+    needs: [tag, release]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/container.yml
+    with:
+      tag: ${{ github.ref_name }}
+      checked_commit: ${{ needs.tag.outputs.revision }}

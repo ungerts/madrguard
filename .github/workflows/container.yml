@@ -2,14 +2,24 @@ name: Container
 
 # Builds the container images of the CLI (madrguard) and of the web service
 # (madrguard-server) for linux/amd64 and linux/arm64 and pushes them to the
-# GitHub Container Registry (ghcr.io) when a version tag is pushed. It can also
-# be started by hand for an existing tag. Either way, the images are built only
-# if all checks pass for the tagged commit. The tests on macOS run as well, but the
-# images, which are for Linux only, neither need them nor wait for them.
+# GitHub Container Registry (ghcr.io). `release.yml` calls it after it has
+# published the release, for the commit that has passed the checks there. It can
+# also be started by hand for an existing tag that has a release; then the images
+# are built only if all checks pass for the tagged commit. The tests on macOS run
+# as well, but the images, which are for Linux only, do not need them.
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: Version tag to build, whose release has been published
+        type: string
+        required: true
+      checked_commit:
+        description: Commit of the tag, which has passed `checks.yml` in the calling run
+        type: string
+        required: true
+  # Without `checked_commit`, so that the checks run.
   workflow_dispatch:
     inputs:
       tag:
@@ -29,11 +39,11 @@ jobs:
       images: ${{ steps.meta.outputs.images }}
       revision: ${{ steps.meta.outputs.revision }}
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ inputs.checked_commit || format('refs/tags/{0}', inputs.tag) }}
       - name: Tag must match the workspace version
         id: meta
         run: |
@@ -60,10 +70,19 @@ jobs:
             echo "images=$images"
             echo "revision=$revision"
           } >> "$GITHUB_OUTPUT"
+      - name: Tag must have a published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/$TAG"; then
+            echo "::error::no published release found for $TAG; no image is built"
+            exit 1
+          fi
 
   checks:
     name: Checks
     needs: tag
+    if: ${{ !inputs.checked_commit }}
     uses: ./.github/workflows/checks.yml
     with:
       ref: ${{ needs.tag.outputs.revision }}
@@ -71,6 +90,7 @@ jobs:
   macos:
     name: macOS
     needs: tag
+    if: ${{ !inputs.checked_commit }}
     uses: ./.github/workflows/checks-macos.yml
     with:
       ref: ${{ needs.tag.outputs.revision }}
@@ -78,6 +98,12 @@ jobs:
   image:
     name: Build and push image (${{ matrix.image }})
     needs: [tag, checks]
+    # By default, a skipped job would skip this one too. Skipped checks count only
+    # if the calling run has done them; failed or cancelled ones never do.
+    if: >-
+      ${{ !cancelled() && needs.tag.result == 'success' &&
+      (needs.checks.result == 'success' ||
+      (inputs.checked_commit && needs.checks.result == 'skipped')) }}
     strategy:
       fail-fast: false
       matrix:
