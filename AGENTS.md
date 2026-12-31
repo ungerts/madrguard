@@ -85,6 +85,7 @@ Decision Records.
    | Positions, spans, columns | 0007, 0014, 0018 |
    | New dependencies | 0002, 0003, 0008; crate table in `docs/architecture.md` |
    | Architecture rules, their checks or exceptions | 0021 |
+   | Run time, memory, load on the web service, crashes, `--fix`, changed findings | 0025 |
 
 5. Start when you can name the places to change, their callers, the binding
    constraints and the test that proves the result. Repeat step 3 when the

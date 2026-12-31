@@ -259,6 +259,11 @@ pass `madrguard check docs/decisions`.
 Releases are built by `.github/workflows/release.yml` when a tag `v<version>`
 is pushed. They are published on GitHub only, not on crates.io.
 
+Before the first step, measure run time and memory of the CLI and the language server
+for the goals in [ADR 0025](docs/decisions/0025-judge-changes-by-quality-goals.md).
+Add the values with commit and computer to
+[Quality measurements](docs/quality-measurements.md).
+
 1. Set the new version in the workspace `Cargo.toml`: `version` under
    `[workspace.package]` and the `version` of each `madrguard-*` crate under
    `[workspace.dependencies]`. Update `Cargo.lock` (`cargo check`).
