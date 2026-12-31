@@ -404,7 +404,9 @@ Options that are discussed without being listed are kept separately in
 
 The known metadata fields are defined once, in `KNOWN_FIELDS` in
 `formats::metadata`, with their keys and the kind of their values: text, date,
-or text or list. MG206 checks the fields of this table. The table is next to the
+or text or list. MG206 checks the fields of this table. In
+YADR documents, it checks only those marked as extensions of madrguard, because
+all others follow the YADR schema. The table is next to the
 reader that fills `Metadata`, because it describes the written keys, which
 `model` does not know. The YADR schema table stays separate, because it follows a
 foreign schema. Tests compare `KNOWN_FIELDS` with the YADR table, with the reader

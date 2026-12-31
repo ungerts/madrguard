@@ -18,6 +18,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- MG206 now also checks YADR documents and reports `review-date` and `last-reviewed`
+  in `metadata` if they are not dates in the form `YYYY-MM-DD`, with the same warning
+  as in MADR documents. Before, the review was never announced, and only a skipped
+  check of MG207 pointed that out. **This can make a CI run fail that passed
+  before.** Correct the date, or ignore MG206. An alias (`*name`) does not count as a
+  date. If `metadata.fields` requires a date for the same field, MG209 reports the
+  value as well, as in MADR documents. `date` remains any text in YADR documents, as in the YADR schema. If the
+  `metadata` of a YADR document cannot be read, reports contain a skipped check of
+  MG206, and a run with only `--select MG206` ends with exit code 2 instead of 0.
+  No finding disappears, and results for MADR documents are unchanged. The summary,
+  description and formats of MG206 in `madrguard rules`, `explain` and SARIF reports
+  say so.
 - Classes in globs never match `/` now, neither negated ones such as `[!a]` nor
   those that contain it, such as `[/x]`: `docs/adr[!a]0001-x.md` no longer matches
   `docs/adr/0001-x.md`. Classes such as `[[:digit:]]` are supported; `[[:digit:]`

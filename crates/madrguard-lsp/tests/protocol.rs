@@ -288,6 +288,28 @@ fn unreadable_documents_have_one_diagnostic() {
 }
 
 #[test]
+fn invalid_review_dates_in_yadr_are_shown() {
+    let project = Project::unconfigured();
+    project.write(
+        "madrguard.toml",
+        "[files]\nformats = [\"yadr\"]\ninclude = [\"adr/*.yaml\"]\n[lint]\nselect = [\"MG116\", \"MG206\", \"MG207\"]\n",
+    );
+    let client = Client::start();
+    let uri = project.uri("adr/0001-x.yaml");
+    client.open(
+        &uri,
+        "metadata:\n  date: 01.05.2024\n  review-date: 01.05.2024\n",
+    );
+    let found = client.diagnostics(&uri);
+    assert_eq!(codes(&found), ["MG206"]);
+    assert_eq!(
+        found[0]["range"]["start"],
+        json!({ "line": 2, "character": 15 })
+    );
+    client.stop();
+}
+
+#[test]
 fn unsaved_texts_of_other_documents_count() {
     let project = Project::configured();
     let linking = adr("X", "See [B](0002-b.md#more).");

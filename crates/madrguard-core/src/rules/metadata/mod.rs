@@ -1,8 +1,9 @@
 //! MG2xx: YAML front matter.
 //!
-//! YAML syntax (MG201), YAML style (MG202-MG205) and MADR metadata semantics
+//! YAML syntax (MG201), YAML style (MG202-MG205) and metadata semantics
 //! (MG206) are separate rules on purpose: a document can be valid YAML and
-//! still violate style or MADR conventions. `review-due` (MG207) reads the
+//! still violate style or MADR conventions. In YADR, MG206 only checks the
+//! fields that madrguard adds. `review-due` (MG207) reads the
 //! normalized metadata and therefore works for every format. The policy rules
 //! (MG208, MG209) check the fields configured in `metadata.fields`; they read
 //! the YAML of either format, because the model only has the known fields.
