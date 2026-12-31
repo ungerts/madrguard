@@ -168,6 +168,30 @@ impl YamlNode {
         }
     }
 
+    /// Visits every key that repeats an earlier key of the same mapping, in
+    /// this node and all nodes below it. `visit` receives the key's text, its
+    /// location and the location of the first occurrence. Only the text counts,
+    /// not the quoting. Omitted keys, aliases and collections are ignored.
+    pub(crate) fn walk_duplicate_keys<'a>(&'a self, visit: &mut dyn FnMut(&'a str, Span, Span)) {
+        self.walk(&mut |node| {
+            let YamlNode::Mapping { entries, .. } = node else {
+                return;
+            };
+            let mut seen: HashMap<&str, Span> = HashMap::new();
+            for (key, _) in entries {
+                let Some(name) = key.as_scalar() else {
+                    continue;
+                };
+                match seen.get(name) {
+                    Some(first) => visit(name, key.span(), *first),
+                    None => {
+                        seen.insert(name, key.span());
+                    }
+                }
+            }
+        });
+    }
+
     /// Short description of the node type for diagnostics.
     #[must_use]
     pub fn type_name(&self) -> &'static str {

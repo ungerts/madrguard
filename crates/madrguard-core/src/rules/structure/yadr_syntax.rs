@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use crate::diagnostics::Severity;
 use crate::formats::yaml::YamlNode;
 use crate::rules::{Category, Check, DocumentContext, Needs, Rule, RuleMeta, Sink, YADR_ONLY};
@@ -65,26 +63,12 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
             .help("keep one ADR per file"),
         );
     }
-    root.walk(&mut |node| {
-        let YamlNode::Mapping { entries, .. } = node else {
-            return;
-        };
-        let mut seen: HashMap<&str, &YamlNode> = HashMap::new();
-        for (key, _) in entries {
-            let Some(name) = key.as_scalar() else {
-                continue;
-            };
-            match seen.get(name) {
-                Some(first) => sink.report(
-                    ctx.finding(key.span(), format!("duplicate key `{name}`"))
-                        .help("remove one of the entries")
-                        .related(ctx.path().clone(), Some(first.span()), "first defined here"),
-                ),
-                None => {
-                    seen.insert(name, key);
-                }
-            }
-        }
+    root.walk_duplicate_keys(&mut |name, key, first| {
+        sink.report(
+            ctx.finding(key, format!("duplicate key `{name}`"))
+                .help("remove one of the entries")
+                .related(ctx.path().clone(), Some(first), "first defined here"),
+        );
     });
 }
 
@@ -127,6 +111,21 @@ mod tests {
         let d = run_yadr("MG114", text);
         assert_eq!(positions(&d), vec![(2, 1), (6, 5)]);
         assert_eq!(d[0].related[0].location.start.map(|p| p.line), Some(1));
+    }
+
+    #[test]
+    fn threefold_key_in_nested_mapping_refers_to_the_first() {
+        let text = "a:\n  - x: 1\n    'x': 2\n    x: 3\n";
+        let d = run_yadr("MG114", text);
+        assert_eq!(positions(&d), vec![(3, 5), (4, 5)]);
+        for finding in &d {
+            assert_eq!(finding.message, "duplicate key `x`");
+            let first = finding.related[0]
+                .location
+                .start
+                .map(|p| (p.line, p.column));
+            assert_eq!(first, Some((2, 5)));
+        }
     }
 
     #[test]
