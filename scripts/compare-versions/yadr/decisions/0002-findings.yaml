@@ -1,0 +1,16 @@
+title: Use MongoDB
+metadata:
+  decision-maker: Alice
+  review-date: 2024-05-01
+decision-drivers: durability and cost
+considered-options:
+  - &postgresql PostgreSQL
+decision-outcome:
+  chosen-option:
+    link: MySQL
+  consequences:
+    good: ["see [there](missing.md)"]
+pros-and-cons-of-the-options:
+  postgres:
+    pros: [mature]
+unknown: 1

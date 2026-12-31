@@ -1,0 +1,33 @@
+[lint]
+ignore = ["MG113", "trailing-whitespace"]
+fail_on = "error"
+
+[severity]
+MG401 = "error"
+missing-justification = "info"
+
+[files]
+include = ["adr/*.md"]
+exclude = ["adr/9*.md"]
+
+[organization]
+number_width = 3
+start_numbers = [5]
+require_contiguous_numbers = false
+ignore = ["about.md"]
+
+[style]
+list_marker = "-"
+
+[metadata]
+max_line_length = 40
+
+[[metadata.fields]]
+name = "team"
+required = true
+values = ["platform", "payments"]
+
+[[metadata.fields]]
+name = "ticket"
+pattern = "[A-Z]+-[0-9]+"
+required_when = { status = ["accepted"], paths = ["adr/**"] }

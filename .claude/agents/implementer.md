@@ -31,7 +31,9 @@ mention it in your report.
    change, before the comparison in step 5.
 5. Compare the old and new program: findings that appear, findings that disappear,
    exit codes, also with --fail-on, all formats, --fix. Only the decided cases may
-   change, and the changelog names every visible change in both directions.
+   change, and the changelog names every visible change in both directions. Use
+   scripts/compare-versions.py instead of a comparison of your own, and add cases
+   for your change with --cases (CONTRIBUTING.md, "Comparing two versions").
 6. If the change touches a quality goal, measure before and after on the same
    machine. Worse than before is a finding to report, not a detail.
 7. Make one local commit in the format given in the task. AGENTS.md permits this

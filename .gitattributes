@@ -1,3 +1,7 @@
 # Bash and awk cannot run scripts with Windows line endings.
 *.sh text eol=lf
 *.awk text eol=lf
+
+# The bytes of these files matter: line ends, byte order marks, invalid UTF-8.
+scripts/compare-versions/*/** -text
+scripts/compare-versions/cases.txt text eol=lf

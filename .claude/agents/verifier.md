@@ -22,7 +22,9 @@ commit to verify without its branch (git switch --detach <commit>).
    one can silently reuse the wrong program. Try each acceptance criterion yourself.
 3. Look for differences in both directions: new findings and lost findings, exit
    code 0 to 1 and 1 to 0, also with --fail-on. Is each one intended and in the
-   changelog?
+   changelog? Start with scripts/compare-versions.py (CONTRIBUTING.md, "Comparing
+   two versions"). Its fixed cases do not know this change: add your own with
+   --cases, not only those of the author.
 4. Decide where this change is most likely to go wrong, and try those cases first,
    above all untested ones. Examples: Windows paths, stdin, --fix, --output, other
    formats, or large input, where the time should grow in proportion.
