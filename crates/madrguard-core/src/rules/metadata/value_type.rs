@@ -1,6 +1,7 @@
 use super::root;
 use crate::date::CalendarDate;
 use crate::diagnostics::Severity;
+use crate::formats::metadata::{FieldKind, KNOWN_FIELDS};
 use crate::formats::yaml::YamlNode;
 use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
 
@@ -44,13 +45,16 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         let Some(name) = key.as_scalar() else {
             continue;
         };
+        let Some(field) = KNOWN_FIELDS.iter().find(|field| field.name == name) else {
+            continue;
+        };
         if value.is_null() {
             continue;
         }
-        let problem = match name {
-            "status" | "type" => (!is_text(value))
+        let problem = match field.kind {
+            FieldKind::Text => (!is_text(value))
                 .then(|| format!("`{name}` must be text, found a {}", value.type_name())),
-            "date" | "review-date" | "last-reviewed" => match value.as_scalar() {
+            FieldKind::Date => match value.as_scalar() {
                 Some(date) if date.trim().parse::<CalendarDate>().is_ok() => None,
                 Some(date) => Some(format!(
                     "`{name}` must be a date in the form YYYY-MM-DD, found `{date}`"
@@ -60,7 +64,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
                     value.type_name()
                 )),
             },
-            "decision-makers" | "consulted" | "informed" | "tags" => match value {
+            FieldKind::TextOrList => match value {
                 YamlNode::Sequence { items, .. } => {
                     items.iter().find(|item| !is_text(item)).map(|item| {
                         format!(
@@ -75,7 +79,6 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
                     value.type_name()
                 )),
             },
-            _ => None,
         };
         if let Some(message) = problem {
             sink.report(ctx.finding(value.span(), message));
@@ -89,6 +92,7 @@ fn is_text(node: &YamlNode) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::formats::metadata::KNOWN_FIELDS;
     use crate::rules::testing::{VALID_MADR, positions, run};
 
     #[test]
@@ -122,6 +126,17 @@ mod tests {
         assert!(d[0].message.starts_with("`review-date` must be a date"));
         let d = run("MG206", "---\nlast-reviewed: done\n---\n# T\n");
         assert_eq!(positions(&d), vec![(2, 16)]);
+    }
+
+    #[test]
+    fn every_known_field_is_checked() {
+        for field in KNOWN_FIELDS {
+            let text = format!("---\n{}: {{a: b}}\n---\n# T\n", field.name);
+            let d = run("MG206", &text);
+            assert_eq!(positions(&d), [(2, field.name.len() + 3)], "{text}");
+            let start = format!("`{}` must be ", field.name);
+            assert!(d[0].message.starts_with(&start), "{}", d[0].message);
+        }
     }
 
     #[test]

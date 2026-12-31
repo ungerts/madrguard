@@ -400,6 +400,14 @@ with the comparison that MG601 and MG602 use, YADR entries also by option ID.
 Options that are discussed without being listed are kept separately in
 `Adr::unlisted_options`.
 
+The known metadata fields are defined once, in `KNOWN_FIELDS` in
+`formats::metadata`, with their keys and the kind of their values: text, date,
+or text or list. MG206 checks the fields of this table. The table is next to the
+reader that fills `Metadata`, because it describes the written keys, which
+`model` does not know. The YADR schema table stays separate, because it follows a
+foreign schema. Tests compare `KNOWN_FIELDS` with the YADR table, with the reader
+and with `Metadata`, and `Metadata` with the TypeScript types and `openapi.yaml`.
+
 Each document is parsed at most once, lazily, when a rule first asks for it;
 the `Workspace` caches the result.
 
@@ -651,6 +659,7 @@ skipped: a single file says nothing about its neighbors.
 | `formats::madr` | Front matter split, one `pulldown-cmark` pass for headings, sections, blocks, list items, links and anchors, GitHub-style heading slugs, normalization |
 | `formats::yadr` | YADR parser on the YAML tree (option IDs from anchors, chosen option through aliases), Markdown links in string values located in the YAML source, YADR schema table and walker |
 | `formats::yaml` | Span-preserving YAML node tree from `saphyr-parser` events, with anchor names and alias targets; shared by MADR front matter and YADR |
+| `formats::metadata` | Internal: the known metadata fields with the kinds of their values, and the reader that converts them into the model |
 | `model` | Format-independent `Adr`: ID, title, metadata, context, drivers, options (description, pros and cons) and their title comparison, outcome (chosen option, justification, consequences, confirmation), more information, references |
 | `links` | Format-neutral `Link`, destination classification and resolution (`/` = project root, non-portable paths such as drive letters, UNC and `file:`, percent-decoding) |
 | `workspace` | Lint targets, supporting documents, file system knowledge (exists / missing / unknown), complete directory listings, the current date if supplied, lazily cached parse results |

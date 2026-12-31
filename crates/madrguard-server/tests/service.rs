@@ -1,5 +1,6 @@
 //! Tests of the whole service in memory. Token issuers are local servers.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -269,6 +270,32 @@ async fn parsed_and_fixed_documents() {
     let fixed = send(&app, post("/fixed-documents", &request)).await.json();
     assert_eq!(fixed["applied"], fixes.len());
     assert_ne!(fixed["text"], DOCUMENT);
+}
+
+/// `madrguard-core` compares the metadata of the model with the known fields.
+#[tokio::test]
+async fn specification_has_the_metadata_of_the_model() {
+    let request = json!({ "path": "0001-x.md", "text": "# T\n" });
+    let response = send(&open_service(), post("/parsed-documents", &request)).await;
+    let parsed = response.json();
+    let metadata = parsed["adr"]["metadata"].as_object().expect("object");
+    let expected: serde_json::Map<_, _> = metadata
+        .iter()
+        .map(|(name, value)| {
+            let is_list = value.is_array();
+            let schema = if is_list { "Texts" } else { "OptionalText" };
+            let reference = format!("#/components/schemas/{schema}");
+            (name.clone(), json!({ "$ref": reference }))
+        })
+        .collect();
+    let specified = &specification()["components"]["schemas"]["Adr"]["properties"]["metadata"];
+    assert_eq!(specified["properties"], Value::Object(expected));
+
+    let lists = metadata.iter().filter(|(_, value)| value.is_array());
+    let lists: BTreeSet<_> = lists.map(|(name, _)| name.as_str()).collect();
+    let required = specified["required"].as_array().expect("array");
+    let required: BTreeSet<_> = required.iter().filter_map(Value::as_str).collect();
+    assert_eq!(required, lists);
 }
 
 #[tokio::test]

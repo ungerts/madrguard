@@ -42,6 +42,9 @@ Decision Records.
 * Format-independent rules read `ctx.adr()`; Markdown-specific rules read
   `ctx.markdown()` and use `MADR_ONLY`; YADR-specific rules read
   `ctx.yadr()` and use `YADR_ONLY`.
+* Register a new metadata field in `KNOWN_FIELDS`
+  (`crates/madrguard-core/src/formats/metadata.rs`). Tests then name the other
+  places, except `README.md` and the descriptions of MG115 and MG206.
 * Do not expose parser types (`pulldown-cmark`, `saphyr-parser`) in public
   APIs.
 * `clippy.toml` in each crate is the source for the APIs that the crate must not
