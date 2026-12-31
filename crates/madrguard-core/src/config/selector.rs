@@ -12,8 +12,9 @@ use crate::source::RelPath;
 /// How deeply the braces of a glob may be nested.
 ///
 /// `globset` translates and drops nested braces recursively, which overflows
-/// the stack from about 1,600 levels (debug build, 1 MiB of stack). Newer
-/// versions of it than the locked one reject more than 100 levels themselves.
+/// the stack from about 1,600 levels (debug build, 1 MiB of stack). The locked
+/// version also rejects more than 100 levels itself, but its message quotes the
+/// whole glob.
 const MAX_GLOB_NESTING: usize = 100;
 
 /// How many characters of a glob that is nested too deeply are quoted.
@@ -271,7 +272,8 @@ enum Reading {
 }
 
 /// How deeply the braces of a glob are nested; never less than `globset`
-/// nests them, on any system.
+/// nests them, on any system. The only exception are braces behind a class such
+/// as `[[:digit:][]`, whose end is not recognized here; `globset` limits them.
 ///
 /// A backslash behind `**` is ambiguous: `globset` takes it for a separator on
 /// Windows, depending on what precedes, and for an escape otherwise. Both ways
@@ -450,6 +452,26 @@ mod tests {
     /// `depth` braces around `inner`.
     fn nested(depth: usize, inner: &str) -> String {
         format!("{}{inner}{}", "{".repeat(depth), "}".repeat(depth))
+    }
+
+    #[test]
+    fn classes_in_globs_never_match_a_separator() {
+        let matches = |glob: &str, path: &str| {
+            FileMatcher::new(&[glob.into()], "k")
+                .expect("valid")
+                .matches(&RelPath::new(path).expect("valid"))
+        };
+        // With a separator elsewhere, the glob is compared with the whole path.
+        for (glob, other) in [
+            ("docs/adr[!a]0001-x.md", "docs/adr-0001-x.md"),
+            ("docs/adr[/-]0001-x.md", "docs/adr-0001-x.md"),
+            ("docs/adr[+-9]0001-x.md", "docs/adr50001-x.md"),
+        ] {
+            assert!(!matches(glob, "docs/adr/0001-x.md"), "{glob}");
+            assert!(matches(glob, other), "{glob}");
+        }
+        assert!(matches("adr/[[:digit:]]/x.md", "adr/7/x.md"));
+        assert!(!matches("adr/[[:digit:]]/x.md", "adr/a/x.md"));
     }
 
     #[test]

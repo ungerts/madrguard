@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Classes in globs never match `/` now, neither negated ones such as `[!a]` nor
+  those that contain it, such as `[/x]`: `docs/adr[!a]0001-x.md` no longer matches
+  `docs/adr/0001-x.md`. Classes such as `[[:digit:]]` are supported; `[[:digit:]`
+  without the second `]` is invalid. This applies to all globs of the configuration.
+  Check it if it contains such classes, because other files may be checked than
+  before.
+- `.gitignore` files are read more like Git does, so a directory walk can check other
+  files than before. The change of classes applies here as well. Lines behind text
+  that is not valid UTF-8 or behind a single `!` are no longer lost, a tab at the end
+  of a line belongs to the pattern, and `.git/info/exclude` also applies in linked
+  worktrees.
+
+### Fixed
+
+- MG114 reports an alias whose anchor is defined only in an earlier YAML document of
+  the same file as invalid YAML. Before, it reported only that the file contains
+  more than one document.
+
 ## [0.5.1] - 2026-12-31
 
 This version corrects crashes and long running times that constructed documents
