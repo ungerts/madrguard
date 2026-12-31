@@ -22,7 +22,7 @@ madrguard-core = { path = "crates/madrguard-core", version = "0.5.1" }
 madrguard-fs = { path = "crates/madrguard-fs", version = "0.5.1" }
 madrguard-lsp = { path = "crates/madrguard-lsp", version = "0.5.1" }
 pulldown-cmark = { version = "0.13", default-features = false }
-saphyr-parser = "0.4"
+saphyr-parser = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
