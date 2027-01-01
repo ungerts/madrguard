@@ -80,7 +80,11 @@ def take_input(source, target, temporary):
     if temporary.is_relative_to(source):
         raise Failure(f"the temporary directory {temporary} is inside {source}, which is "
                       "to be copied there. Set TMPDIR to a directory outside")
-    count = sum(len(files) for _, _, files in os.walk(source))
+    count = 0
+    for _, directories, files in os.walk(source):
+        count += len(files)
+        if ".git" in directories:
+            directories.remove(".git")  # Not copied either.
     if count > MANY_FILES:
         print(f"Note: {source} contains {count} files, which are copied several times. If this "
               "takes too long, pass only the directory with the ADRs.")

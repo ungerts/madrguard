@@ -65,7 +65,8 @@ python scripts/compare-versions.py <old program> <new program> --cases my-cases 
   complete, for example because a program crashed. Two programs with the same content
   are an error, because usually the wrong one was built.
 * Two releases differ in every output that contains the version, such as SARIF.
-  `--ignore-version` leaves this out.
+  `--ignore-version` leaves this out, but then also does not notice a new program that
+  still prints the old version.
 
 The script shows differences, not which behavior is right, and does not replace tests.
 It does not cover the language server, the web service, the WebAssembly package,
