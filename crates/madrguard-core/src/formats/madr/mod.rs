@@ -150,11 +150,53 @@ mod tests {
     }
 
     #[test]
-    fn justification_from_following_list() {
-        let text = "# T\n\n## Decision Outcome\n\nChosen option: \"X\":\n\n* fast\n* cheap\n";
-        let parsed = parse_sample(text);
-        let chosen = parsed.adr.outcome.and_then(|o| o.chosen).expect("chosen");
-        assert!(chosen.justification.is_some());
+    fn justification_contains_the_block_after_a_colon() {
+        for (outcome, expected) in [
+            ("\"X\":\n\n* fast\n* cheap", Some("fast\ncheap")),
+            (
+                "\"X\", because:\n\n* fast\n* cheap",
+                Some("because:\n\nfast\ncheap"),
+            ),
+            (
+                "\"X\", because of the following:\n\n* fast\n* cheap",
+                Some("because of the following:\n\nfast\ncheap"),
+            ),
+            (
+                "\"X\" for the following reasons:\n\n* fast\n* cheap",
+                Some("reasons:\n\nfast\ncheap"),
+            ),
+            (
+                "\"X\", because it is known, and:\n\n* fast\n* cheap",
+                Some("because it is known, and:\n\nfast\ncheap"),
+            ),
+            (
+                "\"X\", because:\n\nIt is fast.\n\nLater.",
+                Some("because:\n\nIt is fast."),
+            ),
+            // Nothing follows in the section, or the statement has no colon.
+            (
+                "\"X\", because:\n\n### Consequences\n\n* Good, because y",
+                Some("because:"),
+            ),
+            (
+                "\"X\", because it is fast.\n\n* cheap",
+                Some("because it is fast."),
+            ),
+            ("\"Use X as Y\".", None),
+        ] {
+            let text = format!("# T\n\n## Decision Outcome\n\nChosen option: {outcome}\n");
+            let chosen = parse_sample(&text).adr.outcome.and_then(|o| o.chosen);
+            let justification = chosen.expect("chosen").justification.map(|j| j.value);
+            assert_eq!(justification.as_deref(), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn justification_does_not_contain_items_of_the_same_list() {
+        let text = "# T\n\n## Decision Outcome\n\n* Chosen option: \"X\", because:\n* fast\n";
+        let chosen = parse_sample(text).adr.outcome.and_then(|o| o.chosen);
+        let justification = chosen.and_then(|c| c.justification).expect("justification");
+        assert_eq!(justification.value, "because:");
     }
 
     #[test]

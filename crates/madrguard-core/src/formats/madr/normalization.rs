@@ -289,22 +289,24 @@ fn chosen_option(
             // empty title.
             continue;
         }
-        let justification = find_justification(remainder)
-            .map(|j| j.to_owned())
-            .or_else(|| {
-                // "Chosen option: X, because:" followed by a list of reasons.
-                let next = units.get(index + 1)?;
-                (remainder.trim_end().ends_with(':') && next.block != unit.block)
-                    .then(|| {
-                        units[index + 1..]
-                            .iter()
-                            .filter(|u| u.block == next.block)
-                            .map(|u| u.text)
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    })
-                    .filter(|t| !t.is_empty())
-            });
+        // "Chosen option: X, because:" followed by a list of reasons. Words of
+        // the statement are kept, because they can be a reason themselves.
+        let reasons = units
+            .get(index + 1)
+            .filter(|next| remainder.trim_end().ends_with(':') && next.block != unit.block)
+            .map(|next| {
+                units[index + 1..]
+                    .iter()
+                    .filter(|u| u.block == next.block)
+                    .map(|u| u.text)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .filter(|t| !t.is_empty());
+        let justification = match (find_justification(remainder), reasons) {
+            (Some(words), Some(reasons)) => Some(format!("{words}\n\n{reasons}")),
+            (words, reasons) => words.map(str::to_owned).or(reasons),
+        };
         let chosen = ChosenOption {
             title: Spanned::new(title.to_owned(), unit.span),
             statement: Spanned::new(statement_text.to_owned(), unit.span),

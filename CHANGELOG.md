@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- The web service (`POST /parsed-documents`) and the WebAssembly bindings
+  (`parseDocument`) return the listed reasons as the justification of the chosen
+  option, also after a keyword. For `Chosen option: "X", because:` followed by a
+  list, `justification` was only `because:`. Now the block after the colon follows,
+  separated by a blank line: a list, a paragraph, a quote or a table. Findings do not
+  change.
+- MG108 no longer explains a missing justification in a YADR document with keywords
+  such as `because`, which only matter in MADR documents. The finding itself and its
+  help do not change.
+
 ## [0.6.0] - 2027-01-01
 
 This version reports skipped checks more honestly, reads globs and `.gitignore` more
