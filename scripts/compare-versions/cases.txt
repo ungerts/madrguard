@@ -1,7 +1,7 @@
 # Invocations that scripts/compare-versions.py runs with both programs.
 #
 # [directory]   A directory next to this file. Each of the following invocations
-#               runs in a fresh copy of it, as the root of a Git repository.
+#               runs in an unchanged copy of it, as the root of a Git repository.
 # other lines   The arguments of madrguard, quoted as in a shell. `< file` at the
 #               end passes a file as stdin; without it, stdin is empty.
 #
@@ -14,9 +14,10 @@
 #     my-cases/links/draft.md
 #     my-cases/links/adr/0001-x.md
 #
-# Use only paths inside the directory. Not possible: the language server, and access
-# to the network; with `network = true` in a TOML file, pass --no-check-links. The result must not depend on the current date: choose review
-# dates far in the future, or pass --today.
+# Arguments must not be absolute paths or contain `..`, except that of --stdin-filename.
+# Not possible: the language server, and access to the network; with `network = true` in
+# a TOML file, pass --no-check-links. The result must not depend on the current date:
+# choose review dates far in the future, or pass --today.
 
 [project]
 # All formats, with findings of all severities.
@@ -84,7 +85,7 @@ check - < draft.md
 check - --verbose < draft.md
 check - --format json < docs/decisions/0008-crlf.md
 check - --stdin-filename docs/decisions/0011-draft.md --format sarif < draft.md
-check - --stdin-filename ../outside.md < draft.md
+check - --root . --stdin-filename ../outside.md < draft.md
 check - --fix < draft.md
 check - docs/decisions < draft.md
 check - < not-utf-8/0001-latin-1.md

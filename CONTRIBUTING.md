@@ -51,7 +51,7 @@ directory; the old one, for example, in a worktree of `main`:
 ```shell
 CARGO_TARGET_DIR=target/new cargo build -p madrguard-cli
 python scripts/compare-versions.py <old program> target/new/debug/madrguard
-python scripts/compare-versions.py <old program> <new program> --cases my-cases --adrs ../shop
+python scripts/compare-versions.py <old program> <new program> --cases my-cases --adrs ../shop/docs/decisions
 ```
 
 * The fixed invocations in `scripts/compare-versions/cases.txt` do not know your
@@ -59,7 +59,8 @@ python scripts/compare-versions.py <old program> <new program> --cases my-cases 
   that file show its form. Extend the fixed ones only with what matters for later
   changes as well.
 * The findings and fixes in `docs/decisions` are always compared, those in other real
-  ADRs with `--adrs`. The script downloads nothing.
+  ADRs with `--adrs`. The script downloads nothing. Pass the directory with the ADRs,
+  not a whole project: every file in it is copied several times.
 * Exit code 0 means no differences, 1 differences, and 2 that the comparison is not
   complete, for example because a program crashed. Two programs with the same content
   are an error, because usually the wrong one was built.

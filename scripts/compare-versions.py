@@ -2,7 +2,7 @@
 """Compares the behavior of two madrguard programs on the same inputs.
 
 Runs a fixed set of invocations with both programs, one after the other, each in
-a fresh copy of the same files at the same path. Compares exit code, stdout,
+a copy of the same files at the same path. Compares exit code, stdout,
 stderr and all files in the working directory, byte for byte. Shows differences,
 not which behavior is right.
 
@@ -20,6 +20,7 @@ at the end. Needs Python 3.9 or later, without further packages.
 import argparse
 import collections
 import difflib
+import functools
 import hashlib
 import os
 import re
@@ -44,6 +45,11 @@ check {} --format json --today 2100-01-01
 check {} --fix --today 2100-01-01
 """
 MAX_HANGS = 3
+# Above this, copying takes long enough for a note.
+MANY_FILES = 2000
+# The time for a diff grows with the square of the lines, so that many are compared
+# at once at most.
+DIFF_LINES = 2000
 
 Case = collections.namedtuple("Case", "name directory arguments stdin added")
 Result = collections.namedtuple("Result", "code stdout stderr files problem")
@@ -66,6 +72,19 @@ def copy_input(source, target):
             copy_input(entry.path, target / entry.name)
         else:
             print(f"Note: not copied, because it is a link or no file: {show(entry.path)}")
+
+
+def take_input(source, target, temporary):
+    """Copies a directory given by the caller, if that is possible."""
+    source = Path(source).resolve()
+    if temporary.is_relative_to(source):
+        raise Failure(f"the temporary directory {temporary} is inside {source}, which is "
+                      "to be copied there. Set TMPDIR to a directory outside")
+    count = sum(len(files) for _, _, files in os.walk(source))
+    if count > MANY_FILES:
+        print(f"Note: {source} contains {count} files, which are copied several times. If this "
+              "takes too long, pass only the directory with the ADRs.")
+    copy_input(source, target)
 
 
 def is_junction(entry):
@@ -93,7 +112,7 @@ def remove(directory):
 
 def snapshot(directory):
     """Everything below `directory`: relative path -> (kind and mode, content)."""
-    found = {}
+    found = {".": (stat.filemode(os.lstat(directory).st_mode), b"")}
     for base, directories, files in os.walk(directory):
         for name in directories + files:
             path = os.path.join(base, name)
@@ -109,7 +128,34 @@ def snapshot(directory):
     return found
 
 
-def read_cases(directory, inputs):
+def check_arguments(arguments):
+    """Refuses arguments with which a program could write outside its directory.
+
+    Strict, and the same on all systems: it does not know the options of madrguard."""
+    previous, only_paths = "", False
+    for argument in arguments:
+        name, equals, value = argument.partition("=")
+        # A document under this name is only read, from stdin.
+        exempt = not only_paths and (
+            name == "--stdin-filename" if equals and argument.startswith("-")
+            else previous == "--stdin-filename" and not argument.startswith("-"))
+        if not exempt:
+            parts = [argument]
+            if argument.startswith("--") and equals:
+                parts.append(value)
+            elif re.match(r"-[^-]", argument) and re.search(r"[/\\:]|\.\.", argument):
+                raise Failure(f"'{argument}': write the value of a short option separately")
+            for part in parts:
+                # Windows ignores dots and spaces at the end of a name.
+                if re.match(r"[/\\]|[A-Za-z]:", part) or any(
+                        re.fullmatch(r"\.\.[. ]*", name) for name in re.split(r"[/\\]", part)):
+                    raise Failure(f"'{argument}': only relative paths without '..' are possible, "
+                                  "because a program must not write outside its directory")
+        only_paths = only_paths or argument == "--"
+        previous = argument
+
+
+def read_cases(directory, inputs, temporary):
     """Reads `cases.txt` of a directory; copies the directories that it names."""
     file = directory / "cases.txt"
     try:
@@ -128,7 +174,7 @@ def read_cases(directory, inputs):
             if source.resolve().parent != directory.resolve() or not source.is_dir():
                 raise Failure(f"{where}: no directory '{section}' next to cases.txt")
             copied = inputs / str(len(list(inputs.iterdir())))
-            copy_input(source, copied)
+            take_input(source, copied, temporary)
             (copied / ".git").mkdir(exist_ok=True)
             continue
         if section is None:
@@ -136,6 +182,10 @@ def read_cases(directory, inputs):
         try:
             arguments = shlex.split(line)
         except ValueError as error:
+            raise Failure(f"{where}: {error}") from error
+        try:
+            check_arguments(arguments)
+        except Failure as error:
             raise Failure(f"{where}: {error}") from error
         stdin = None
         if "<" in arguments:
@@ -156,6 +206,7 @@ def read_cases(directory, inputs):
     return cases
 
 
+@functools.lru_cache(maxsize=None)
 def enables_network(directory):
     return any(
         re.search(rb"network[\"']?\s*=\s*true", path.read_bytes())
@@ -198,6 +249,9 @@ class Comparison:
     def __init__(self, temporary, timeout):
         self.work = temporary / "work"
         self.timeout = timeout
+        # What the directory of the last case contained before a run, and whether `work`
+        # still contains exactly this.
+        self.directory, self.start, self.fresh = None, None, False
         self.stdout, self.stderr = temporary / "stdout", temporary / "stderr"
         home = temporary / "home"
         home.mkdir()
@@ -213,8 +267,14 @@ class Comparison:
             self.environment[name] = str(home)
 
     def run(self, program, case):
-        remove(self.work)
-        shutil.copytree(case.directory, self.work, copy_function=shutil.copyfile)
+        # Most runs change nothing: then the copy is used again, because copying takes
+        # most of the time.
+        if not self.fresh or self.directory != case.directory:
+            remove(self.work)
+            shutil.copytree(case.directory, self.work, copy_function=shutil.copyfile)
+            if self.directory != case.directory:
+                self.directory, self.start = case.directory, snapshot(self.work)
+        self.fresh = False
         problem = None
         # Files instead of pipes, so that nothing can block or be converted.
         with open(case.stdin or os.devnull, "rb") as stdin, open(self.stdout, "wb") as stdout, \
@@ -241,7 +301,9 @@ class Comparison:
             problem = f"crashed with exit code {code}"
         elif b"panicked at" in errors:
             problem = "panicked"
-        return Result(code, self.stdout.read_bytes(), errors, snapshot(self.work), problem)
+        files = snapshot(self.work)
+        self.fresh = files == self.start
+        return Result(code, self.stdout.read_bytes(), errors, files, problem)
 
     def identify(self, program, empty):
         case = Case("--version", empty, ["--version"], None, False)
@@ -253,19 +315,24 @@ class Comparison:
         program.version = match[1].decode("ascii", "backslashreplace")
 
 
-def without_version(result, version, inputs):
-    """Replaces the version, but not a part of a longer one, nor in unchanged files."""
-    pattern = re.compile(rb"(?<![0-9.])" + re.escape(version.encode()) + rb"(?![0-9-]|\.[0-9])")
+def without_versions(results, versions, start):
+    """Replaces both versions in both results, so that equal content stays equal."""
+    alternatives = b"|".join(re.escape(v.encode()) for v in sorted(versions, key=len, reverse=True))
+    pattern = re.compile(rb"(?<![0-9.])(?:" + alternatives + rb")(?![0-9-]|\.[0-9])")
 
     def replace(content):
         return pattern.sub(b"<version>", content)
 
-    files = {
-        path: (mode, content if inputs.get(path, (None, None))[1] == content else replace(content))
-        for path, (mode, content) in result.files.items()
-    }
-    return result._replace(
-        stdout=replace(result.stdout), stderr=replace(result.stderr), files=files)
+    replaced = []
+    for result in results:
+        files = dict(result.files)
+        for path, (mode, content) in result.files.items():
+            # Not if a program left the file as it was and the other one changed it.
+            if all(path in r.files and r.files[path] != start.get(path) for r in results):
+                files[path] = (mode, replace(content))
+        replaced.append(result._replace(
+            stdout=replace(result.stdout), stderr=replace(result.stderr), files=files))
+    return replaced
 
 
 def show(text):
@@ -278,19 +345,66 @@ def show(text):
     )
 
 
+def changed_ranges(a, b):
+    """Yields the ranges (i1, i2, j1, j2) of a and b that differ, one after the other.
+
+    Compares a limited number of lines at once, so that the time grows in proportion to
+    the length. The result is correct, but for long differences not the shortest one."""
+    end_a, end_b = len(a), len(b)
+    while end_a and end_b and a[end_a - 1] == b[end_b - 1]:
+        end_a, end_b = end_a - 1, end_b - 1
+    i = j = 0
+    start = None
+    while i < end_a or j < end_b:
+        if i < end_a and j < end_b and a[i] == b[j]:
+            if start:
+                yield start[0], i, start[1], j
+                start = None
+            i, j = i + 1, j + 1
+            continue
+        start = start or (i, j)
+        part_a, part_b = a[i:min(i + DIFF_LINES, end_a)], b[j:min(j + DIFF_LINES, end_b)]
+        blocks = difflib.SequenceMatcher(None, part_a, part_b).get_matching_blocks()[:-1]
+        for block in blocks:
+            yield start[0], i + block.a, start[1], j + block.b
+            start = i + block.a + block.size, j + block.b + block.size
+        if blocks:
+            # What follows the last common lines is compared again, with more lines after it.
+            i, j = start
+            start = None
+        else:
+            i, j = i + len(part_a), j + len(part_b)
+    if start:
+        yield start[0], end_a, start[1], end_b
+
+
 def content_diff(old, new, limit):
-    a, b = old.split(b"\n"), new.split(b"\n")
-    # The last element is what follows the last line end: nothing, or a line without one.
-    a = [line + b"\n" for line in a[:-1]] + ([a[-1]] if a[-1] else [])
-    b = [line + b"\n" for line in b[:-1]] + ([b[-1]] if b[-1] else [])
+    """Shows how two different contents differ; stops after `limit` lines."""
+    a, b = (re.findall(rb"[^\n]*\n|[^\n]+", content) for content in (old, new))
     lines = []
-    for line in difflib.diff_bytes(difflib.unified_diff, a, b, b"old", b"new", n=1, lineterm=b"\n"):
-        ended = line.endswith(b"\n")
-        lines.append(show(line[:-1] if ended else line))
-        if not ended:
-            lines.append("\\ no line end")
-    if limit and len(lines) > limit:
-        lines[limit:] = [f"... {len(lines) - limit} more lines; --max-lines 0 shows all"]
+
+    def add(mark, content):
+        for line in content:
+            if limit and len(lines) > limit:
+                return
+            ended = line.endswith(b"\n")
+            lines.append(mark + show(line[:-1] if ended else line))
+            if not ended:
+                lines.append("\\ no line end")
+
+    shown = 0
+    for i1, i2, j1, j2 in changed_ranges(a, b):
+        if i1 > shown or not lines:
+            lines.append(f"@@ old line {i1 + 1}, new line {j1 + 1} @@")
+        add(" ", a[max(i1 - 1, shown):i1])
+        add("-", a[i1:i2])
+        add("+", b[j1:j2])
+        add(" ", a[i2:i2 + 1])
+        shown = i2 + 1
+        if limit and len(lines) > limit:
+            lines[limit:] = ["... INCOMPLETE: there is more, which was not examined; "
+                             "--max-lines 0 shows all"]
+            break
     return ["    " + line for line in lines]
 
 
@@ -325,12 +439,23 @@ def compare(options, temporary):
             "both programs have the same content, so there is nothing to compare. Was the "
             "right one built? --allow-identical compares them nevertheless")
 
+    # The result must not depend on where the temporary directory is. An empty `.git` ends
+    # the search for a configuration and a root. madrguard also applies .gitignore and
+    # .ignore files of all directories above. This .gitignore overrides those further up,
+    # for all names that are not hidden; a .ignore would also override those of the inputs.
+    (temporary / ".git").mkdir()
+    (temporary / ".gitignore").write_text("![!.]*\n", encoding="ascii")
+    for directory in temporary.parents:
+        if (directory / ".ignore").exists():
+            raise Failure(f"{directory / '.ignore'} would hide inputs, because the temporary "
+                          "directory is below it. Set TMPDIR to another directory")
+
     inputs = temporary / "inputs"
     inputs.mkdir()
-    cases = read_cases(FIXED_CASES, inputs)
+    cases = read_cases(FIXED_CASES, inputs, temporary)
     # The files to which the ADRs of this project link.
     own = inputs / "repository"
-    copy_input(REPOSITORY / "docs", own / "docs")
+    take_input(REPOSITORY / "docs", own / "docs", temporary)
     (own / ".git").mkdir()
     for file in [*REPOSITORY.glob("*.md"), REPOSITORY / "madrguard.toml"]:
         shutil.copyfile(file, own / file.name)
@@ -339,11 +464,11 @@ def compare(options, temporary):
         if not Path(given).is_dir():
             raise Failure(f"--adrs: no such directory: {given}")
         copied = inputs / f"adrs-{number}"
-        copy_input(given, copied)
+        take_input(given, copied, temporary)
         (copied / ".git").mkdir(exist_ok=True)
         cases += adr_cases(given, copied, ".")
     for given in options.cases:
-        cases += read_cases(Path(given), inputs)
+        cases += read_cases(Path(given), inputs, temporary)
 
     comparison = Comparison(temporary, options.timeout)
     empty = temporary / "empty"
@@ -353,7 +478,7 @@ def compare(options, temporary):
         print(f"{program.label}: {show(program.path)}, version {program.version}, "
               f"SHA-256 {program.content[:16]}")
     if options.ignore_version:
-        print("The version of each program is replaced by <version> before the comparison.")
+        print("The versions of both programs are replaced by <version> before the comparison.")
 
     compared = differing = problems = hangs = 0
     codes = collections.Counter()
@@ -367,8 +492,7 @@ def compare(options, temporary):
                 hangs += result.code is None
                 print(f"ERROR: {show(case.name)}\n  {program.label}: {result.problem}")
         if options.ignore_version:
-            before = snapshot(case.directory)
-            results = [without_version(r, p.version, before) for p, r in zip(programs, results)]
+            results = without_versions(results, [p.version for p in programs], comparison.start)
         lines = differences(*results, options.max_lines)
         if lines:
             differing += 1
@@ -400,8 +524,9 @@ def main():
                              "can be repeated")
     parser.add_argument("--adrs", metavar="DIR", action="append", default=[],
                         help="also compare findings and fixes in all ADRs in this directory; "
-                             "can be repeated. Links that lead out of it are broken for both "
-                             "programs: to have them checked, pass the root of the project")
+                             "can be repeated. Pass the directory with the ADRs, not a whole "
+                             "project: all files in it are copied several times. Links that "
+                             "lead out of it are broken for both programs")
     parser.add_argument("--allow-identical", action="store_true",
                         help="accept two programs with the same content")
     parser.add_argument("--ignore-version", action="store_true",
