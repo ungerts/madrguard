@@ -1,4 +1,4 @@
-use super::{root, walk};
+use super::{needs_a_key, root, walk};
 use crate::diagnostics::Severity;
 use crate::formats::yaml::YamlNode;
 use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
@@ -25,7 +25,10 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
-    let Some(root) = root(ctx) else { return };
+    let Some(root) = root(ctx, sink) else {
+        return;
+    };
+    needs_a_key(root, sink);
     walk(root, &mut |node| {
         let YamlNode::Mapping { entries, .. } = node else {
             return;

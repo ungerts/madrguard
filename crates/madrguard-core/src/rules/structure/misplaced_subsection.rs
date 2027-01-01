@@ -25,6 +25,7 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(md) = ctx.markdown() else { return };
+    sink.not_applicable(); // Unless there is one of the two sections.
     let top: Vec<_> = md.headings.iter().filter(|h| h.top_level).collect();
     for (i, heading) in top.iter().enumerate() {
         if !matches!(
@@ -33,6 +34,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         ) {
             continue;
         }
+        sink.performed();
         let owner = top[..i].iter().rev().find(|h| h.level <= 2);
         if owner.is_some_and(|h| h.known == Some(MadrSection::DecisionOutcome)) {
             continue;

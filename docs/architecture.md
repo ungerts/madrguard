@@ -465,7 +465,7 @@ and do not depend on execution order. A rule reports a `Finding` (path, span,
 message, optional help, explanation, related locations and fix) or a `Skip`
 (path, optional span, reason) to its `Sink`. It also records there if it judged
 something although it skips other parts (`performed`), or if there is nothing to
-judge (`not_applicable`). `Linter::analyze` returns the report together with
+judge (`not_applicable`, see [Nothing to judge](#nothing-to-judge)). `Linter::analyze` returns the report together with
 whether every applicable check was skipped (`Analysis::all_skipped`);
 `check_workspace` returns only the report. The engine adds rule ID, name and
 effective severity, converts spans into line and column positions, and sorts
@@ -538,6 +538,26 @@ applicable.
 If only such rules are selected, without MG114, and no document can be read,
 every applicable check is skipped, and the CLI ends with exit code 2
 ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
+
+### Nothing to judge
+
+Whether a rule that finds nothing to judge counts as performed depends on its
+subject ([issue #85](https://github.com/ungerts/madrguard/issues/85)):
+
+| Subject | Without anything to judge | Rules |
+|---|---|---|
+| The whole document, such as "it has a title" or "at most one title" | Performed | MG101 to MG104, MG109, MG112 to MG114, MG117, MG402 |
+| Elements that may be absent, such as a date, a list or a numbered file | Not applicable | All others |
+
+The distinction matters only if other checks are skipped: a check that is not
+applicable does not hide that every applicable one was skipped
+([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
+An element that a rule leaves to another rule, such as an empty value, does not
+count as judged. Unknown is not absent: if the front matter of a MADR document
+has no end or is invalid YAML, MG202 to MG206 record a skipped check as far as
+they need its content. The table in
+`crates/madrguard-core/src/engine/nothing_to_judge.rs` states the boundary for
+every registered rule; its test fails if a rule has no entry.
 
 ## Resource knowledge
 
@@ -645,7 +665,8 @@ does not remove it from the inventory, so its number still counts. Only
 `organization.ignore` removes files from these rules. Numbering start,
 numbering gaps and unexpected files (MG503 to MG505) need a complete listing.
 If it is unknown, each of these rules records one skipped check per directory;
-a listing that is known but contains no ADRs is not skipped. Invalid file names
+a listing that is known but contains no ADRs is not skipped: there is
+[nothing to judge](#nothing-to-judge). Invalid file names
 and duplicate numbers (MG501, MG502) fall back to the lint targets with a known
 path.
 
@@ -1108,11 +1129,12 @@ Follow [Adding a rule](../CONTRIBUTING.md#adding-a-rule):
    `YADR_ONLY` reading the syntax).
 3. Declare requirements in `needs` if the rule depends on files, documents,
    listings or URLs, and report unknown facts with `sink.skip(...)`. A rule
-   that can skip also calls `sink.performed()` for the parts it judged and
-   `sink.not_applicable()` if there is nothing to judge.
+   that can skip also calls `sink.performed()` for the parts it judged. A rule
+   about elements that may be absent calls `sink.not_applicable()` without them
+   ([Nothing to judge](#nothing-to-judge)).
 4. Declare the module and add one line to `REGISTRY`.
-5. Write tests: valid and invalid examples with positions, and boundary
-   cases.
+5. Write tests: valid and invalid examples with positions, boundary cases, and
+   the entry in `engine/nothing_to_judge.rs`.
 6. Regenerate `docs/rules/README.md` (a test fails if it is outdated) and add
    a CHANGELOG entry.
 

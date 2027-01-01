@@ -11,7 +11,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: YADR_ONLY,
         summary: "Pros and cons must belong to a considered option",
-        description: "Reports keys of `pros-and-cons-of-the-options` in YADR documents that match no considered option. Option IDs are the YAML anchors of the `considered-options` items (`- &postgresql PostgreSQL` has the ID `postgresql`). As the YADR templates allow, a key may also be an option title, compared like the chosen option in MG601. Skipped when `considered-options` is not a sequence.",
+        description: "Reports keys of `pros-and-cons-of-the-options` in YADR documents that match no considered option. Option IDs are the YAML anchors of the `considered-options` items (`- &postgresql PostgreSQL` has the ID `postgresql`). As the YADR templates allow, a key may also be an option title, compared like the chosen option in MG601. Not applicable without a `considered-options` sequence or without such keys.",
         rationale: "Pros and cons that cannot be matched to an option are easy to misread, and usually come from a renamed option or a typo.",
         valid_example: "considered-options:\n  - &postgresql PostgreSQL\npros-and-cons-of-the-options:\n  postgresql:\n    pros: [mature]\n    cons: []",
         invalid_example: "considered-options:\n  - &postgresql PostgreSQL\npros-and-cons-of-the-options:\n  postgres:\n    pros: [mature]\n    cons: []",
@@ -32,7 +32,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         root.get("considered-options"),
         root.get("pros-and-cons-of-the-options"),
     ) else {
-        return;
+        return sink.not_applicable();
     };
     let ids: Vec<&str> = items.iter().filter_map(YamlNode::anchor).collect();
     let titles: Vec<String> = items
@@ -40,8 +40,10 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         .filter_map(YamlNode::as_resolved_scalar)
         .map(normalize_title)
         .collect();
+    sink.not_applicable(); // Unless there is a key with a text.
     for (key, _) in entries {
         let Some(id) = key.as_scalar() else { continue };
+        sink.performed();
         let title = normalize_title(id);
         if ids.contains(&id)
             || (!title.is_empty() && titles.iter().any(|t| titles_match(t, &title)))

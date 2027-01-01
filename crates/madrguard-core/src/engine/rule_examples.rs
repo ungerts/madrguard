@@ -37,13 +37,21 @@ const FIELD: &str = "# with: ";
 const EXCEPTIONS: &[(&str, &str)] = &[];
 
 /// An example with the facts of the project.
-struct Example {
+pub(super) struct Example {
     workspace: Workspace,
     config: Config,
 }
 
 impl Example {
     fn new(rule: &RuleMeta, scope: Scope, text: &str) -> Self {
+        // An example of a rule for several formats is written in the first.
+        let mut formats = InputFormat::ALL.iter().copied();
+        let format = formats.find(|f| rule.formats.includes(*f)).expect(rule.id);
+        Self::in_format(format, scope, text)
+    }
+
+    /// `format` does not matter for workspace rules.
+    pub(super) fn in_format(format: InputFormat, scope: Scope, text: &str) -> Self {
         let mut config = yadr_config();
         let mut workspace = Workspace::new();
         workspace.set_today(TODAY.parse().expect("date"));
@@ -54,12 +62,10 @@ impl Example {
         let mut document = text;
         if let Some((field, rest)) = text.strip_prefix(FIELD).and_then(|t| t.split_once('\n')) {
             let policy = format!("[metadata]\nfields = [{{ {field} }}]\n");
-            config.metadata = Config::from_toml_str(&policy).expect(rule.id).metadata;
+            config.metadata = Config::from_toml_str(&policy).expect(field).metadata;
             document = rest;
         }
-        // An example of a rule for several formats is written in the first.
-        let format = InputFormat::ALL.iter().find(|f| rule.formats.includes(**f));
-        let extension = format.expect(rule.id).extensions()[0];
+        let extension = format.extensions()[0];
         let file = path(&format!("{DOCUMENT}.{extension}"));
         workspace.add_target(SourceDocument::new(file, document));
         FILES.iter().for_each(|file| workspace.add_file(path(file)));
@@ -68,7 +74,7 @@ impl Example {
     }
 
     /// Runs the rules that `select` names, or all rules.
-    fn analyze(&mut self, select: Option<&str>) -> Analysis {
+    pub(super) fn analyze(&mut self, select: Option<&str>) -> Analysis {
         let mut config = self.config.clone();
         if let Some(rule) = select {
             config.lint.select = vec![rule.to_owned()];
@@ -123,9 +129,6 @@ fn add_tree(workspace: &mut Workspace, tree: &str) {
 }
 
 /// Checks both examples of a rule.
-///
-/// A rule that records nothing counts as performed, so this does not notice a
-/// valid example in which such a rule finds nothing to judge.
 fn check(rule: &RuleMeta, scope: Scope) -> Result<(), String> {
     let mut valid = Example::new(rule, scope, rule.valid_example);
     let analysis = valid.analyze(Some(rule.id));

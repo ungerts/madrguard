@@ -35,8 +35,9 @@ Decision Records.
   machine-readable output only as `docs/cli-stability.md` permits.
 * Rules are pure and deterministic; report unknown facts as skipped checks,
   not as violations. A rule that can skip also records what it judged
-  (`sink.performed()`) and when there is nothing to judge
-  (`sink.not_applicable()`): `check` fails if every applicable check was skipped.
+  (`sink.performed()`). A rule about elements that may be absent, such as a date,
+  records `sink.not_applicable()` without them; a rule about the whole document
+  does not. `check` fails if every applicable check was skipped.
 * A document's path can be unknown. Judge its name or location only through
   `known_path()`; `path()` may be a mere label for reports.
 * Format-independent rules read `ctx.adr()`; Markdown-specific rules read

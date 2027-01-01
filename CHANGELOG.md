@@ -32,6 +32,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   No finding disappears, and results for MADR documents are unchanged. The summary,
   description and formats of MG206 in `madrguard rules`, `explain` and SARIF reports
   say so.
+- A rule that finds nothing to judge, such as MG201 without front matter or MG401
+  without a bullet list, no longer counts as a performed check. **`check` can
+  therefore end with exit code 2 instead of 0 if only a few rules are selected**:
+  if every other selected check was skipped, for example with
+  `--select MG201,MG503` for a single file without front matter. This affects
+  MG105 to MG108, MG110, MG111, MG115, MG116, MG201 to MG206, MG401, MG501 to
+  MG505, MG601 and MG602. Rules about the whole document, such as MG101 or MG109,
+  always count as performed. Findings do not change, nor do the exit codes of runs
+  with the default rules. If you get exit code 2, also select a rule that can judge
+  the files, or check the whole directory.
+- If the front matter of a MADR document has no closing line or is invalid YAML,
+  the rules that need its content are now reported as skipped checks: MG202, MG205
+  and MG206, and without a closing line also MG203 and MG204. Before, they passed
+  silently. MG201 still reports the reason. The entries appear in `skipped` of the
+  JSON report, in SARIF reports, in the number of skipped checks in the summary, and in the
+  results of the web service and the WebAssembly bindings, also with the default
+  rules. A run that selects only such rules ends with exit code 2 instead of 0.
+  The descriptions of MG206 and MG602 are adapted.
 - Classes in globs never match `/` now, neither negated ones such as `[!a]` nor
   those that contain it, such as `[/x]`: `docs/adr[!a]0001-x.md` no longer matches
   `docs/adr/0001-x.md`. Classes such as `[[:digit:]]` are supported; `[[:digit:]`

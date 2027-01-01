@@ -13,7 +13,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: ALL_FORMATS,
         summary: "Metadata values must have the expected types",
-        description: "Checks metadata fields when present. In MADR documents, the front matter must be a mapping; `status` and `type` must be text; `date`, `review-date` and `last-reviewed` (the latter two are madrguard extensions, see MG207) must be calendar dates written as `YYYY-MM-DD`; `decision-makers`, `consulted`, `informed` and `tags` must be text or a list of texts. All fields are optional and unknown keys are allowed. Empty values are left to MG205. In the `metadata` of YADR documents, only `review-date` and `last-reviewed` are checked, because madrguard defines them: a text must be such a date and must not be an alias. The other fields follow the YADR schema, for which `date` is any text; MG116 checks them and reports lists and mappings as values of all fields. If the `metadata` of a YADR document cannot be read, the check is skipped.",
+        description: "Checks metadata fields when present. In MADR documents, the front matter must be a mapping; `status` and `type` must be text; `date`, `review-date` and `last-reviewed` (the latter two are madrguard extensions, see MG207) must be calendar dates written as `YYYY-MM-DD`; `decision-makers`, `consulted`, `informed` and `tags` must be text or a list of texts. All fields are optional and unknown keys are allowed. Empty values are left to MG205. In the `metadata` of YADR documents, only `review-date` and `last-reviewed` are checked, because madrguard defines them: a text must be such a date and must not be an alias. The other fields follow the YADR schema, for which `date` is any text; MG116 checks them and reports lists and mappings as values of all fields. If the front matter or the `metadata` of a YADR document cannot be read, the check is skipped.",
         rationale: "Tools that index ADRs rely on metadata having a predictable shape.",
         valid_example: "---\nstatus: accepted\ndate: 2024-05-01\ndecision-makers: [Alice, Bob]\n---",
         invalid_example: "---\nstatus: [accepted]\ndate: 01.05.2024\ndecision-makers: {lead: Alice}\n---",
@@ -35,7 +35,9 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
 }
 
 fn check_front_matter(ctx: &DocumentContext<'_>, sink: &mut Sink) {
-    let Some(root) = root(ctx) else { return };
+    let Some(root) = root(ctx, sink) else {
+        return;
+    };
     let YamlNode::Mapping { entries, .. } = root else {
         sink.report(
             ctx.finding(

@@ -30,9 +30,11 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
-    let Some(fm) = front_matter(ctx) else { return };
+    let Some(fm) = front_matter(ctx, sink) else {
+        return;
+    };
     let max = ctx.config.metadata.max_line_length;
-    for line in lines(ctx.source.text(), fm.content_span) {
+    for line in lines(ctx.source.text(), fm.content_span, sink) {
         let content = ctx.source.slice(line);
         let length = content.chars().count();
         if length <= max || is_non_breakable(content) {

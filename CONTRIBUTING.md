@@ -78,8 +78,10 @@ cargo test --release -p madrguard-lsp --test protocol -- --ignored --nocapture l
    future formats. Rules that need file system or network facts declare them
    in `needs` and report unknown facts with `sink.skip(...)`. A rule that can
    skip also calls `sink.performed()` for the parts it judged, such as one of
-   several links, and `sink.not_applicable()` if there is nothing to judge;
-   otherwise, `check` cannot tell whether every applicable check was skipped.
+   several links. Every rule about elements that may be absent, such as a date
+   or a list, calls `sink.not_applicable()` if there are none; a rule that makes
+   a statement about the whole document, such as "at most one title", does not.
+   Otherwise, `check` cannot tell whether every applicable check was skipped.
    List in `options` every setting that influences the findings, including
    their messages. Also list those that take effect indirectly: through a
    helper such as `adr_directories`, which applies `organization.ignore`,
@@ -104,6 +106,11 @@ cargo test --release -p madrguard-lsp --test protocol -- --ignored --nocapture l
    configures an entry of `metadata.fields`. Only if an example cannot be
    tested this way, add the rule to `EXCEPTIONS` with the reason; the test fails
    if the exception is not needed.
+
+   Add an entry to the table in
+   `crates/madrguard-core/src/engine/nothing_to_judge.rs`: inputs without
+   anything to judge, what the rule records for them, and inputs that it just
+   judges. A test fails without the entry.
 5. **Regenerate the rule reference**:
    `cargo run -p madrguard-cli -- rules --format markdown > docs/rules/README.md`
    (a test fails if it is outdated) and add a CHANGELOG entry.

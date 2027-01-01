@@ -29,7 +29,11 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
+    sink.not_applicable(); // Unless there is a file that is not ignored.
     for dir in listed_adr_directories(ctx, sink) {
+        if !dir.files.is_empty() {
+            sink.performed(); // Also if other directories are skipped.
+        }
         for file in dir.files.iter().filter(|f| !dir.is_adr_file(f)) {
             sink.report(
                 Finding::new(

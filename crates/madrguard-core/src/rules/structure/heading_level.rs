@@ -24,13 +24,18 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(md) = ctx.markdown() else { return };
+    sink.not_applicable(); // Unless a heading below level 1 names a section.
     for heading in md.headings.iter().filter(|h| h.top_level) {
         let Some(section) = heading.known else {
             continue;
         };
-        let expected = section.expected_level();
         // A level 1 heading is the title or reported by MG109.
-        if heading.level != expected && heading.level != 1 {
+        if heading.level == 1 {
+            continue;
+        }
+        sink.performed();
+        let expected = section.expected_level();
+        if heading.level != expected {
             sink.report(
                 ctx.finding(
                     heading.span,

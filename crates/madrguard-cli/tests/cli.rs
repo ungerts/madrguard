@@ -3166,6 +3166,8 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
         ("broken/0001-x.yaml", "title: [x\n"),
         ("broken/0002-y.md", VALID),
         ("mixed/0001-x.md", VALID),
+        ("title/0001-x.md", "# T\n"),
+        ("open/0001-x.md", "---\nstatus: accepted\n\n# T\n"),
         ("linked/0001-x.md", &list_marker),
         ("own/madrguard.toml", ""),
         ("own/0001-x.md", VALID),
@@ -3292,6 +3294,26 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
         // MG304 has no path to judge: no link, or only an external one.
         ("adr/0001-x.md --select MG503,MG304", 2, "", &skipped),
         ("external/0001-x.md --select MG305,MG304", 2, NONE, off),
+        // The other rules find nothing to judge.
+        (
+            "title/0001-x.md --select MG201,MG503",
+            2,
+            NONE_SKIPPED,
+            &skipped.replace("adr", "title"),
+        ),
+        (
+            "title/0001-x.md --select MG105,MG401,MG601,MG503",
+            2,
+            NONE_SKIPPED,
+            &skipped.replace("adr", "title"),
+        ),
+        // The front matter has no end, so its content is unknown.
+        (
+            "open --select MG202",
+            2,
+            NONE_SKIPPED,
+            "MG202 skipped (the metadata could not be read)",
+        ),
         // Standard input without a name: also what needs only the name.
         ("- --select MG501", 2, NONE_SKIPPED, unnamed),
         ("- --select MG501 --verbose", 2, NONE, unnamed),
@@ -3451,7 +3473,15 @@ fn exit_codes_distinguish_skipped_from_passed_checks() {
             "1 check could not be performed (use --verbose to list them).\n",
             "",
         ),
+        // A rule about the whole document always judges it.
+        (
+            "title/0001-x.md --select MG109,MG503",
+            0,
+            "1 check could not be performed (use --verbose to list them).\n",
+            "",
+        ),
         // No applicable check.
+        ("title/0001-x.md --select MG201", 0, PASSED, ""),
         ("adr/0001-x.md --select MG304", 0, PASSED, ""),
         ("adr --select yadr-syntax", 0, PASSED, ""),
         ("adr --select MG305", 0, PASSED, ""),

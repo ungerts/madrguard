@@ -24,6 +24,9 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(md) = ctx.markdown() else { return };
+    if md.front_matter.is_none() && md.unterminated_front_matter.is_none() {
+        return sink.not_applicable();
+    }
     if let Some(opening) = md.unterminated_front_matter {
         sink.report(
             ctx.finding(opening, "the front matter is not terminated")

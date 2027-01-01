@@ -29,9 +29,12 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
+    sink.not_applicable(); // Unless there is a numbered ADR.
     for dir in adr_directories(ctx, sink) {
-        sink.performed(); // Also if a target without a known path is skipped.
         let numbered = dir.numbered();
+        if !numbered.is_empty() {
+            sink.performed(); // Also if a target without a known path is skipped.
+        }
         for pair in numbered.windows(2) {
             let (first, second) = (&pair[0], &pair[1]);
             if first.0.number == second.0.number {

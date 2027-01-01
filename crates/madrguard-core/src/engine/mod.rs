@@ -324,6 +324,8 @@ mod fix_structure;
 #[cfg(test)]
 mod hostile_input;
 #[cfg(test)]
+mod nothing_to_judge;
+#[cfg(test)]
 mod rule_examples;
 
 #[cfg(test)]
@@ -499,7 +501,9 @@ mod tests {
         assert!(skipped(&["MG101"], &[broken]));
         for rule in ["MG115", "MG116", "MG117", "MG602"] {
             assert!(skipped(&[rule, "MG301"], &[broken]), "{rule}");
-            let readable = ("0002-b.yaml", "title: x\n");
+            let text =
+                "title: x\nconsidered-options: [&a A]\npros-and-cons-of-the-options: {a: }\n";
+            let readable = ("0002-b.yaml", text);
             assert!(!skipped(&[rule], &[broken, readable]), "{rule}");
             assert!(!skipped(&[rule, "MG114"], &[broken]), "{rule}");
         }

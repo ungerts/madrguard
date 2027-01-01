@@ -458,9 +458,10 @@ pub(crate) struct Skip {
 /// Collects the output of one run of a rule: on one document, or on the
 /// workspace.
 ///
-/// A run that records nothing counts as performed without findings. A rule
-/// that can skip, or that may have nothing to judge, says so with
-/// [`Sink::performed`] and [`Sink::not_applicable`].
+/// A run that records nothing counts as performed without findings. That is
+/// right for a rule that makes a statement about the whole document. A rule
+/// that judges elements that may be absent says so with
+/// [`Sink::not_applicable`], and one that can skip with [`Sink::performed`].
 #[derive(Debug, Default)]
 pub(crate) struct Sink {
     pub(crate) findings: Vec<Finding>,

@@ -26,10 +26,12 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
-    let Some(fm) = front_matter(ctx) else { return };
+    let Some(fm) = front_matter(ctx, sink) else {
+        return;
+    };
     let text = ctx.source.text();
     let mut scalars_of_text = None;
-    for line in lines(text, fm.content_span) {
+    for line in lines(text, fm.content_span, sink) {
         let content = ctx.source.slice(line);
         let trimmed = content.trim_end_matches([' ', '\t']);
         if trimmed.len() == content.len() {

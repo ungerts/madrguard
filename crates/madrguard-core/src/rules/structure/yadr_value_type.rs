@@ -28,6 +28,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(root) = ctx.yadr().and_then(|y| y.root()) else {
         return sink.skip_incomplete(ctx.path());
     };
+    sink.not_applicable(); // Unless a known key has a value.
     schema::walk(root, &mut |visit| {
         let Visit::Value { path, field, value } = visit else {
             return;
@@ -35,6 +36,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         if value.is_null() {
             return;
         }
+        sink.performed();
         let mut report = |node: &YamlNode, what: &str, expected: &str| {
             sink.report(
                 ctx.finding(

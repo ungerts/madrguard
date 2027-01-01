@@ -82,11 +82,15 @@ This is only a label: it does not refer to a file of that name.
 A *check* is one active rule applied to one document or, for the organization
 rules (MG5xx), to the ADR directories. It is *applicable* if the rule supports
 the document's format, is not switched off by its settings, and finds something
-to judge: MG305 needs an external link, MG207 a review date. It is *skipped* if none of it can be judged because facts are unknown.
+to judge: MG305 needs an external link, MG207 a review date, MG201 front matter.
+Rules that make a statement about the whole document, such as MG109 (at most one
+title), always find something to judge. A check is *skipped* if none of it can be judged because facts are unknown.
 The content of a YADR document that cannot be read is unknown. MG114 reports why,
 and all other rules about the content of YADR documents are skipped for it:
 MG208 and MG209 only if they have fields to check, MG305 also while link checks
-are off.
+are off. The values in front matter without an end or with invalid YAML are
+unknown too: MG201 reports why, and MG202, MG205, MG206, MG208 and MG209 are
+skipped, without an end also MG203 and MG204.
 
 The first matching row determines the exit code of `check`:
 
@@ -101,6 +105,7 @@ The first matching row determines the exit code of `check`:
 | A fix could not be written, whatever the findings | a read-only ADR with `--fix` | 2 |
 | Findings at or above `--fail-on`, with or without skipped checks | a missing title | 1 |
 | Every applicable check was skipped | a single file with `--select MG503`, or stdin without a name with `--select MG501` | 2 |
+| Every applicable check was skipped, and the other rules found nothing to judge | a single file without front matter with `--select MG201,MG503` | 2 |
 | Every applicable check needs the network, but link checks are off | `--select MG305` without `--check-links` or with `--no-check-links`, with an external link | 2 |
 | Some checks were skipped, others performed; no findings at or above `--fail-on` | a single file, or stdin without a name, with the default rules | 0 |
 | No check was applicable | `--select yadr-syntax` on a MADR document | 0 |

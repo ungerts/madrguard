@@ -29,11 +29,11 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         adr.considered_options.as_ref(),
         adr.outcome.as_ref().and_then(|o| o.chosen.as_ref()),
     ) else {
-        return;
+        return sink.not_applicable();
     };
     let wanted = normalize_title(&chosen.title.value);
     if options.options.is_empty() || wanted.is_empty() {
-        return;
+        return sink.not_applicable();
     }
     if options
         .options
