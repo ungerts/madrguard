@@ -1411,7 +1411,7 @@ The chosen option must be one of the considered options.
 * Formats: any (format-independent)
 * Fixable: no
 
-Reports a chosen option that matches none of the considered options. Titles are compared case-insensitively, ignoring quotes, punctuation and extra whitespace; a considered option also matches if it starts with the chosen title followed by a separator (for example `PostgreSQL – relational database` matches `PostgreSQL`). Skipped when either element is missing or has no options.
+Reports a chosen option that matches none of the considered options. Titles are compared case-insensitively, ignoring quotes, punctuation and extra whitespace; a considered option also matches if it starts with the chosen title followed by a separator (for example `PostgreSQL – relational database` matches `PostgreSQL`). Not applicable without considered options or without a chosen option.
 
 **Why:** Choosing an option that was never considered suggests a renamed or forgotten option and confuses readers.
 

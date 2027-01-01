@@ -339,6 +339,8 @@ const TABLE: &[Entry] = &[
                 "title: x\n",
                 "considered-options: [A]\n",
                 "considered-options: A\ndecision-outcome: {chosen-option: {link: A}}\n",
+                // Without punctuation, nothing is left to compare.
+                "considered-options: [A]\ndecision-outcome: {chosen-option: {link: \"!!!\"}}\n",
             ],
         ),
         NotApplicable,

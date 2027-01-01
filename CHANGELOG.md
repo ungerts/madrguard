@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--select MG201,MG503` for a single file without front matter. This affects
   MG105 to MG108, MG110, MG111, MG115, MG116, MG201 to MG206, MG401, MG501 to
   MG505, MG601 and MG602. Rules about the whole document, such as MG101 or MG109,
-  always count as performed. Findings do not change, nor do the exit codes of runs
+  always find something to judge. Findings do not change, nor do the exit codes of runs
   with the default rules. If you get exit code 2, also select a rule that can judge
   the files, or check the whole directory.
 - If the front matter of a MADR document has no closing line or is invalid YAML,
@@ -50,8 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in SARIF reports, in the number of skipped checks in the summary, and in the
   results of the web service and the WebAssembly bindings, also with the default
   rules. A run that selects only such rules, for example `--select MG207`, can end
-  with exit code 2 instead of 0. The descriptions of MG206, MG207 and MG602 are
-  adapted.
+  with exit code 2 instead of 0. The descriptions of MG206, MG207, MG601 and
+  MG602 are adapted.
 - Classes in globs never match `/` now, neither negated ones such as `[!a]` nor
   those that contain it, such as `[/x]`: `docs/adr[!a]0001-x.md` no longer matches
   `docs/adr/0001-x.md`. Classes such as `[[:digit:]]` are supported; `[[:digit:]`

@@ -465,7 +465,8 @@ and do not depend on execution order. A rule reports a `Finding` (path, span,
 message, optional help, explanation, related locations and fix) or a `Skip`
 (path, optional span, reason) to its `Sink`. It also records there if it judged
 something although it skips other parts (`performed`), or if there is nothing to
-judge (`not_applicable`, see [Nothing to judge](#nothing-to-judge)). `Linter::analyze` returns the report together with
+judge (`not_applicable`, see [Nothing to judge](#nothing-to-judge)).
+`Linter::analyze` returns the report together with
 whether every applicable check was skipped (`Analysis::all_skipped`);
 `check_workspace` returns only the report. The engine adds rule ID, name and
 effective severity, converts spans into line and column positions, and sorts

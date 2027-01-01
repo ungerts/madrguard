@@ -84,7 +84,8 @@ rules (MG5xx), to the ADR directories. It is *applicable* if the rule supports
 the document's format, is not switched off by its settings, and finds something
 to judge: MG305 needs an external link, MG207 a review date, MG201 front matter.
 Rules that make a statement about the whole document, such as MG109 (at most one
-title), always find something to judge. A check is *skipped* if none of it can be judged because facts are unknown.
+title), always find something to judge. A check is *skipped* if none of it can be
+judged because facts are unknown.
 The content of a YADR document that cannot be read is unknown. MG114 reports why,
 and all other rules about the content of YADR documents are skipped for it:
 MG208 and MG209 only if they have fields to check, MG305 also while link checks
