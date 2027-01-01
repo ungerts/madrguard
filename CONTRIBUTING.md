@@ -446,16 +446,23 @@ example because a program cannot be built or the changelog has no section for
 the version, no image is pushed. The container workflow builds the images of both
 programs from the `Dockerfile` for `linux/amd64` and `linux/arm64`, tests them,
 and pushes them to `ghcr.io/ungerts/madrguard` and
-`ghcr.io/ungerts/madrguard-server` with the tags `<version>`,
-`<major>.<minor>` and `latest` (no `latest` for versions with a suffix). GitHub
-creates a new package as private: after the first release with
+`ghcr.io/ungerts/madrguard-server` with the tag `<version>`. The images of the
+highest released version also get `latest`, and those of the highest patch version
+of each minor version `<major>.<minor>`. Versions with a suffix get only their own
+tag. GitHub creates a new package as private: after the first release with
 `madrguard-server`, make its package public in the package settings.
 
 If the release appears but its images fail, use "Re-run failed jobs" in the
-release run or start the container workflow by hand. Before you re-run an old
-release run, check that no higher version has been released since: its images
-would move `latest` back
-([#108](https://github.com/ungerts/madrguard/issues/108)).
+release run or start the container workflow by hand. Two cases can still move
+`latest` or `<major>.<minor>` back to an older version:
+
+* Runs with the workflow of `v0.6.0` or earlier, that is, re-runs of these release
+  runs and runs started with `--ref` and such a tag. They always move both tags
+  ([#108](https://github.com/ungerts/madrguard/issues/108)).
+* A run for an older version that is building its images while a higher version is
+  released. Let one run finish before you start the other.
+
+To correct a tag, start the workflow on `main` for the version it belongs to.
 
 The container workflow can be started by hand for an existing tag that has a
 release. Up to `v0.5.0`, the workflow itself does not check that there is one, but
@@ -463,9 +470,9 @@ all these versions have a release. The checks always run on the code of that tag
 `--ref` selects which version of the workflow, including its checks, is used:
 
 * `gh workflow run container.yml --ref v<version> -f tag=v<version>` uses the
-  checks as they were in that version. Prefer this for older tags, which may
-  fail checks added later. Do not use it for `v0.3.0` and earlier: their
-  workflow publishes without running the checks.
+  checks as they were in that version. Use this for a tag that fails checks added
+  later; up to `v0.6.0`, correct the moving tags afterwards. Do not use it for
+  `v0.3.0` and earlier: their workflow publishes without running the checks.
 * `gh workflow run container.yml -f tag=v<version>` uses the current checks from
   `main`. `v0.1.0` and `v0.2.0` fail them, so their images cannot be rebuilt
   this way. Licenses and sources are not checked for tags without a `deny.toml`
