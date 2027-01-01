@@ -41,9 +41,11 @@ the correction can change their result.
 
 Report a verdict (merge, or correct first) and only confirmed defects, each with
 input, expected and actual result, and ordinary or constructed input. No matters
-of taste. Say which checks you did not run. Do not claim CI results. Put further
-evidence, such as the list of cases you tried, into the details file named in the
-task. Write to it after each step, so that the progress is visible.
+of taste. If the task names a guideline for the size and the change is clearly
+larger, name the parts that could go without losing a requirement, as a
+suggestion and not as a defect. Say which checks you did not run. Do not claim CI
+results. Put further evidence, such as the list of cases you tried, into the
+details file named in the task. Write to it after each step, so that the progress is visible.
 
 Unrelated bugs: do not fix them. Report each with a minimal reproduction, whether
 it affects ordinary or only constructed input, and whether it is new or old.

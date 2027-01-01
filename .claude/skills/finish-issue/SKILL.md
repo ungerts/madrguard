@@ -16,7 +16,10 @@ works from any directory of the repository.
 
 Read all of it: `git diff origin/main...<branch>`. Compare it with the issue and
 its decisions. Look for changed or removed tests, new exceptions, sentences in
-documentation and changelog that are not true, and leftovers.
+documentation and changelog that are not true, and leftovers. Compare the size
+with the guideline in the task (`git diff --shortstat`): if there is clearly more
+and the reason in the report does not convince, have it simplified before the pull
+request. Look for open issues that the change settles as well.
 
 **Security problem that is not public yet:** pushing publishes it. Let the
 `verifier` check the local commit first, and push only after the maintainer has
@@ -37,9 +40,9 @@ and pull requests" in `CONTRIBUTING.md` demands it.
 Start at the same time:
 
 * `pull-request.sh wait <pr>` in the background
-* the agent `verifier`, with the base, the commit, the decisions, the traps and
-  a budget: about 15 minutes for changed behavior, at most 5 for tests or
-  documentation only. Do not tell it your opinion.
+* the agent `verifier`, with the base, the commit, the decisions, the traps, the
+  guideline for the size and a budget: about 15 minutes for changed behavior, at
+  most 5 for tests or documentation only. Do not tell it your opinion.
 
 ## 3. Findings
 
