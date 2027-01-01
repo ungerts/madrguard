@@ -161,3 +161,5 @@ Do not commit, push, publish or change issues without explicit permission.
 Exception: the agent `implementer` (`.claude/agents/implementer.md`) may commit
 locally, on its own branch in its own worktree.
 Changes reach `main` only through pull requests; never push to it directly.
+`gh` does not apply the forms in `.github/ISSUE_TEMPLATE` or, with `--body-file`,
+`.github/pull_request_template.md`: use their fields as headings of your text.

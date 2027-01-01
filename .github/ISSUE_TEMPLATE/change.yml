@@ -1,0 +1,46 @@
+name: Planned change
+description: A new feature, rule or option, or a change to the code, the documentation or the workflows.
+body:
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: One sentence. What is true afterwards?
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Current problem
+      description: What is missing or wrong today, and for whom? Name the version or commit with which you checked it.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and requirements
+      description: What belongs to the change and what does not, what it must do, and what changes for existing users ([Stability of the command line](https://github.com/ungerts/madrguard/blob/main/docs/cli-stability.md)).
+  - type: textarea
+    id: architecture
+    attributes:
+      label: Architectural impact
+      description: |
+        Write one of these:
+        * "No architectural impact"
+        * For an [architecture change](https://github.com/ungerts/madrguard/blob/main/docs/decisions/0021-enforce-architecture-with-compiler-clippy-and-tests.md#changes-and-exceptions): what changes, and a link to the ADR or the reason why none is needed
+        * "Not known"; it is then clarified before the implementation
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Statements that a test, a command or a look at the result can answer with yes or no.
+      placeholder: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and open decisions
+      description: Issues that must be finished first, related issues, and questions that the maintainer has to answer, with the options.

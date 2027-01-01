@@ -38,6 +38,29 @@ machine:
 cargo test --release -p madrguard-lsp --test protocol -- --ignored --nocapture large_project
 ```
 
+## Issues and pull requests
+
+GitHub offers a form for bugs and one for planned changes, and fills in a template for
+pull requests. An issue without a form is possible. Report security problems as
+described in [SECURITY.md](SECURITY.md).
+
+Say "No architectural impact" if there is none. Otherwise, link the ADR or give the
+reason why none is needed.
+[ADR 0021](docs/decisions/0021-enforce-architecture-with-compiler-clippy-and-tests.md#changes-and-exceptions)
+defines what an architecture change is. Such an issue and its pull request get the label
+`architecture-change`, so that the maintainer finds them in planning and review.
+
+A pull request names the evidence for its kind of change. What a rule, a setting, a fix,
+the command line or a dependency needs is in the sections below. In addition:
+
+| Change | Evidence |
+|---|---|
+| Bug fix | A regression test that fails without the fix |
+| New check in tests or CI | A deliberate violation that made it fail |
+| Automatic fix | Other content is kept, and fixes that overlap do no damage |
+| Web service | `openapi.yaml` was changed first, and tests validate the responses against it |
+| Run time or memory | Values before and after, with the same input on the same computer |
+
 ## Comparing two versions
 
 `scripts/compare-versions.py` runs two programs on the same inputs and reports every
