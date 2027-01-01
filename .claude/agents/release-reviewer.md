@@ -42,7 +42,8 @@ can belong to a version that was never published.
 5. Review the riskiest code: writing files, fixes, untrusted input to the
    service, including time and memory of small requests.
 6. Measure every quality goal and compare with the last release. State commit and
-   machine.
+   machine. For run time and memory, use scripts/measure-quality.py, for the last
+   release with --source (CONTRIBUTING.md, "Measuring run time and memory").
 
 Budget: 60 minutes unless the task names another, no fuzzing, ordinary files
 first. When time runs out, stop and say what you did not reach. Reproduce each

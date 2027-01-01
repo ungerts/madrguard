@@ -76,9 +76,9 @@ State of 2026-12-31. An open issue is named where a check is missing.
 
 | Property | How it is checked |
 |---|---|
-| Run time of the CLI | Not checked yet; only measured by hand ([#177](https://github.com/ungerts/madrguard/issues/177)) |
-| Memory of the CLI | Not checked yet; only measured by hand ([#177](https://github.com/ungerts/madrguard/issues/177)) |
-| Language server | By hand: the ignored test `large_project` in `crates/madrguard-lsp/tests/protocol.rs` prints the times. No check compares them with the limit ([#177](https://github.com/ungerts/madrguard/issues/177)) |
+| Run time of the CLI | Since 2027-01-01, by hand: `scripts/measure-quality.py` compares it with goal and limit ([#177](https://github.com/ungerts/madrguard/issues/177)) |
+| Memory of the CLI | Since 2027-01-01, by hand: `scripts/measure-quality.py`, as for the run time ([#177](https://github.com/ungerts/madrguard/issues/177)) |
+| Language server | Since 2027-01-01, by hand: `scripts/measure-quality.py`, as for the run time ([#177](https://github.com/ungerts/madrguard/issues/177)) |
 | Growth | Not checked yet ([#109](https://github.com/ungerts/madrguard/issues/109)). Core tests only bound the effort of single parts, such as suggestions for broken links |
 | Load on the web service | In part: tests in `crates/madrguard-server/tests/service.rs` cover the limits for patterns and globs from both sides, and the timeout of a request whose body never arrives. No test measures the memory of a request. Known to be missed: [#112](https://github.com/ungerts/madrguard/issues/112) |
 | Security | Clippy with the `clippy.toml` of each crate, and the tests `forbidden_apis` and `dependencies` ([ADR 0021](0021-enforce-architecture-with-compiler-clippy-and-tests.md)) |

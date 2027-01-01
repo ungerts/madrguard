@@ -2,7 +2,7 @@
 //! connection, with projects in temporary directories.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -501,32 +501,4 @@ fn a_vanished_client_ends_the_session() {
     } = Client::start();
     drop(connection);
     assert_eq!(server.join().expect("server"), Exit::WithoutShutdown);
-}
-
-/// Measures one analysis of a large project; run it with
-/// `cargo test --release -p madrguard-lsp -- --ignored --nocapture`.
-#[test]
-#[ignore = "measurement"]
-fn large_project() {
-    let project = Project::configured();
-    for i in 1..=1000 {
-        let link = format!("See [next]({:04}-x.md#decision-outcome).", i % 1000 + 1);
-        project.write(&format!("adr/{i:04}-x.md"), &adr("X", &link.repeat(20)));
-    }
-    let text = fs::read_to_string(project.path("adr/0001-x.md")).expect("read");
-    let uri = project.uri("adr/0001-x.md");
-    let mut client = Client::start();
-    let start = std::time::Instant::now();
-    client.open(&uri, &text);
-    client.diagnostics(&uri);
-    eprintln!("open: {:?}", start.elapsed());
-    for version in 2..7 {
-        client.change(&uri, version, &(text.clone() + "\nMore.\n"));
-        let start = std::time::Instant::now();
-        // Forces the analysis without the pause.
-        client.actions(&uri, 0, None);
-        eprintln!("change: {:?}", start.elapsed());
-    }
-    client.stop();
-    assert!(Path::new(&project.path("adr")).is_dir());
 }

@@ -5,6 +5,39 @@ Measured values for the goals and limits in
 absolute values only if they come from the same computer. Name the commit, the
 computer, the inputs and what could have distorted the result.
 
+## 2027-01-01, commit `56ebbb5`
+
+Measured with `scripts/measure-quality.py`, release build. Windows 10 (10.0.19045); 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz, 8 logical processors.
+Other programs that were running: a browser, Docker Desktop and small desktop programs, but
+no build.
+
+This is a first measurement for 0.6.0. The final one follows on the commit to be released.
+
+| Measurement | Median | Minimum to maximum | Runs | Goal | Limit | Result |
+|---|---|---|---|---|---|---|
+| Run time of the CLI, 200 ADRs | 57.3 ms | 52.1 to 89.6 ms | 100 | 100 ms | 1 s | goal reached |
+| Memory of the CLI, 1,000 ADRs | 40.6 MB | 40.2 to 40.9 MB | 20 | 100 MB | 250 MB | goal reached |
+| Language server, analysis after a change with 1,000 ADRs | 188.2 ms | 184.9 to 205.9 ms | 30 | 500 ms | 1 s | goal reached |
+
+* Input: 200 ADRs with 3.7 KB and 4 links to other ADRs each, none broken; 20 findings (SHA-256 db566a16dd8c).
+* Input: 1,000 ADRs with 3.7 KB and 4 links to other ADRs each, none broken; 100 findings (SHA-256 d3f98da338a5).
+* Before the counted runs, 3 others, so that the files are in the cache.
+* CLI: `madrguard check` with text output to a file; time from the start of the process to its end.
+* Memory: peak working set, 1 MB = 1,000,000 bytes.
+* Language server: from sending a change of one open ADR to its diagnostics, without the pause for which the server waits after typing.
+
+A second run directly afterwards gave 53.3 ms, 40.5 MB and 190.6 ms.
+
+Three earlier runs with 60 instead of 30 changes had medians of 193 to 213 ms and single
+values up to 396 ms, and the script reported a large spread each time. The number was then
+reduced to 30. In a trial, a fixed calculation next to the changes became slower at the
+same time as they did, which points to the computer and not to the server, but the cause
+was not found. Three later runs with 60 changes on the same computer had medians of 189 to
+191 ms and no value above 207 ms.
+
+Do not compare these values with the older ones below: the inputs are different. Those for
+the language server came from the test `large_project`, which the script replaces.
+
 ## 2026-12-31, commit `4343427`
 
 Windows 10, i7-1185G7. Both series come from the comments in
