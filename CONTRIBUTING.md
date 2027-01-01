@@ -27,17 +27,6 @@ enforced](docs/architecture.md#how-the-boundaries-are-enforced).
 Tests never access public websites. Network behavior is tested with fake
 checkers and a local HTTP server.
 
-One test is ignored by default because it is a measurement: `large_project` in
-`crates/madrguard-lsp/tests/protocol.rs` prints how long the language server
-takes to analyze a project with 1000 ADRs, once after opening a file and after
-each of five changes. It has no limit that it could exceed. Run it before and
-after a change that can affect the speed of the language server, on the same
-machine:
-
-```shell
-cargo test --release -p madrguard-lsp --test protocol -- --ignored --nocapture large_project
-```
-
 ## Issues and pull requests
 
 GitHub offers a form for bugs and one for planned changes, and fills in a template for
@@ -61,7 +50,7 @@ the command line or a dependency needs is in the other sections. In addition:
 | New check in tests or CI | A deliberate violation that made it fail |
 | Automatic fix | Other content is kept, and fixes that overlap do no damage |
 | Web service | `openapi.yaml` was changed first, and tests validate the responses against it |
-| Run time or memory | Values before and after, with the same input on the same computer |
+| Run time or memory | Values before and after, with the same input on the same computer ([Measuring run time and memory](#measuring-run-time-and-memory)) |
 
 ## Comparing two versions
 
@@ -97,6 +86,35 @@ The script shows differences, not which behavior is right, and does not replace 
 It does not cover the language server, the web service, the WebAssembly package,
 checks of external links, output to a terminal, symbolic links, and file names that are
 not valid UTF-8.
+
+## Measuring run time and memory
+
+`scripts/measure-quality.py` measures the CLI with 200 and 1,000 generated ADRs, and the
+language server after a change with 1,000 ADRs. It compares the medians with the goals and
+limits in the table of
+[ADR 0025](docs/decisions/0025-judge-changes-by-quality-goals.md), which it reads from
+there. Use it before a release, and before and after a change that can affect the speed
+or the memory. It needs Python 3.9 or later, runs on Windows and Linux, and takes about
+a minute after the build:
+
+```shell
+python scripts/measure-quality.py
+python scripts/measure-quality.py --source <worktree of another version>
+```
+
+* The script builds the release program itself, so that the commit in the output is right;
+  it says if the sources have uncommitted changes. It does not access the network: if
+  crates are missing, run `cargo fetch --locked` first.
+* Close other programs, and compare absolute values only if they come from the same
+  computer. The output says so if the values are spread widely.
+* Exit code 0 means within all limits, also if a goal is missed; 1 means above a limit,
+  and 2 that there is no result, for example because the program crashed.
+* `--goals <file>` reads goals and limits from a changed copy of the ADR, to see that an
+  exceeded limit is an error.
+
+It does not cover the growth of the run time, the web service, other kinds of ADRs such
+as large documents or many broken links, and the pause of 200 ms for which the language
+server waits after typing.
 
 ## Adding a rule
 
@@ -332,10 +350,10 @@ pass `madrguard check docs/decisions`.
 Releases are built by `.github/workflows/release.yml` when a tag `v<version>`
 is pushed. They are published on GitHub only, not on crates.io.
 
-Before the first step, measure run time and memory of the CLI and the language server
-for the goals in [ADR 0025](docs/decisions/0025-judge-changes-by-quality-goals.md).
-Add the values with commit and computer to
-[Quality measurements](docs/quality-measurements.md).
+Before the first step, run `python scripts/measure-quality.py` on the commit to be
+released ([Measuring run time and memory](#measuring-run-time-and-memory)). Add its output
+to [Quality measurements](docs/quality-measurements.md) as the newest section, and name the
+programs that were running. The ADR says what follows from a value above its limit.
 
 1. Set the new version in the workspace `Cargo.toml`: `version` under
    `[workspace.package]` and the `version` of each `madrguard-*` crate under
