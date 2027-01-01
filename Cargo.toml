@@ -38,7 +38,7 @@ lsp-types = "0.97"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "net"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
-tower-http = { version = "0.6", default-features = false, features = ["compression-gzip"] }
+tower-http = { version = "0.7", default-features = false, features = ["compression-gzip"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 uuid = { version = "1", features = ["v4"] }
 insta = { version = "1", features = ["json"] }
