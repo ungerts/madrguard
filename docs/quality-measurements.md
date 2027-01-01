@@ -5,13 +5,46 @@ Measured values for the goals and limits in
 absolute values only if they come from the same computer. Name the commit, the
 computer, the inputs and what could have distorted the result.
 
+## 2027-01-01, commit `f03f37d`
+
+Measured with `scripts/measure-quality.py`, release build. Windows 10 (10.0.19045); 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz, 8 logical processors.
+Other programs that were running: a browser, Docker Desktop and small desktop programs, but
+no build.
+
+These are the values for 0.6.0. The measured commit differs from the release only in the
+version and in documents.
+
+| Measurement | Median | Minimum to maximum | Runs | Goal | Limit | Result |
+|---|---|---|---|---|---|---|
+| Run time of the CLI, 200 ADRs | 58.7 ms | 55.1 to 75.7 ms | 100 | 100 ms | 1 s | goal reached |
+| Memory of the CLI, 1,000 ADRs | 40.6 MB | 40.1 to 40.9 MB | 20 | 100 MB | 250 MB | goal reached |
+| Language server, analysis after a change with 1,000 ADRs | 218.4 ms | 210.2 to 584.4 ms | 30 | 500 ms | 1 s | goal reached |
+
+* Input: 200 ADRs with 3.7 KB and 4 links to other ADRs each, none broken; 20 findings (SHA-256 db566a16dd8c).
+* Input: 1,000 ADRs with 3.7 KB and 4 links to other ADRs each, none broken; 100 findings (SHA-256 d3f98da338a5).
+* Before the counted runs, 3 others, so that the files are in the cache.
+* CLI: `madrguard check` with text output to a file; time from the start of the process to its end.
+* Memory: peak working set, 1 MB = 1,000,000 bytes.
+* Language server: from sending a change of one open ADR to its diagnostics, without the pause for which the server waits after typing.
+
+The slowest change in the language server took 584 ms. The cause was not examined.
+
+In the review before the release, on the same computer, the script was run twice for each
+version, in turns:
+
+| Measurement | 0.5.1 | `f03f37d` |
+|---|---|---|
+| Run time of the CLI, 200 ADRs | 64.1 and 63.9 ms | 62.7 and 64.1 ms |
+| Memory of the CLI, 1,000 ADRs | 40.4 and 40.5 MB | 40.6 and 40.6 MB |
+| Language server, analysis after a change with 1,000 ADRs | 209.1 and 212.3 ms | 202.3 and 210.4 ms |
+
 ## 2027-01-01, commit `56ebbb5`
 
 Measured with `scripts/measure-quality.py`, release build. Windows 10 (10.0.19045); 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz, 8 logical processors.
 Other programs that were running: a browser, Docker Desktop and small desktop programs, but
 no build.
 
-This is a first measurement for 0.6.0. The final one follows on the commit to be released.
+This was a first measurement for 0.6.0. The final one is above.
 
 | Measurement | Median | Minimum to maximum | Runs | Goal | Limit | Result |
 |---|---|---|---|---|---|---|

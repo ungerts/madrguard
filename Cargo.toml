@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -18,9 +18,9 @@ authors = ["Tobias Unger"]
 keywords = ["adr", "madr", "linter", "architecture", "markdown"]
 
 [workspace.dependencies]
-madrguard-core = { path = "crates/madrguard-core", version = "0.5.1" }
-madrguard-fs = { path = "crates/madrguard-fs", version = "0.5.1" }
-madrguard-lsp = { path = "crates/madrguard-lsp", version = "0.5.1" }
+madrguard-core = { path = "crates/madrguard-core", version = "0.6.0" }
+madrguard-fs = { path = "crates/madrguard-fs", version = "0.6.0" }
+madrguard-lsp = { path = "crates/madrguard-lsp", version = "0.6.0" }
 pulldown-cmark = { version = "0.13", default-features = false }
 saphyr-parser = "0.5"
 serde = { version = "1", features = ["derive"] }
