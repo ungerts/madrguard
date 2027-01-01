@@ -1,0 +1,21 @@
+# Temporary exceptions from the architecture rules, each for a single place. Only
+# the maintainer adds an entry. "Architecture exceptions" in CONTRIBUTING.md says
+# how to request one, and when an ADR is needed instead. All keys are required:
+#
+# [[exception]]
+# rule = "dependencies"
+# place = "crates/madrguard-fs/Cargo.toml: dependencies.example"
+# reason = "example 1.2 does not export the type; corrected in 1.3"
+# issue = 123
+# review-date = "2027-06-30" # from this day on, the exception has expired
+#
+# `rule` is the test that checks the rule. It determines the form of `place`:
+#
+# dependencies    <Cargo.toml>: <section>.<package>
+#                 The section is dependencies, dev-dependencies or
+#                 build-dependencies, also for a single platform.
+# module_rules    <source file>: <path as written there, such as crate::config::Config>
+#                 An entry covers one occurrence of the path.
+# forbidden_apis  <source file>: fn <name>
+#                 The function has #[expect(clippy::disallowed_..., reason = "...")].
+#                 Also for let, const, static, struct, enum and type.

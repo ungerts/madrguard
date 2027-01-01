@@ -6,6 +6,11 @@
 //! from `Cargo.lock`, which covers all platforms and needs no downloads. It also
 //! covers the features that any crate of the workspace enables, so it can name
 //! more crates than `cargo tree -p`, but never fewer.
+//!
+//! A dependency with an entry in `exceptions/list.toml` counts as absent, with
+//! everything that it brings along.
+
+mod exceptions;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
@@ -251,6 +256,19 @@ fn direct(metadata: &Value) -> Direct {
     direct
 }
 
+/// The dependencies without those that have an exception.
+fn except(direct: &Direct, places: &[(String, String)]) -> Direct {
+    let mut direct = direct.clone();
+    for (krate, dependencies) in &mut direct {
+        let file = format!("crates/{krate}/Cargo.toml");
+        dependencies.retain(|(kind, name)| {
+            let place = format!("{}.{name}", kind.section());
+            !places.contains(&(file.clone(), place))
+        });
+    }
+    direct
+}
+
 fn permitted(rules: &[Rule]) -> Direct {
     let mut permitted = Direct::new();
     for rule in rules {
@@ -485,9 +503,30 @@ fn assert_none(failures: &[String]) {
     assert!(failures.is_empty(), "\n{}\n", failures.join("\n"));
 }
 
+/// The dependencies to check.
+fn actual() -> Direct {
+    except(&direct(&metadata()), &exceptions::places("dependencies"))
+}
+
 #[test]
 fn manifests_follow_the_rules() {
-    assert_none(&check_direct(RULES, &direct(&metadata())));
+    assert_none(&check_direct(RULES, &actual()));
+}
+
+#[test]
+fn every_exception_is_needed() {
+    let (direct, lock) = (direct(&metadata()), lock());
+    let check = |places: &[_]| {
+        let direct = except(&direct, places);
+        [
+            check_direct(RULES, &direct),
+            check_core(CORE_REACHES, &direct, &lock),
+            check_cli(CLI_NEVER_REACHES, &direct, &lock),
+        ]
+        .concat()
+    };
+    let places = exceptions::places("dependencies");
+    assert_none(&exceptions::unused(&places, check));
 }
 
 #[test]
@@ -497,12 +536,12 @@ fn documentation_shows_the_rules() {
 
 #[test]
 fn core_reaches_only_permitted_packages() {
-    assert_none(&check_core(CORE_REACHES, &direct(&metadata()), &lock()));
+    assert_none(&check_core(CORE_REACHES, &actual(), &lock()));
 }
 
 #[test]
 fn cli_contains_no_web_service() {
-    assert_none(&check_cli(CLI_NEVER_REACHES, &direct(&metadata()), &lock()));
+    assert_none(&check_cli(CLI_NEVER_REACHES, &actual(), &lock()));
 }
 
 // Tests of the comparisons with constructed metadata
@@ -617,6 +656,42 @@ fn forbidden_dependencies_fail() {
         let name = format!("`{name}` is not permitted");
         assert_one(&failures, &[krate, &name, section, source, &manifest]);
     }
+}
+
+#[test]
+fn exceptions_permit_one_dependency_and_must_be_needed() {
+    let forbidden = ("madrguard-fs", None, "reqwest");
+    let place = |place: &str| ("crates/madrguard-fs/Cargo.toml".into(), place.into());
+    let with = example(MEMBERS, &[PERMITTED, &[forbidden]].concat());
+    let without = example(MEMBERS, PERMITTED);
+    let check =
+        |direct: &Direct, places: &[_]| check_direct(EXAMPLE_RULES, &except(direct, places));
+    let unused =
+        |direct: &Direct, places: &[_]| exceptions::unused(places, |places| check(direct, places));
+
+    let valid = [place("dependencies.reqwest")];
+    assert_none(&check(&with, &valid));
+    assert_none(&unused(&with, &valid));
+    assert_one(
+        &unused(&without, &valid),
+        &["dependencies.reqwest", "not needed"],
+    );
+    // Another section, and a dependency that the rules permit
+    for other in [
+        "dev-dependencies.reqwest",
+        "dependencies.madrguard-core",
+        "reqwest",
+    ] {
+        let other = [place(other)];
+        assert!(!check(&with, &other).is_empty());
+        assert_one(&unused(&with, &other), &["not needed"]);
+    }
+    // The same dependency of another crate
+    let other = [(
+        "crates/madrguard-lsp/Cargo.toml".into(),
+        "dependencies.reqwest".into(),
+    )];
+    assert!(!check(&with, &other).is_empty());
 }
 
 #[test]

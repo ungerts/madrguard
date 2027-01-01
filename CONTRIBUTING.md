@@ -13,9 +13,11 @@ cargo run -p madrguard-cli -- check docs/decisions               # lint our own 
 
 `check-architecture.sh` (on Windows, in Git Bash) checks the boundaries between
 crates and modules: permitted dependencies, module rules, forbidden APIs, and
-that the core compiles for WebAssembly. CI runs the same script as the job
-"Architecture", and a pull request can only be merged if it passes. The script
-runs all checks even if one fails, and names the failed ones at the end.
+that the core compiles for WebAssembly. It also checks the
+[exceptions](#architecture-exceptions) from these rules, except their dates. CI
+runs the same script as the job "Architecture", and a pull request can only be
+merged if it passes. The script runs all checks even if one fails, and names the
+failed ones at the end.
 
 The tests need Clippy (`rustup component add clippy`): one of them checks the
 APIs that `clippy.toml` forbids in each crate. Another test,
@@ -345,6 +347,23 @@ Only the maintainer sets or changes this order and decides on exceptions.
 Consequential decisions are recorded as MADRs in `docs/decisions/` and must
 pass `madrguard check docs/decisions`.
 
+### Architecture exceptions
+
+Correct a violation of an architecture rule in the code. If that is not possible
+yet, request an exception: describe in an issue which rule is violated where, why,
+and what has to happen so that the exception can go. Only the maintainer decides,
+before the merge. Coding agents stop and report instead of adding one.
+
+| Exception | Documentation |
+|---|---|
+| A single place, temporary, for example until a library has corrected an error | An entry in `crates/madrguard-cli/tests/exceptions/list.toml`, which describes the form, with a review date |
+| Permanent, or several places | An ADR that amends or supersedes the existing one |
+
+Remove the entry together with the violation; otherwise, the architecture checks
+fail. From its review date on, the workflow "Architecture exceptions" fails after
+every push to `main` until the violation and its entry are gone or the maintainer
+has set a new date. It holds back no pull request, release or container image.
+
 ## Releasing
 
 Releases are built by `.github/workflows/release.yml` when a tag `v<version>`
@@ -354,6 +373,12 @@ Before the first step, run `python scripts/measure-quality.py` on the commit to 
 released ([Measuring run time and memory](#measuring-run-time-and-memory)). Add its output
 to [Quality measurements](docs/quality-measurements.md) as the newest section, and name the
 programs that were running. The ADR says what follows from a value above its limit.
+
+Before a minor release, also review the architecture rules and their exceptions: is
+each rule in [ADR 0021](docs/decisions/0021-enforce-architecture-with-compiler-clippy-and-tests.md)
+still right, and can an entry in `crates/madrguard-cli/tests/exceptions/list.toml` or a
+permanent exception go? Record the result in the pull request of the release. An expired
+exception does not prevent the release.
 
 1. Set the new version in the workspace `Cargo.toml`: `version` under
    `[workspace.package]` and the `version` of each `madrguard-*` crate under

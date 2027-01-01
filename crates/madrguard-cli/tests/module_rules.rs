@@ -7,6 +7,10 @@
 //!
 //! It also checks that only the parser modules name the parser crates, and that
 //! these modules do not pass the types of the crates on (ADR 0003).
+//!
+//! An entry in `exceptions/list.toml` excepts one occurrence of a path.
+
+mod exceptions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -459,18 +463,17 @@ impl<'a> Source<'a> {
         (dependencies, uses)
     }
 
-    /// The first place in `tokens` that leads to the crate `parser`, seen from
+    /// The places in `tokens` that lead to the crate `parser`, seen from
     /// `module`. Unlike in `references`, single names count, because they can be
     /// imports.
-    fn find_parser(&self, parser: &str, module: &Module, tokens: &[TokenTree]) -> Option<Place> {
+    fn find_parser(&self, parser: &str, module: &Module, tokens: &[TokenTree]) -> Vec<Place> {
+        let mut places = Vec::new();
         let mut index = 0;
         while let Some(token) = tokens.get(index) {
             let (path, end) = match token {
                 TokenTree::Group(group) => {
                     let content: Vec<_> = group.stream().into_iter().collect();
-                    if let Some(place) = self.find_parser(parser, module, &content) {
-                        return Some(place);
-                    }
+                    places.extend(self.find_parser(parser, module, &content));
                     (Vec::new(), index + 1)
                 }
                 TokenTree::Punct(_) if is_separator(tokens, index) => path_to_crate(tokens, index),
@@ -482,16 +485,16 @@ impl<'a> Source<'a> {
             self.resolve(module, &path, followed, found, &mut crates);
             if crates.contains(parser) {
                 let file = self.contents[module].0.clone();
-                return Some((file, token.span().start().line, path.join("::")));
+                places.push((file, token.span().start().line, path.join("::")));
             }
             index = end;
         }
-        None
+        places
     }
 
-    /// The places where a parser module passes a type of its crate on. `tokens` are
-    /// the items of the module or of an `impl` in it.
-    fn exposed(&self, parser: &str, module: &Module, tokens: &[TokenTree]) -> Vec<Place> {
+    /// The places where a parser module passes a type of its crate on, for each item
+    /// that does. `tokens` are the items of the module or of an `impl` in it.
+    fn exposed(&self, parser: &str, module: &Module, tokens: &[TokenTree]) -> Vec<Vec<Place>> {
         let mut places = Vec::new();
         let mut index = 0;
         while index < tokens.len() {
@@ -525,7 +528,7 @@ impl<'a> Source<'a> {
                 "fn" => item.head,
                 _ => item.tokens,
             };
-            places.extend(self.find_parser(parser, module, interface));
+            places.push(self.find_parser(parser, module, interface));
         }
         places
     }
@@ -626,9 +629,31 @@ fn find_cycles<'a>(graph: &Graph<'a>, path: &mut Vec<&'a str>, cycles: &mut Vec<
 }
 
 fn check(rules: &Rules, files: &Files) -> Vec<String> {
+    check_except(rules, files, &[])
+}
+
+/// Removes the first place that an exception names, so that any other one fails.
+fn remove_excepted<T>(
+    items: &mut Vec<T>,
+    place: impl Fn(&T) -> &Place,
+    exceptions: &[(String, String)],
+) {
+    for (file, path) in exceptions {
+        let is_excepted = |item: &T| {
+            let place = place(item);
+            format!("{SOURCE}/{}", place.0) == *file && place.2 == *path
+        };
+        if let Some(index) = items.iter().position(is_excepted) {
+            items.remove(index);
+        }
+    }
+}
+
+fn check_except(rules: &Rules, files: &Files, exceptions: &[(String, String)]) -> Vec<String> {
     let mut source = Source::new(files);
+    remove_excepted(&mut source.references, |(.., place)| place, exceptions);
     let (dependencies, uses) = source.dependencies();
-    let parser_failures = check_parsers(rules, &source, &uses);
+    let parser_failures = check_parsers(rules, &source, &uses, exceptions);
     let Source {
         names,
         mut failures,
@@ -731,6 +756,7 @@ fn check_parsers(
     rules: &Rules,
     source: &Source,
     uses: &BTreeSet<(String, Module, Place)>,
+    exceptions: &[(String, String)],
 ) -> Vec<String> {
     let mut failures = Vec::new();
     for (parser, name) in rules.parsers {
@@ -751,7 +777,15 @@ fn check_parsers(
             ));
             continue;
         }
-        for place in source.exposed(parser, &module, &source.contents[&module].1) {
+        let exposed = source.exposed(parser, &module, &source.contents[&module].1);
+        let exposed = exposed.into_iter().enumerate();
+        let mut exposed: Vec<_> = exposed
+            .flat_map(|(item, places)| places.into_iter().map(move |place| (item, place)))
+            .collect();
+        remove_excepted(&mut exposed, |(_, place)| place, exceptions);
+        // One place for each item is enough to find the others.
+        exposed.dedup_by_key(|(item, _)| *item);
+        for (_, place) in exposed {
             failures.push(format!(
                 "`{name}` must not pass on types of the parser crate `{parser}` (ADR 0003, ADR \
                  0021): {}; use a type of our own, or `pub(super)` at most and no alias",
@@ -848,7 +882,9 @@ fn assert_none(failures: &[String]) {
 fn core_follows_the_rules() {
     let mut files = Files::new();
     read_files(&root().join(SOURCE), "", &mut files);
-    assert_none(&check(&RULES, &files));
+    let places = exceptions::places("module_rules");
+    let check = |places: &[_]| check_except(&RULES, &files, places);
+    assert_none(&[check(&places), exceptions::unused(&places, check)].concat());
 }
 
 #[test]
@@ -974,6 +1010,56 @@ fn forbidden_dependencies_fail() {
         let failures = check(&EXAMPLE_RULES, &example(file, text));
         assert_one(&failures, &[message, place, "ADR 0021"]);
     }
+}
+
+#[test]
+fn exceptions_permit_one_place_and_must_be_needed() {
+    let place = |file: &str, path: &str| vec![(format!("{SOURCE}/{file}"), path.to_owned())];
+    let unused = |rules: &Rules, files: &Files, places: &[_]| {
+        exceptions::unused(places, |places| check_except(rules, files, places))
+    };
+    // A forbidden dependency, separate submodules and a new cycle
+    for (file, path) in [
+        ("source.rs", "crate::config::Config"),
+        ("rules/style.rs", "super::links::Url"),
+        ("rules/links.rs", "crate::engine::Linter"),
+    ] {
+        let valid = place(file, path);
+        let text = format!("use {path};");
+        let files = example(file, &text);
+        assert!(!check(&EXAMPLE_RULES, &files).is_empty());
+        assert_none(&check_except(&EXAMPLE_RULES, &files, &valid));
+        assert_none(&unused(&EXAMPLE_RULES, &files, &valid));
+        // Only the first place is excepted.
+        let files = example(file, &format!("{text}\nfn f(_: {path}) {{}}"));
+        let failures = check_except(&EXAMPLE_RULES, &files, &valid);
+        assert!(failures[0].contains(&format!("{file}:3")), "{failures:#?}");
+        let failures = unused(&EXAMPLE_RULES, &example(file, ""), &valid);
+        assert_one(&failures, &[file, path, "not needed"]);
+    }
+    // A path that the rules permit
+    let permitted = place("engine/mod.rs", "crate::config::Config");
+    let failures = unused(&EXAMPLE_RULES, &example("source.rs", ""), &permitted);
+    assert_one(&failures, &["not needed"]);
+
+    // A parser crate in another module, and its types in an interface
+    for (file, text, path) in [
+        ("rules.rs", "use cmark::Event;", "cmark::Event"),
+        ("formats/parser.rs", "pub fn f(_: Event) {}", "Event"),
+    ] {
+        let valid = place(file, path);
+        let files = parser_example(file, text);
+        assert_eq!(check(&PARSER_RULES, &files).len(), 1);
+        assert_none(&check_except(&PARSER_RULES, &files, &valid));
+        assert_none(&unused(&PARSER_RULES, &files, &valid));
+        let failures = unused(&PARSER_RULES, &parser_example(file, ""), &valid);
+        assert_one(&failures, &["not needed"]);
+    }
+    // Another type in the same interface still fails.
+    let files = parser_example("formats/parser.rs", "pub fn f(_: Event) -> Mark {}");
+    let valid = place("formats/parser.rs", "Event");
+    let failures = check_except(&PARSER_RULES, &files, &valid);
+    assert_one(&failures, &["formats/parser.rs:2 `Mark`"]);
 }
 
 #[test]
