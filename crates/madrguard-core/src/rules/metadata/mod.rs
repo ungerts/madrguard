@@ -20,12 +20,22 @@ pub(crate) mod value_type;
 
 use crate::formats::madr::frontmatter::FrontMatter;
 use crate::formats::yaml::YamlNode;
-use crate::rules::DocumentContext;
+use crate::rules::{DocumentContext, Sink};
 use crate::source::{RelPath, Span};
 
-/// The front matter of a Markdown ADR, if present.
-pub(super) fn front_matter<'a>(ctx: &DocumentContext<'a>) -> Option<&'a FrontMatter> {
-    ctx.markdown()?.front_matter.as_ref()
+/// The front matter of a Markdown ADR. Without one, records that there is
+/// nothing to judge, or a skipped check if its end is unknown.
+pub(super) fn front_matter<'a>(
+    ctx: &DocumentContext<'a>,
+    sink: &mut Sink,
+) -> Option<&'a FrontMatter> {
+    let md = ctx.markdown()?;
+    if md.unterminated_front_matter.is_some() {
+        skip_unreadable(ctx.path(), sink);
+    } else if md.front_matter.is_none() {
+        sink.not_applicable();
+    }
+    md.front_matter.as_ref()
 }
 
 /// The metadata mapping of a document in either format.
@@ -83,18 +93,40 @@ pub(super) fn code_list(values: &[String]) -> String {
         .join(", ")
 }
 
-/// Records that the policies could not be checked on an unreadable document.
-pub(super) fn skip_unreadable(path: &RelPath, sink: &mut crate::rules::Sink) {
+/// Records that metadata could not be judged because it cannot be read.
+pub(super) fn skip_unreadable(path: &RelPath, sink: &mut Sink) {
     sink.skip(path.clone(), None, "the metadata could not be read");
 }
 
-/// The successfully parsed root node of the front matter.
-pub(super) fn root<'a>(ctx: &DocumentContext<'a>) -> Option<&'a YamlNode> {
-    front_matter(ctx)?.yaml.root.as_ref()
+/// The successfully parsed root node of the front matter. Without one, records
+/// a skipped check if the YAML is invalid, otherwise that there is nothing to
+/// judge.
+pub(super) fn root<'a>(ctx: &DocumentContext<'a>, sink: &mut Sink) -> Option<&'a YamlNode> {
+    let yaml = &front_matter(ctx, sink)?.yaml;
+    if yaml.root.is_none() {
+        if yaml.error.is_some() {
+            skip_unreadable(ctx.path(), sink);
+        } else {
+            sink.not_applicable();
+        }
+    }
+    yaml.root.as_ref()
 }
 
-/// Spans of the front matter content lines, without line terminators.
-pub(super) fn lines(text: &str, content: Span) -> Vec<Span> {
+/// Records that there is nothing to judge if no mapping in a YAML tree has a
+/// key.
+pub(super) fn needs_a_key(root: &YamlNode, sink: &mut Sink) {
+    sink.not_applicable(); // Unless there is a key.
+    walk(root, &mut |node| {
+        if matches!(node, YamlNode::Mapping { entries, .. } if !entries.is_empty()) {
+            sink.performed();
+        }
+    });
+}
+
+/// Spans of the front matter content lines, without line terminators. Records
+/// that there is nothing to judge if there are none.
+pub(super) fn lines(text: &str, content: Span, sink: &mut Sink) -> Vec<Span> {
     let mut spans = Vec::new();
     let mut start = content.start;
     let slice = &text[content.start..content.end];
@@ -102,6 +134,9 @@ pub(super) fn lines(text: &str, content: Span) -> Vec<Span> {
         let body = line.trim_end_matches('\n').trim_end_matches('\r');
         spans.push(Span::new(start, start + body.len()));
         start += line.len();
+    }
+    if spans.is_empty() {
+        sink.not_applicable();
     }
     spans
 }

@@ -1,4 +1,4 @@
-use super::root;
+use super::{needs_a_key, root};
 use crate::diagnostics::Severity;
 use crate::rules::{Category, Check, DocumentContext, MADR_ONLY, Needs, Rule, RuleMeta, Sink};
 
@@ -24,7 +24,10 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
-    let Some(root) = root(ctx) else { return };
+    let Some(root) = root(ctx, sink) else {
+        return;
+    };
+    needs_a_key(root, sink);
     root.walk_duplicate_keys(&mut |name, key, first| {
         sink.report(
             ctx.finding(key, format!("duplicate front matter key `{name}`"))

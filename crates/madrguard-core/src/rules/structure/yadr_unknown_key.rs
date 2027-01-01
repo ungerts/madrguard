@@ -1,5 +1,6 @@
 use crate::diagnostics::Severity;
 use crate::formats::yadr::schema::{self, LEGACY_KEYS, Visit};
+use crate::formats::yaml::YamlNode;
 use crate::rules::{
     Category, Check, DocumentContext, Needs, Rule, RuleMeta, RuleOption, Sink, YADR_ONLY,
 };
@@ -33,6 +34,9 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(root) = ctx.yadr().and_then(|y| y.root()) else {
         return sink.skip_incomplete(ctx.path());
     };
+    if matches!(root, YamlNode::Mapping { entries, .. } if entries.is_empty()) {
+        return sink.not_applicable();
+    }
     schema::walk(root, &mut |visit| {
         let Visit::Unknown { parent, key, known } = visit else {
             return;

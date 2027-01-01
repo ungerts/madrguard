@@ -24,7 +24,7 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(statement) = ctx.markdown().and_then(|md| md.chosen_statement) else {
-        return;
+        return sink.not_applicable();
     };
     if statement.leading {
         return;

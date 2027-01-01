@@ -36,11 +36,13 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
     let allowed = &ctx.config.organization.start_numbers;
+    sink.not_applicable(); // Unless there is a numbered ADR.
     for dir in listed_adr_directories(ctx, sink) {
         let numbered = dir.numbered();
         let Some((first, path)) = numbered.first() else {
             continue;
         };
+        sink.performed(); // Also if other directories are skipped.
         if !allowed.contains(&first.number) {
             let list = allowed
                 .iter()

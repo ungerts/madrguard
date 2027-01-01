@@ -24,7 +24,7 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(chosen) = ctx.adr().outcome.as_ref().and_then(|o| o.chosen.as_ref()) else {
-        return;
+        return sink.not_applicable();
     };
     if chosen.justification.is_none() {
         sink.report(

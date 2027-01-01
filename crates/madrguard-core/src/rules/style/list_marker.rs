@@ -41,7 +41,7 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         })
         .collect();
     let Some(&(_, first)) = bullets.first() else {
-        return;
+        return sink.not_applicable();
     };
     let text = ctx.source.text();
     let wanted = ctx.config.style.list_marker.marker().unwrap_or(first);

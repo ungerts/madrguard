@@ -868,7 +868,7 @@ Metadata values must have the expected types.
 * Formats: madr, yadr
 * Fixable: no
 
-Checks metadata fields when present. In MADR documents, the front matter must be a mapping; `status` and `type` must be text; `date`, `review-date` and `last-reviewed` (the latter two are madrguard extensions, see MG207) must be calendar dates written as `YYYY-MM-DD`; `decision-makers`, `consulted`, `informed` and `tags` must be text or a list of texts. All fields are optional and unknown keys are allowed. Empty values are left to MG205. In the `metadata` of YADR documents, only `review-date` and `last-reviewed` are checked, because madrguard defines them: a text must be such a date and must not be an alias. The other fields follow the YADR schema, for which `date` is any text; MG116 checks them and reports lists and mappings as values of all fields. If the `metadata` of a YADR document cannot be read, the check is skipped.
+Checks metadata fields when present. In MADR documents, the front matter must be a mapping; `status` and `type` must be text; `date`, `review-date` and `last-reviewed` (the latter two are madrguard extensions, see MG207) must be calendar dates written as `YYYY-MM-DD`; `decision-makers`, `consulted`, `informed` and `tags` must be text or a list of texts. All fields are optional and unknown keys are allowed. Empty values are left to MG205. In the `metadata` of YADR documents, only `review-date` and `last-reviewed` are checked, because madrguard defines them: a text must be such a date and must not be an alias. The other fields follow the YADR schema, for which `date` is any text; MG116 checks them and reports lists and mappings as values of all fields. If the front matter or the `metadata` of a YADR document cannot be read, the check is skipped.
 
 **Why:** Tools that index ADRs rely on metadata having a predictable shape.
 
@@ -904,7 +904,7 @@ Decisions should be reviewed when their review date is reached.
 * Formats: any (format-independent)
 * Fixable: no
 
-Reports decisions whose `review-date` (`YYYY-MM-DD`, in the front matter or in the YADR `metadata`) is today or in the past, unless `last-reviewed` records a review on or after that date. To complete a review, set `last-reviewed` to the day of the review; to schedule another one, also move `review-date`. Both keys are optional madrguard extensions of the MADR and YADR metadata; decisions without `review-date` are never reported. Decisions whose status starts with `rejected`, `deprecated` or `superseded` need no review and are ignored. The current date is supplied by the caller: the command line uses the current UTC date or `--today`. If it is unknown, or if one of the two values is not a date, the check is skipped.
+Reports decisions whose `review-date` (`YYYY-MM-DD`, in the front matter or in the YADR `metadata`) is today or in the past, unless `last-reviewed` records a review on or after that date. To complete a review, set `last-reviewed` to the day of the review; to schedule another one, also move `review-date`. Both keys are optional madrguard extensions of the MADR and YADR metadata; decisions without `review-date` are never reported. Decisions whose status starts with `rejected`, `deprecated` or `superseded` need no review and are ignored. The current date is supplied by the caller: the command line uses the current UTC date or `--today`. If it is unknown, if the metadata cannot be read, or if one of the two values is not a date, the check is skipped.
 
 **Why:** Decisions rest on assumptions that change. A review date only helps if somebody is reminded of it.
 
@@ -1411,7 +1411,7 @@ The chosen option must be one of the considered options.
 * Formats: any (format-independent)
 * Fixable: no
 
-Reports a chosen option that matches none of the considered options. Titles are compared case-insensitively, ignoring quotes, punctuation and extra whitespace; a considered option also matches if it starts with the chosen title followed by a separator (for example `PostgreSQL – relational database` matches `PostgreSQL`). Skipped when either element is missing or has no options.
+Reports a chosen option that matches none of the considered options. Titles are compared case-insensitively, ignoring quotes, punctuation and extra whitespace; a considered option also matches if it starts with the chosen title followed by a separator (for example `PostgreSQL – relational database` matches `PostgreSQL`). Not applicable without considered options or without a chosen option.
 
 **Why:** Choosing an option that was never considered suggests a renamed or forgotten option and confuses readers.
 
@@ -1453,7 +1453,7 @@ Pros and cons must belong to a considered option.
 * Formats: yadr
 * Fixable: no
 
-Reports keys of `pros-and-cons-of-the-options` in YADR documents that match no considered option. Option IDs are the YAML anchors of the `considered-options` items (`- &postgresql PostgreSQL` has the ID `postgresql`). As the YADR templates allow, a key may also be an option title, compared like the chosen option in MG601. Skipped when `considered-options` is not a sequence.
+Reports keys of `pros-and-cons-of-the-options` in YADR documents that match no considered option. Option IDs are the YAML anchors of the `considered-options` items (`- &postgresql PostgreSQL` has the ID `postgresql`). As the YADR templates allow, a key may also be an option title, compared like the chosen option in MG601. Not applicable without a `considered-options` sequence or without such keys.
 
 **Why:** Pros and cons that cannot be matched to an option are easy to misread, and usually come from a renamed option or a typo.
 

@@ -24,7 +24,11 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(md) = ctx.markdown() else { return };
+    sink.not_applicable(); // Unless there is a heading below level 1.
     for section in &md.sections {
+        if md.heading_of(section).level > 1 {
+            sink.performed();
+        }
         if !md.is_empty_section(section) {
             continue;
         }

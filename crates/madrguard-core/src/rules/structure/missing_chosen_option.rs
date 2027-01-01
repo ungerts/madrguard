@@ -26,10 +26,13 @@ pub(crate) const RULE: Rule = Rule {
 
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let Some(outcome) = &ctx.adr().outcome else {
-        return;
+        return sink.not_applicable();
     };
-    // YADR has no rule for empty sections, and `chosen-option` is required there.
-    if outcome.chosen.is_none() && !ctx.markdown().is_some_and(is_left_to_empty_section) {
+    if outcome.chosen.is_none() {
+        // YADR has no rule for empty sections, and `chosen-option` is required there.
+        if ctx.markdown().is_some_and(is_left_to_empty_section) {
+            return sink.not_applicable();
+        }
         sink.report(
             ctx.finding(
                 Span::empty(outcome.span.start),

@@ -10,7 +10,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Warning,
         formats: Formats::Any,
         summary: "The chosen option must be one of the considered options",
-        description: "Reports a chosen option that matches none of the considered options. Titles are compared case-insensitively, ignoring quotes, punctuation and extra whitespace; a considered option also matches if it starts with the chosen title followed by a separator (for example `PostgreSQL – relational database` matches `PostgreSQL`). Skipped when either element is missing or has no options.",
+        description: "Reports a chosen option that matches none of the considered options. Titles are compared case-insensitively, ignoring quotes, punctuation and extra whitespace; a considered option also matches if it starts with the chosen title followed by a separator (for example `PostgreSQL – relational database` matches `PostgreSQL`). Not applicable without considered options or without a chosen option.",
         rationale: "Choosing an option that was never considered suggests a renamed or forgotten option and confuses readers.",
         valid_example: "## Considered Options\n\n* PostgreSQL\n* MongoDB\n\n## Decision Outcome\n\nChosen option: \"PostgreSQL\", because the team knows it well.",
         invalid_example: "## Considered Options\n\n* PostgreSQL\n* MongoDB\n\n## Decision Outcome\n\nChosen option: \"MySQL\", because the team knows it well.",
@@ -29,11 +29,11 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         adr.considered_options.as_ref(),
         adr.outcome.as_ref().and_then(|o| o.chosen.as_ref()),
     ) else {
-        return;
+        return sink.not_applicable();
     };
     let wanted = normalize_title(&chosen.title.value);
     if options.options.is_empty() || wanted.is_empty() {
-        return;
+        return sink.not_applicable();
     }
     if options
         .options

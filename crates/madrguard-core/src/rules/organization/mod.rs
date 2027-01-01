@@ -11,7 +11,8 @@
 //!
 //! If the listing of an ADR directory is unknown, the rules that need it
 //! record one skipped check per directory ([`listed_adr_directories`]). A
-//! listing that is known but contains nothing relevant is not skipped.
+//! listing that is known but contains nothing relevant is not skipped: the rule
+//! has nothing to judge there ([`Sink::not_applicable`]).
 //!
 //! A target without a known path belongs to no ADR directory. Every rule
 //! records one skipped check for it ([`adr_directories`]).
@@ -152,9 +153,6 @@ pub(super) fn listed_adr_directories(
         );
         sink.skip(dir.path, None, reason);
     }
-    if !listed.is_empty() {
-        sink.performed();
-    }
     listed
 }
 
@@ -253,8 +251,8 @@ pub(super) mod test_support {
             let linter = Linter::new(config.clone()).expect("config");
             assert!(linter.requirements(&ws).directories.is_empty());
 
-            // A target with a path is judged as usual.
-            let mut ws = listed(&["0001-x.md"]);
+            // Targets with a path are judged as usual. MG504 needs two.
+            let mut ws = listed(&["0001-x.md", "0002-z.md"]);
             ws.add_target(unnamed("adr/0001-y.md"));
             assert!(run(rule, &ws, yadr_config()).is_empty());
             assert_eq!(skips(rule, &ws, yadr_config()), [skip("adr/0001-y.md")]);

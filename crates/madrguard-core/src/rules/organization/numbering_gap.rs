@@ -43,9 +43,11 @@ fn check(ctx: &WorkspaceContext<'_>, sink: &mut Sink) {
         return sink.not_applicable();
     }
     let width = ctx.config.organization.number_width;
+    sink.not_applicable(); // Unless there are two numbered ADRs.
     for dir in listed_adr_directories(ctx, sink) {
         let numbered = dir.numbered();
         for pair in numbered.windows(2) {
+            sink.performed(); // Also if other directories are skipped.
             let (previous, next) = (pair[0].0.number, pair[1].0.number);
             // The numbers are sorted, and `previous` can be the largest one.
             if next - previous > 1 {
