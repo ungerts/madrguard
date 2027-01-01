@@ -582,6 +582,53 @@ for tag in "" 1.2.3 v1.2 'v1.2.3;id' 'v1.2.3$(id)' '../v1.2.3' $'v1.2.3\nwork=tr
   check "tag '$tag': is refused" "1 1" "$code $(grep -c "not a version tag" <<<"$output")"
 done
 
+# A `gh` that knows the releases in `releases.json`, or fails without this file.
+cat > "$work/bin/gh" << END
+#!/usr/bin/env bash
+[ "\$1 \$2 \$3 \$5 \$6 \$7" = "release list --limit --json tagName,isDraft --jq" ] || exit 1
+jq -r ".[:\$4] | \$8" "$work/releases.json"
+END
+
+releases() { # <tag>...: published ones, with the marks that GitHub shows for 0.x
+  printf '%s\n' "$@" | jq -R '{tagName: ., isDraft: false, isPrerelease: true, isLatest: false}' |
+    jq -s . > "$work/releases.json"
+}
+
+image_tags() { # <version> <expected exit code and tags>
+  code=0
+  output=$(PATH="$work/bin:$PATH" bash "$scripts/image-tags.sh" "$1" 2> /dev/null) || code=$?
+  check "image tags of $1" "$2" "$code $output"
+}
+
+releases v0.6.0 v0.5.1 v0.5.0 v0.3.0
+image_tags 0.3.0 "0 0.3.0 0.3"
+image_tags 0.5.0 "0 0.5.0"
+image_tags 0.5.1 "0 0.5.1 0.5"
+image_tags 0.5.2 "0 0.5.2 0.5"
+image_tags 0.6.0 "0 0.6.0 0.6 latest"
+image_tags 0.6.1 "0 0.6.1 0.6 latest" # not in the list yet
+image_tags 0.7.0-rc.1 "0 0.7.0-rc.1"
+
+releases v0.10.0 v1.0.0-rc.1 v0.9.10 v0.9.9 v0.1.0
+image_tags 0.9.9 "0 0.9.9"
+image_tags 0.9.10 "0 0.9.10 0.9"
+image_tags 0.1.0 "0 0.1.0 0.1"
+jq '[{tagName: "v2.0.0", isDraft: true}] + .' "$work/releases.json" > "$work/new.json"
+mv "$work/new.json" "$work/releases.json"
+image_tags 0.10.0 "0 0.10.0 0.10 latest" # neither the draft nor the suffix counts
+
+# shellcheck disable=SC2046 # one tag per word
+releases $(seq -f 'v0.1.%g' 150) v0.2.0
+image_tags 0.1.150 "0 0.1.150 0.1" # v0.2.0 is not among the first 100
+
+releases v1.0.0-rc.1
+image_tags 0.6.1 "1 "
+rm "$work/releases.json"
+image_tags 0.6.1 "1 "
+# shellcheck disable=SC2016 # must stay as it is
+check "image tags: container.yml uses the script" 1 \
+  "$(grep -cF 'tags=$(bash "$RUNNER_TEMP/image-tags.sh" "$VERSION")' "$workflows/container.yml")"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures checks failed"
   exit 1

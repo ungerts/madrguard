@@ -35,7 +35,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
-      tags: ${{ steps.meta.outputs.tags }}
       images: ${{ steps.meta.outputs.images }}
       revision: ${{ steps.meta.outputs.revision }}
     env:
@@ -54,11 +53,6 @@ jobs:
           fi
           # Fails here if unknown; an empty value would check the default branch.
           revision=$(git rev-parse HEAD)
-          tags="$version ${version%.*}"
-          case "$version" in
-            *-*) ;;                      # no moving tags for pre-release suffixes
-            *) tags="$tags latest" ;;
-          esac
           images='["madrguard","madrguard-server"]'
           if [ ! -e crates/madrguard-server ]; then
             echo "::notice::$TAG predates the web service; only the image of the CLI is built"
@@ -66,7 +60,6 @@ jobs:
           fi
           {
             echo "version=$version"
-            echo "tags=$tags"
             echo "images=$images"
             echo "revision=$revision"
           } >> "$GITHUB_OUTPUT"
@@ -131,18 +124,6 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/$f?ref=$GITHUB_SHA" \
               -H "Accept: application/vnd.github.raw" > "$f"
           done
-      - name: Full image names
-        id: names
-        env:
-          IMAGE: ${{ matrix.image }}
-          TAGS: ${{ needs.tag.outputs.tags }}
-        run: |
-          name="ghcr.io/${GITHUB_REPOSITORY,,}${IMAGE#madrguard}"
-          {
-            echo "tags<<EOF"
-            for tag in $TAGS; do echo "$name:$tag"; done
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -181,6 +162,24 @@ jobs:
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/health/ready
           curl -fsS http://127.0.0.1:8080/rules/MG101 | grep -F '"missing-title"'
           docker rm -f smoke
+      # Not in the job `tag`: "Re-run failed jobs" would use its old result. With
+      # this workflow's script, because the checked commit may have none.
+      - name: Full image names
+        id: names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/image-tags.sh?ref=$GITHUB_SHA" \
+            -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/image-tags.sh"
+          tags=$(bash "$RUNNER_TEMP/image-tags.sh" "$VERSION")
+          name="ghcr.io/${GITHUB_REPOSITORY,,}${IMAGE#madrguard}"
+          {
+            echo "tags<<EOF"
+            for tag in $tags; do echo "$name:$tag"; done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Build and push (linux/amd64, linux/arm64)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
