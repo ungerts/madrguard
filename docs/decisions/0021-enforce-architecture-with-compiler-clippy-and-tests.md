@@ -65,6 +65,9 @@ A module and its own submodules do not count as a cycle.
 * Four existing cycles are permitted: `config` ↔ `rules`, `formats` ↔ `model`,
   `formats` ↔ `links`, and `formats` → `links` → `model` → `formats`. New
   cycles of any length are forbidden.
+* Only one module names each parser crate, and it does not pass the types of the
+  crate on: `formats::madr::parser` for `pulldown-cmark`, `formats::yaml` for
+  `saphyr-parser` ([issue #54](https://github.com/ungerts/madrguard/issues/54)).
 
 What counts as a dependency:
 

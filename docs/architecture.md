@@ -156,8 +156,8 @@ parsers can be replaced without breaking callers.
 names the authoritative source for each kind of rule and defines what counts as
 an architecture change. Dependencies and forbidden APIs are checked
 automatically, as described here, and so are the
-[module rules of the core](#module-rules). Not checked, and left to review, is
-the rule that parser types stay out of public APIs.
+[module rules of the core](#module-rules), among them the rule that parser types
+stay out of public APIs.
 `bash .github/scripts/check-architecture.sh` runs all these checks. CI runs it
 as the job "Architecture", which must pass before a merge into `main`.
 
@@ -212,9 +212,9 @@ The test `crates/madrguard-cli/tests/module_rules.rs` contains the
 [module rules](#module-rules) and runs with `cargo test --workspace`:
 
 * `RULES` lists the modules with permitted dependencies, the module whose
-  submodules are separate, and the permitted cycles. A violation, a rule without
-  effect, a permitted cycle that no longer exists and a difference to the tables
-  below fail.
+  submodules are separate, the permitted cycles, and the parser crates with the
+  module that may name each. A violation, a rule without effect, a permitted
+  cycle that no longer exists and a difference to the tables below fail.
 * The test reads the source as tokens. Every path in production code counts,
   also in macro calls and attributes, not only `use`. A path through a re-export
   counts for the module that it names and for the one that defines the item;
@@ -227,6 +227,28 @@ The test `crates/madrguard-cli/tests/module_rules.rs` contains the
 * Left to review is what the source does not show as a path: types that are used
   without being named, such as the result of a method call, and code that
   procedural macros generate.
+
+The same test keeps the parser crates replaceable
+([ADR 0003](decisions/0003-separate-core-from-platform-io.md)):
+
+* Only its parser module names a parser crate, whether in `use`, under another
+  name, through a re-export or as a full path. Submodules do not count as the
+  module. A parser module that does not use its crate fails.
+* In the parser module, an item that is visible beyond the parent module
+  (`pub`, `pub(crate)`) must not name a type of the crate, except in the body of
+  a function. Private fields count too, because an error can return them as its
+  `source`. Type aliases and associated types of the crate's types are forbidden
+  with any visibility, because they would hide the crate.
+* An `impl` may name a type of the crate in its head only if it is for a struct or
+  an enum of the same module. Such a type must stay internal; whether it does is
+  left to review.
+* A manifest must not rename a parser crate.
+* Also left to review are items inside the body of a function, and values whose
+  type is not named, such as a parser error as `Box<dyn Error>`.
+* Which crates of the workspace may depend on a parser crate is not checked here,
+  but by `RULES` in `dependencies.rs`. The compiler does not help: its lint
+  `exported_private_dependencies` needs dependencies marked as private, which
+  stable Rust does not support.
 
 Where facts about files and links come from is each host's business. The CLI
 answers from the local disk and, if asked, the network; a JavaScript host
@@ -751,6 +773,13 @@ New cycles of any length are forbidden. These four are permitted:
 | `formats` → `model` → `formats` | Parsers fill the model, the model names its `InputFormat` |
 | `formats` → `links` → `formats` | Parsers collect links, link classification uses `InputFormat` |
 | `formats` → `links` → `model` → `formats` | `links` also creates the references of the model |
+
+Each parser crate is known to one module, which does not pass its types on:
+
+| Parser crate | May be named |
+|---|---|
+| `pulldown_cmark` | only in `formats::madr::parser` |
+| `saphyr_parser` | only in `formats::yaml` |
 
 ## CLI adapter
 
