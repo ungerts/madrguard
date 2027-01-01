@@ -26,7 +26,10 @@ mention it in your report.
    program. If the issue states something about today's behavior that is not true,
    stop and report it.
 3. Implement the smallest change that meets the acceptance criteria. Update docs
-   and changelog in the same commit.
+   and changelog in the same commit. The task names a guideline for the size in
+   added lines, tests and docs included. If it is clearly not enough, look for a
+   simpler solution first. If the change would need more than twice as much, stop
+   and report the options. Never save on the proof in step 4 to keep the size.
 4. Write the tests that prove the result. Show at once that they fail without the
    change, before the comparison in step 5.
 5. Compare the old and new program: findings that appear, findings that disappear,
@@ -53,10 +56,11 @@ change of behavior the issue does not name.
 Unrelated bugs: do not fix them. Report each with a minimal reproduction, whether
 it affects ordinary or only constructed input, and whether it is new or old.
 
-Report briefly: branch and commit; solution and reasons; each acceptance criterion
-as met or not; checks passed, failed and not run; changed tests with reasons;
-differences from the issue; what must be confirmed; unrelated bugs; whether
-AGENTS.md needs a change. Put the evidence, such as the cases before and after,
+Report briefly: branch and commit; added lines compared with the guideline, and
+the reason if there are clearly more; solution and reasons; each acceptance
+criterion as met or not; checks passed, failed and not run; changed tests with
+reasons; differences from the issue; what must be confirmed; unrelated bugs;
+whether AGENTS.md needs a change. Put the evidence, such as the cases before and after,
 into the details file named in the task.
 
 Working rules:
