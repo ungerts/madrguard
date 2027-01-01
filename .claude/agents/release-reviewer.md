@@ -27,7 +27,9 @@ can belong to a version that was never published.
 1. Build the last release and the commit named in the task, each with its own
    target directory: a shared one can silently reuse the wrong program. Compare
    them on realistic projects: new and lost findings, exit codes in both
-   directions, all formats, --fix, --output, stdin, several paths.
+   directions, all formats, --fix, --output, stdin, several paths. Start with
+   scripts/compare-versions.py --ignore-version (CONTRIBUTING.md, "Comparing two
+   versions"), with real ADRs in --adrs and cases for the changelog entries in --cases.
 2. Check every unreleased changelog entry with both programs. Look for entries
    that contradict each other, for visible changes that are missing, and for
    missing advice where users must act. Check every change of commands, options,

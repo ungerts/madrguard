@@ -1,0 +1,146 @@
+# Invocations that scripts/compare-versions.py runs with both programs.
+#
+# [directory]   A directory next to this file. Each of the following invocations
+#               runs in an unchanged copy of it, as the root of a Git repository.
+# other lines   The arguments of madrguard, quoted as in a shell. `< file` at the
+#               end passes a file as stdin; without it, stdin is empty.
+#
+# For the cases of a single change, write a file like this into a directory of its
+# own and pass that with --cases. An example:
+#
+#     my-cases/cases.txt               [links]
+#                                      check adr --format json
+#                                      check - --stdin-filename adr/0002-x.md < draft.md
+#     my-cases/links/draft.md
+#     my-cases/links/adr/0001-x.md
+#
+# Arguments must not be absolute paths or contain `..`, except that of --stdin-filename.
+# Not possible: the language server, and access to the network; with `network = true` in
+# a TOML file, pass --no-check-links. The result must not depend on the current date:
+# choose review dates far in the future, or pass --today.
+
+[project]
+# All formats, with findings of all severities.
+check docs/decisions
+check docs/decisions --format human --verbose
+check docs/decisions --format json
+check docs/decisions --format github-actions
+check docs/decisions --format errorformat
+check docs/decisions --format sarif
+check docs/decisions --format gitlab
+check docs/decisions --today 2024-04-30 --select MG207
+# A document without findings.
+check docs/decisions/0001-use-postgresql.md
+check docs/decisions/0001-use-postgresql.md --verbose
+check docs/decisions/0001-use-postgresql.md --format json
+check docs/decisions/0001-use-postgresql.md --format sarif
+check docs/decisions/0001-use-postgresql.md --format gitlab
+check docs/decisions/0001-use-postgresql.md --quiet
+# Severities, exit codes and selection.
+check docs/decisions --quiet
+check docs/decisions --quiet --verbose
+check docs/decisions --fail-on error --select MG4
+check docs/decisions --fail-on warning --select MG4
+check docs/decisions --fail-on info --select MG4
+check docs/decisions --fail-on error --select MG204
+check docs/decisions --fail-on info --select MG204
+check docs/decisions --select MG1,front-matter-syntax --ignore MG113
+check docs/decisions --select MG999
+check docs/decisions --select MG401 --ignore MG401
+check docs/decisions --select MG305
+check docs/decisions/0001-use-postgresql.md --select MG503
+# Several paths, with spaces and characters outside ASCII.
+check docs/decisions 'more decisions'
+check 'more decisions' docs/decisions --format gitlab
+check 'docs/decisions/0006 größe.md' docs/decisions/0008-crlf.md docs/decisions/0008-no-line-end.md
+check docs/decisions docs/decisions/0002-structure.md --format errorformat
+check .
+check 'docs\decisions'
+check docs/decisions missing
+# Files that are not valid UTF-8, no ADRs, other files.
+check not-utf-8
+check not-utf-8 --format json
+check not-utf-8 --format sarif
+check not-utf-8 --fix
+check no-adrs
+check no-adrs --allow-empty
+check no-adrs --allow-empty --format json
+check no-adrs/notes.txt
+# Fixes.
+check docs/decisions --fix
+check docs/decisions --fix --format json
+check docs/decisions 'more decisions' --fix --quiet --select MG4
+check 'more decisions' --fix --output fixed.json --format json
+# Reports in files.
+check docs/decisions --output report.json --format json
+check docs/decisions --output 'neuer bericht ü.txt'
+check docs/decisions --output report.txt
+check docs/decisions --output report.txt --force
+check docs/decisions --output - --format errorformat
+check docs/decisions --output missing/report.txt
+check docs/decisions --output docs/decisions/0001-use-postgresql.md --force
+check docs/decisions --force
+# Stdin.
+check - < draft.md
+check - --verbose < draft.md
+check - --format json < docs/decisions/0008-crlf.md
+check - --stdin-filename docs/decisions/0011-draft.md --format sarif < draft.md
+check - --root . --stdin-filename ../outside.md < draft.md
+check - --fix < draft.md
+check - docs/decisions < draft.md
+check - < not-utf-8/0001-latin-1.md
+check -
+# Other commands, and invalid invocations.
+--version
+--help
+check --help
+check -h
+rules
+rules MG3 missing-title
+rules MG9
+rules --format json
+rules --format markdown
+explain MG108
+explain missing-justification
+explain MG999
+check
+check docs/decisions --unknown
+check docs/decisions --format unknown
+
+[yadr]
+check decisions
+check decisions --verbose
+check decisions --format json
+check decisions --format sarif
+check decisions --format gitlab
+check decisions --fix
+check decisions/0001-use-postgresql.yaml
+check - --stdin-filename decisions/0006-draft.yaml < decisions/0002-findings.yaml
+
+[settings]
+check adr
+check adr --verbose
+check adr --format json --fail-on warning
+check adr --fix
+check adr --select MG113
+check adr --config other.toml
+check adr --config missing.toml
+check adr --config unknown-key.toml
+check adr --config unknown-rule.toml
+check adr --config wrong-type.toml
+check adr --config out-of-range.toml
+check adr --config bad-pattern.toml
+check adr --config no-toml.toml
+check adr --config not-utf-8.toml
+
+[projects]
+check a
+check a b
+check a b --config both.toml --root .
+check a --root b
+check b --root b --format json
+check . --fix
+
+[network-off]
+check adr --no-check-links
+check adr --no-check-links --select MG305

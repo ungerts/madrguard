@@ -38,6 +38,41 @@ machine:
 cargo test --release -p madrguard-lsp --test protocol -- --ignored --nocapture large_project
 ```
 
+## Comparing two versions
+
+`scripts/compare-versions.py` runs two programs on the same inputs and reports every
+difference in exit code, stdout, stderr and files. Use it before you finish a change
+that can affect the CLI, also a refactoring, and before a release: every changed
+finding must be in the changelog
+([ADR 0025](docs/decisions/0025-judge-changes-by-quality-goals.md)). It needs Python
+3.9 or later and takes about a minute. Build each program with its own target
+directory; the old one, for example, in a worktree of `main`:
+
+```shell
+CARGO_TARGET_DIR=target/new cargo build -p madrguard-cli
+python scripts/compare-versions.py <old program> target/new/debug/madrguard
+python scripts/compare-versions.py <old program> <new program> --cases my-cases --adrs ../shop/docs/decisions
+```
+
+* The fixed invocations in `scripts/compare-versions/cases.txt` do not know your
+  change. Add some for it in a directory of your own with `--cases`; the comments in
+  that file show its form. Extend the fixed ones only with what matters for later
+  changes as well.
+* The findings and fixes in `docs/decisions` are always compared, those in other real
+  ADRs with `--adrs`. The script downloads nothing. Pass the directory with the ADRs,
+  not a whole project: every file in it is copied several times.
+* Exit code 0 means no differences, 1 differences, and 2 that the comparison is not
+  complete, for example because a program crashed. Two programs with the same content
+  are an error, because usually the wrong one was built.
+* Two releases differ in every output that contains the version, such as SARIF.
+  `--ignore-version` leaves this out, but then also does not notice a new program that
+  still prints the old version.
+
+The script shows differences, not which behavior is right, and does not replace tests.
+It does not cover the language server, the web service, the WebAssembly package,
+checks of external links, output to a terminal, symbolic links, and file names that are
+not valid UTF-8.
+
 ## Adding a rule
 
 1. **Pick an ID** in the category range (MG1xx structure, MG2xx metadata,

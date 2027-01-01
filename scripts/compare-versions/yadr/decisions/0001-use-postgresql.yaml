@@ -1,0 +1,23 @@
+title: Use PostgreSQL
+metadata:
+  status: accepted
+  date: "2024-05-01"
+  decision-makers: Alice
+context-and-problem-statement: Orders must survive a restart. Which database should we use?
+decision-drivers:
+  - durability
+considered-options:
+  - &postgresql PostgreSQL
+  - &mongodb MongoDB
+decision-outcome:
+  chosen-option:
+    link: *postgresql
+    justification: the team knows it well
+  consequences:
+    positive: [fast]
+    negative: []
+    neutral: []
+pros-and-cons-of-the-options:
+  postgresql:
+    pros: [mature]
+    cons: []

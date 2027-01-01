@@ -83,7 +83,7 @@ State of 2026-12-31. An open issue is named where a check is missing.
 | Load on the web service | In part: tests in `crates/madrguard-server/tests/service.rs` cover the limits for patterns and globs from both sides, and the timeout of a request whose body never arrives. No test measures the memory of a request. Known to be missed: [#112](https://github.com/ungerts/madrguard/issues/112) |
 | Security | Clippy with the `clippy.toml` of each crate, and the tests `forbidden_apis` and `dependencies` ([ADR 0021](0021-enforce-architecture-with-compiler-clippy-and-tests.md)) |
 | Robustness | The test in `crates/madrguard-core/src/engine/hostile_input.rs`, tests of the web service with hostile documents, and CLI tests of `--fix`, all with chosen inputs. Not yet: fuzzing ([#47](https://github.com/ungerts/madrguard/issues/47)) |
-| Stable results | Review only: old and new program are compared by hand. A script is planned ([#130](https://github.com/ungerts/madrguard/issues/130)) |
+| Stable results | By hand: `scripts/compare-versions.py` compares the old and the new program; review compares the differences with the changelog ([#130](https://github.com/ungerts/madrguard/issues/130)) |
 
 ## Pros and Cons of the Options
 
