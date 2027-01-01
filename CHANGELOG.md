@@ -7,31 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.6.0] - 2027-01-01
+
+This version reports skipped checks more honestly, reads globs and `.gitignore` more
+like Git does, and defines the supported Rust API. **A CI run that passed before can
+fail** in these cases, which "Changed" describes:
+
+- A YADR document has a `review-date` or `last-reviewed` that is not a date (MG206).
+- You select only a few rules, and none of them can judge the files (exit code 2).
+- A glob or a `.gitignore` file contains a class such as `[!a]` or `[[:digit:]]`.
+
+Rust programs that use `madrguard-core` may have to be adapted.
+
 ### Added
 
-- The release notes say if the tests on macOS failed, were cancelled or were not
-  finished when the version was published, with a link to the workflow run.
 - The release archives contain `THIRD-PARTY-LICENSES.txt` with the license texts of
   the software in the programs and the copyright notices from its sources. The
   container images contain it as well, together with `LICENSE`, in `/licenses`.
 - Documentation: [Stability of the command line](https://github.com/ungerts/madrguard/blob/main/docs/cli-stability.md#retiring-a-rule)
   says how a rule will be renamed or retired: with a deprecation first. No rule is
   affected yet.
+- The release notes say if the tests on macOS failed, were cancelled or were not
+  finished when the version was published, with a link to the workflow run.
 
 ### Changed
 
 - MG206 now also checks YADR documents and reports `review-date` and `last-reviewed`
   in `metadata` if they are not dates in the form `YYYY-MM-DD`, with the same warning
-  as in MADR documents. Before, the review was never announced, and only a skipped
-  check of MG207 pointed that out. **This can make a CI run fail that passed
-  before.** Correct the date, or ignore MG206. An alias (`*name`) does not count as a
-  date. If `metadata.fields` requires a date for the same field, MG209 reports the
-  value as well, as in MADR documents. `date` remains any text in YADR documents, as in the YADR schema. If the
-  `metadata` of a YADR document cannot be read, reports contain a skipped check of
-  MG206, and a run with only `--select MG206` ends with exit code 2 instead of 0.
-  No finding disappears, and results for MADR documents are unchanged. The summary,
-  description and formats of MG206 in `madrguard rules`, `explain` and SARIF reports
-  say so.
+  as in MADR documents. **This can make a CI run fail that passed before.** Correct
+  the date, or ignore MG206. Before, the review was never announced, and only a
+  skipped check of MG207 pointed that out.
+  - An alias (`*name`) does not count as a date. `date` remains any text in YADR
+    documents, as in the YADR schema.
+  - If `metadata.fields` requires a date for the same field, MG209 reports the value as
+    well, as in MADR documents.
+  - If the `metadata` of a YADR document cannot be read, reports contain a skipped check
+    of MG206, and a run with only `--select MG206` ends with exit code 2 instead of 0.
+  - No finding disappears, and results for MADR documents are unchanged. The summary,
+    description and formats of MG206 in `madrguard rules`, `explain` and SARIF reports
+    say so.
 - A rule that finds nothing to judge, such as MG201 without front matter or MG401
   without a bullet list, no longer counts as a performed check. **`check` can
   therefore end with exit code 2 instead of 0 if only a few rules are selected**:
@@ -45,24 +59,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If the front matter of a MADR document has no closing line or is invalid YAML,
   the rules that need its content are now reported as skipped checks: MG202 and MG205
   to MG207, and without a closing line also MG203 and MG204. Before, they passed
-  silently. MG201 still reports the reason. MG207 is also skipped if the front
-  matter, or `metadata` of a YADR document, is not a mapping. The entries appear in `skipped` of the JSON report,
-  in SARIF reports, in the number of skipped checks in the summary, and in the
-  results of the web service and the WebAssembly bindings, also with the default
-  rules. A run that selects only such rules, for example `--select MG207`, can end
-  with exit code 2 instead of 0. The descriptions of MG206, MG207, MG601 and
-  MG602 are adapted.
+  silently. MG201 still reports the reason. **A run that selects only such rules, for
+  example `--select MG207`, can end with exit code 2 instead of 0.** Also select MG201
+  to see the reason, and correct the front matter.
+  - MG207 is also skipped if the front matter, or `metadata` of a YADR document, is not
+    a mapping.
+  - The entries appear in `skipped` of the JSON report, in SARIF reports, in the number
+    of skipped checks in the summary, and in the results of the web service and the
+    WebAssembly bindings, also with the default rules.
+  - The descriptions of MG206, MG207, MG601 and MG602 are adapted.
 - Classes in globs never match `/` now, neither negated ones such as `[!a]` nor
   those that contain it, such as `[/x]`: `docs/adr[!a]0001-x.md` no longer matches
-  `docs/adr/0001-x.md`. Classes such as `[[:digit:]]` are supported; `[[:digit:]`
-  without the second `]` is invalid. This applies to all globs of the configuration.
-  Check it if it contains such classes, because other files may be checked than
-  before.
+  `docs/adr/0001-x.md`. Classes such as `[[:digit:]]` are supported. This applies to all
+  globs of the configuration. **If a glob contains a class, other files may be checked
+  than before, and `check` can end with exit code 2**: because no file is left, or
+  because the class is invalid, such as `[[:digit:]` without the second `]`.
 - `.gitignore` files are read more like Git does, so a directory walk can check other
-  files than before. The change of classes applies here as well. Lines behind text
-  that is not valid UTF-8 or behind a single `!` are no longer lost, a tab at the end
-  of a line belongs to the pattern, and `.git/info/exclude` also applies in linked
-  worktrees.
+  files than before. The change of classes applies here as well: **a line such as
+  `[[:digit:]]*`, which had no effect before, now excludes all files that begin with a
+  digit, and `check` ends with exit code 2 if no file is left.** Lines behind text that is
+  not valid UTF-8 or behind a single `!` are no longer lost, a tab at the end of a line
+  belongs to the pattern, and `.git/info/exclude` also applies in linked worktrees.
 - **Breaking for Rust programs that use `madrguard-core`**; the programs, their output
   and the WebAssembly bindings do not change. The crate documentation now lists the
   supported API, and everything else is internal:
@@ -96,7 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MG114 reports an alias whose anchor is defined only in an earlier YAML document of
   the same file as invalid YAML. Before, it reported only that the file contains
-  more than one document.
+  more than one document. Such a file is not analyzed further: findings of other rules
+  about its first document are replaced by skipped checks. If MG114 is not selected, a
+  run can therefore end with exit code 2 instead of 1.
 
 ## [0.5.1] - 2026-12-31
 
@@ -570,6 +589,7 @@ affect the most users. The entries below contain the details.
 - A check that finds no Markdown file exits with code 2; `--allow-empty`
   accepts an empty file set.
 
+[0.6.0]: https://github.com/ungerts/madrguard/releases/tag/v0.6.0
 [0.5.1]: https://github.com/ungerts/madrguard/releases/tag/v0.5.1
 [0.5.0]: https://github.com/ungerts/madrguard/releases/tag/v0.5.0
 [0.3.0]: https://github.com/ungerts/madrguard/releases/tag/v0.3.0
