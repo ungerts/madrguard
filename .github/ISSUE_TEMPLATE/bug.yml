@@ -1,0 +1,44 @@
+name: Bug
+description: madrguard does something wrong, for example reports a wrong finding or misses one.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Report a security problem [privately](https://github.com/ungerts/madrguard/security/advisories/new) instead; [SECURITY.md](https://github.com/ungerts/madrguard/blob/main/SECURITY.md) says what counts as one.
+  - type: input
+    id: version
+    attributes:
+      label: Version and operating system
+      description: The output of `madrguard --version`, or the commit or container image.
+      placeholder: madrguard 0.x.y, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The complete command. For the language server or the web service, what you did in the editor or the request.
+      placeholder: madrguard check docs/decisions
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Input
+      description: The smallest ADR that shows the problem, and `madrguard.toml` if you use one. For the web service, its configuration without secrets. Put each into a code block, and leave out confidential content. Write "none" if the problem needs no input.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: The output and, if it matters, the exit code. Is there a workaround?
+    validations:
+      required: true

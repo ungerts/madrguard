@@ -29,8 +29,10 @@ error shows only during the release.
 ## 2. Pull request
 
 One commit for each issue. Push the branch and open the pull request with
-`Closes #<n>`. The text says what changes for users, which checks ran where and
-with what result, what did not run, and why `AGENTS.md` changes or not.
+`Closes #<n>`. Write the text with the parts of `.github/pull_request_template.md`,
+without its comments, and pass it with `--body-file`; `gh` does not fill in the
+template then. Give the pull request the label `architecture-change` where "Issues
+and pull requests" in `CONTRIBUTING.md` demands it.
 
 Start at the same time:
 

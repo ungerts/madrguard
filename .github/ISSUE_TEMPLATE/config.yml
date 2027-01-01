@@ -1,0 +1,6 @@
+# `gh` and coding agents create issues without a form.
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/ungerts/madrguard/security/advisories/new
+    about: Report it privately. Please do not open a public issue.

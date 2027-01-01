@@ -37,17 +37,14 @@ numbers.
 
 ## 4. Write
 
-In English, with these sections; leave out those without content:
+In English. The forms in `.github/ISSUE_TEMPLATE` are the source for the sections:
+`bug.yml` for a bug, `change.yml` for everything else. `gh` does not apply them, so
+read the form and write each `label` as a heading (`##`), with what its `description`
+asks for. Fill in the fields with `required: true`; leave out others without content.
 
-| Section | Content |
-|---|---|
-| Objective | One sentence: what is true afterwards |
-| Current problem | What happens and to whom, a small reproduction, how ordinary the case is, a workaround |
-| Scope | In scope, out of scope |
-| Technical requirements | MUST, SHOULD; no solution that is not decided |
-| Compatibility | Visible changes, judged by `docs/cli-stability.md` |
-| Acceptance criteria | Checkboxes that a test or command can answer |
-| Dependencies | Blocking and related issues |
+For a bug, also say how ordinary the case is. Add "Scope and requirements",
+"Architectural impact" and "Acceptance criteria" from `change.yml` as far as you know
+them. Do not prescribe a solution that is not decided.
 
 If a decision is missing, write the question and the options into the issue and
 add the label `needs-decision`. Do not answer it yourself.
@@ -57,8 +54,9 @@ Title: imperative, about the result, without the name of a function.
 ## 5. Create and check
 
 Use the existing labels (`gh label list`): one for the type, one
-`priority:P…`, one `area:…`. The table in `CONTRIBUTING.md` determines the
-milestone. The maintainer can change both.
+`priority:P…`, one `area:…`, and `architecture-change` where "Issues and pull
+requests" in `CONTRIBUTING.md` demands it. The table in "Findings outside the
+current task" there determines the milestone. The maintainer can change both.
 
 Write the text to a temporary file and pass it with `--body-file`, so that the
 shell does not change it. Read the created issue once, and add links in related
