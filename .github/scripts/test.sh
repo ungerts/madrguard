@@ -310,7 +310,7 @@ changes() { # <what>
 exists() { jq -e --arg name "$1" 'any(.assets[]; .name == $name)' < release.json > /dev/null; }
 case "$*" in
   "api repos/o/r/releases/tags/v1.2.3") cat release.json ;;
-  "api repos/o/r/commits/tags/v1.2.3 --jq .sha") echo abc ;;
+  "api repos/o/r/commits/refs/tags/v1.2.3 --jq .sha") echo abc ;;
   "api repos/o/r/contents?ref=abc --jq .[].name") cat root ;;
   "api -X DELETE https://assets/"*)
     changes "delete ${4##*/}" || exit 1

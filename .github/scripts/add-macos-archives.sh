@@ -150,7 +150,8 @@ plan() {
     echo "::notice::$tag has all macOS archives; only its checksums or notes are left to correct"
   else
     echo "::notice::$tag lacks ${missing[*]}"
-    revision=$(gh api "repos/$GH_REPO/commits/tags/$tag" --jq .sha)
+    # With `tags/<tag>`, GitHub finds no commit for annotated tags, as releases have them.
+    revision=$(gh api "repos/$GH_REPO/commits/refs/tags/$tag" --jq .sha)
     gh api "repos/$GH_REPO/contents?ref=$revision" --jq '.[].name' > "$work/files"
     grep -qFx licenses "$work/files" \
       || fail "$tag is too old: archives of its time have no THIRD-PARTY-LICENSES.txt, and it cannot be generated"
