@@ -27,20 +27,23 @@ fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
         return sink.not_applicable();
     };
     if chosen.justification.is_none() {
-        sink.report(
-            ctx.finding(chosen.statement.span, format!("the chosen option `{}` has no justification", chosen.title.value))
-                .help(ctx.for_format(
-                    "add the reason to the statement: `Chosen option: \"<option>\", because <justification>`",
-                    "add a `justification` to `chosen-option`",
-                ))
-                .explanation("Justifications are recognized by rationale keywords such as `because`; this is a heuristic, not a judgement of the reason."),
-        );
+        let mut finding = ctx
+            .finding(chosen.statement.span, format!("the chosen option `{}` has no justification", chosen.title.value))
+            .help(ctx.for_format(
+                "add the reason to the statement: `Chosen option: \"<option>\", because <justification>`",
+                "add a `justification` to `chosen-option`",
+            ));
+        // YADR has a key for the justification, so nothing is guessed there.
+        if ctx.markdown().is_some() {
+            finding = finding.explanation("Justifications are recognized by rationale keywords such as `because`; this is a heuristic, not a judgement of the reason.");
+        }
+        sink.report(finding);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::rules::testing::{VALID_MADR, run};
+    use crate::rules::testing::{VALID_MADR, VALID_YADR, run, run_yadr};
 
     fn outcome(statement: &str) -> String {
         format!("# T\n\n## Decision Outcome\n\n{statement}\n")
@@ -88,6 +91,27 @@ mod tests {
         assert_eq!(
             run("MG108", &outcome("Chosen option: \"Use X as Y\".")).len(),
             1
+        );
+    }
+
+    #[test]
+    fn only_madr_findings_explain_the_keywords() {
+        let madr = run("MG108", &outcome("Chosen option: \"X\"."));
+        assert_eq!(madr.len(), 1);
+        assert_eq!(
+            madr[0].explanation.as_deref(),
+            Some(
+                "Justifications are recognized by rationale keywords such as `because`; this is a heuristic, not a judgement of the reason."
+            )
+        );
+
+        let text = VALID_YADR.replace("    justification: the team knows it well\n", "");
+        let yadr = run_yadr("MG108", &text);
+        assert_eq!(yadr.len(), 1);
+        assert_eq!(yadr[0].explanation, None);
+        assert_eq!(
+            yadr[0].help.as_deref(),
+            Some("add a `justification` to `chosen-option`")
         );
     }
 
