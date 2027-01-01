@@ -45,13 +45,15 @@ pull requests. An issue without a form is possible. Report security problems as
 described in [SECURITY.md](SECURITY.md).
 
 Say "No architectural impact" if there is none. Otherwise, link the ADR or give the
-reason why none is needed.
+reason why none is needed. An issue can say "Not known"; that is clarified before the
+implementation, and a pull request no longer says so.
 [ADR 0021](docs/decisions/0021-enforce-architecture-with-compiler-clippy-and-tests.md#changes-and-exceptions)
 defines what an architecture change is. Such an issue and its pull request get the label
-`architecture-change`, so that the maintainer finds them in planning and review.
+`architecture-change`, so that the maintainer finds them in planning and review. A new
+third-party dependency needs a justification, but not the label.
 
 A pull request names the evidence for its kind of change. What a rule, a setting, a fix,
-the command line or a dependency needs is in the sections below. In addition:
+the command line or a dependency needs is in the other sections. In addition:
 
 | Change | Evidence |
 |---|---|

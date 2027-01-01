@@ -26,7 +26,7 @@ body:
     id: input
     attributes:
       label: Input
-      description: The smallest ADR that shows the problem, and `madrguard.toml` if you use one. Put each into a code block, and leave out confidential content.
+      description: The smallest ADR that shows the problem, and `madrguard.toml` if you use one. For the web service, its configuration without secrets. Put each into a code block, and leave out confidential content. Write "none" if the problem needs no input.
     validations:
       required: true
   - type: textarea

@@ -6,7 +6,7 @@ Closes #
 
 ## Architectural impact
 
-<!-- "No architectural impact", or what changes, with a link to the ADR or the reason why none is needed. ADR 0021, "Changes and exceptions", defines an architecture change. Justify each new dependency. -->
+<!-- "No architectural impact", or what changes, with a link to the ADR or the reason why none is needed. ADR 0021, "Changes and exceptions", defines an architecture change. Justify each new dependency. Name each exception to an architecture rule and the approval of the maintainer. -->
 
 ## Checks
 
