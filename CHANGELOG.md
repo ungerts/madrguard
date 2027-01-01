@@ -43,13 +43,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the default rules. If you get exit code 2, also select a rule that can judge
   the files, or check the whole directory.
 - If the front matter of a MADR document has no closing line or is invalid YAML,
-  the rules that need its content are now reported as skipped checks: MG202, MG205
-  and MG206, and without a closing line also MG203 and MG204. Before, they passed
-  silently. MG201 still reports the reason. The entries appear in `skipped` of the
-  JSON report, in SARIF reports, in the number of skipped checks in the summary, and in the
+  the rules that need its content are now reported as skipped checks: MG202 and MG205
+  to MG207, and without a closing line also MG203 and MG204. Before, they passed
+  silently. MG201 still reports the reason. MG207 is also skipped if `metadata` of a
+  YADR document is not a mapping. The entries appear in `skipped` of the JSON report,
+  in SARIF reports, in the number of skipped checks in the summary, and in the
   results of the web service and the WebAssembly bindings, also with the default
-  rules. A run that selects only such rules ends with exit code 2 instead of 0.
-  The descriptions of MG206 and MG602 are adapted.
+  rules. A run that selects only such rules, for example `--select MG207`, can end
+  with exit code 2 instead of 0. The descriptions of MG206, MG207 and MG602 are
+  adapted.
 - Classes in globs never match `/` now, neither negated ones such as `[!a]` nor
   those that contain it, such as `[/x]`: `docs/adr[!a]0001-x.md` no longer matches
   `docs/adr/0001-x.md`. Classes such as `[[:digit:]]` are supported; `[[:digit:]`

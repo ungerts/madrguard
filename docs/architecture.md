@@ -554,7 +554,7 @@ applicable does not hide that every applicable one was skipped
 ([ADR 0022](decisions/0022-fail-when-every-applicable-check-was-skipped.md)).
 An element that a rule leaves to another rule, such as an empty value, does not
 count as judged. Unknown is not absent: if the front matter of a MADR document
-has no end or is invalid YAML, MG202 to MG206 record a skipped check as far as
+has no end or is invalid YAML, MG202 to MG207 record a skipped check as far as
 they need its content. The table in
 `crates/madrguard-core/src/engine/nothing_to_judge.rs` states the boundary for
 every registered rule; its test fails if a rule has no entry.

@@ -904,7 +904,7 @@ Decisions should be reviewed when their review date is reached.
 * Formats: any (format-independent)
 * Fixable: no
 
-Reports decisions whose `review-date` (`YYYY-MM-DD`, in the front matter or in the YADR `metadata`) is today or in the past, unless `last-reviewed` records a review on or after that date. To complete a review, set `last-reviewed` to the day of the review; to schedule another one, also move `review-date`. Both keys are optional madrguard extensions of the MADR and YADR metadata; decisions without `review-date` are never reported. Decisions whose status starts with `rejected`, `deprecated` or `superseded` need no review and are ignored. The current date is supplied by the caller: the command line uses the current UTC date or `--today`. If it is unknown, or if one of the two values is not a date, the check is skipped.
+Reports decisions whose `review-date` (`YYYY-MM-DD`, in the front matter or in the YADR `metadata`) is today or in the past, unless `last-reviewed` records a review on or after that date. To complete a review, set `last-reviewed` to the day of the review; to schedule another one, also move `review-date`. Both keys are optional madrguard extensions of the MADR and YADR metadata; decisions without `review-date` are never reported. Decisions whose status starts with `rejected`, `deprecated` or `superseded` need no review and are ignored. The current date is supplied by the caller: the command line uses the current UTC date or `--today`. If it is unknown, if the metadata cannot be read, or if one of the two values is not a date, the check is skipped.
 
 **Why:** Decisions rest on assumptions that change. A review date only helps if somebody is reminded of it.
 

@@ -1,3 +1,4 @@
+use super::{MetadataBlock, metadata_block, skip_unreadable};
 use crate::date::CalendarDate;
 use crate::diagnostics::Severity;
 use crate::rules::{Category, Check, DocumentContext, Formats, Needs, Rule, RuleMeta, Sink};
@@ -11,7 +12,7 @@ pub(crate) const RULE: Rule = Rule {
         default_severity: Severity::Info,
         formats: Formats::Any,
         summary: "Decisions should be reviewed when their review date is reached",
-        description: "Reports decisions whose `review-date` (`YYYY-MM-DD`, in the front matter or in the YADR `metadata`) is today or in the past, unless `last-reviewed` records a review on or after that date. To complete a review, set `last-reviewed` to the day of the review; to schedule another one, also move `review-date`. Both keys are optional madrguard extensions of the MADR and YADR metadata; decisions without `review-date` are never reported. Decisions whose status starts with `rejected`, `deprecated` or `superseded` need no review and are ignored. The current date is supplied by the caller: the command line uses the current UTC date or `--today`. If it is unknown, or if one of the two values is not a date, the check is skipped.",
+        description: "Reports decisions whose `review-date` (`YYYY-MM-DD`, in the front matter or in the YADR `metadata`) is today or in the past, unless `last-reviewed` records a review on or after that date. To complete a review, set `last-reviewed` to the day of the review; to schedule another one, also move `review-date`. Both keys are optional madrguard extensions of the MADR and YADR metadata; decisions without `review-date` are never reported. Decisions whose status starts with `rejected`, `deprecated` or `superseded` need no review and are ignored. The current date is supplied by the caller: the command line uses the current UTC date or `--today`. If it is unknown, if the metadata cannot be read, or if one of the two values is not a date, the check is skipped.",
         rationale: "Decisions rest on assumptions that change. A review date only helps if somebody is reminded of it.",
         valid_example: "---\nstatus: accepted\nreview-date: 2024-05-01\nlast-reviewed: 2024-05-03\n---",
         invalid_example: "---\nstatus: accepted\nreview-date: 2024-05-01\n---",
@@ -30,7 +31,11 @@ const CLOSED: &[&str] = &["rejected", "deprecated", "superseded"];
 fn check(ctx: &DocumentContext<'_>, sink: &mut Sink) {
     let metadata = &ctx.adr().metadata;
     let Some(review) = &metadata.review_date else {
-        return sink.not_applicable();
+        // Unreadable metadata can contain a review date.
+        return match metadata_block(ctx) {
+            MetadataBlock::Unreadable => skip_unreadable(ctx.path(), sink),
+            MetadataBlock::Known(..) => sink.not_applicable(),
+        };
     };
     if metadata
         .status
@@ -160,6 +165,25 @@ mod tests {
                 report.diagnostics.is_empty() && report.skipped.is_empty(),
                 "{text}"
             );
+        }
+    }
+
+    #[test]
+    fn unreadable_metadata_is_skipped() {
+        let date = "review-date: 2025-06-01";
+        for (file, text) in [
+            ("0001-test.md", format!("---\n{date}\n\n# T\n")),
+            (
+                "0001-test.md",
+                format!("---\nstatus: [x\n{date}\n---\n\n# T\n"),
+            ),
+            ("0001-test.yaml", "title: T\nmetadata: text\n".to_owned()),
+        ] {
+            let report = run_on(Some("2026-01-01"), &format!("docs/adr/{file}"), &text);
+            assert!(report.diagnostics.is_empty(), "{text}");
+            assert_eq!(report.skipped.len(), 1, "{text}");
+            let reason = &report.skipped[0].reason;
+            assert_eq!(reason, "the metadata could not be read", "{text}");
         }
     }
 

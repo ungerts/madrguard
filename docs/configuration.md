@@ -89,8 +89,8 @@ The content of a YADR document that cannot be read is unknown. MG114 reports why
 and all other rules about the content of YADR documents are skipped for it:
 MG208 and MG209 only if they have fields to check, MG305 also while link checks
 are off. The values in front matter without an end or with invalid YAML are
-unknown too: MG201 reports why, and MG202, MG205, MG206, MG208 and MG209 are
-skipped, without an end also MG203 and MG204.
+unknown too: MG201 reports why, and MG202, MG205 to MG209 are skipped (MG208 and
+MG209 only if they have fields to check), without an end also MG203 and MG204.
 
 The first matching row determines the exit code of `check`:
 

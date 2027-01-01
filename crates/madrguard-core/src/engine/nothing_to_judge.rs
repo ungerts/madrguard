@@ -435,7 +435,7 @@ fn unreadable_front_matter_is_skipped() {
     let invalid = "---\nstatus: [\n---\n\n# T\n";
     for rule in REGISTRY {
         let expected = match rule.meta.id {
-            "MG202" | "MG205" | "MG206" => [Skipped, Skipped],
+            "MG202" | "MG205" | "MG206" | "MG207" => [Skipped, Skipped],
             // The lines of invalid YAML are known.
             "MG203" | "MG204" => [Skipped, Performed],
             "MG201" => [Performed, Performed],
