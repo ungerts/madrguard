@@ -91,7 +91,9 @@ and all other rules about the content of YADR documents are skipped for it:
 MG208 and MG209 only if they have fields to check, MG305 also while link checks
 are off. The values in front matter without an end or with invalid YAML are
 unknown too: MG201 reports why, and MG202, MG205 to MG209 are skipped (MG208 and
-MG209 only if they have fields to check), without an end also MG203 and MG204.
+MG209 only if they have fields to check), without an end also MG203 and MG204. If the
+front matter is valid YAML but not a mapping, MG206 reports that, and MG207 to MG209
+are skipped in the same way.
 
 The first matching row determines the exit code of `check`:
 
