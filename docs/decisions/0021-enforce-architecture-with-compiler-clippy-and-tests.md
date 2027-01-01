@@ -91,6 +91,21 @@ counted test modules as production code and accepted misspelled names.
   ADR of its own.
 * Only the maintainer decides on exceptions, before the merge. Coding agents
   never add one on their own.
+* Since 2027-01-01, a temporary exception for a single place, for example until a
+  library has corrected an error, is an entry in
+  `crates/madrguard-cli/tests/exceptions/list.toml` with rule, place, reason,
+  issue and review date. It is no architecture change; the discussion is in the
+  issue.
+* A permanent exception, or one for several places, changes the rule itself. It
+  needs an ADR that amends or supersedes the existing one. The four permitted
+  cycles above are permanent, so they are not in the list.
+* Test code may permanently use a forbidden API to prepare what a test needs, for
+  example a local server or a file. Each such place is named in the test
+  `forbidden_apis`.
+* An incomplete exception and one that is not needed fail in the architecture
+  checks. An expired one fails only in a workflow of its own after a push to
+  `main`, so that the date never holds back a pull request, a release or the
+  build of an old tag.
 * All changes, including release commits, go through pull requests. Nobody
   pushes to `main` directly.
 
@@ -122,7 +137,9 @@ counted test modules as production code and accepted misspelled names.
 | Module rules | Test `module_rules` |
 | Pull requests | Protection of `main` on GitHub |
 | Merges only with passed architecture checks | Protection of `main` on GitHub, which requires the check "Checks / Architecture" from `checks.yml` |
-| Merges only with other passed checks, exceptions | Convention and review only |
+| Temporary exceptions are complete and needed | Tests `architecture_exceptions`, `dependencies`, `module_rules` and `forbidden_apis`; Clippy |
+| Temporary exceptions have not expired | `architecture-exceptions.yml`, after a push to `main` |
+| Merges only with other passed checks; only the maintainer adds exceptions | Convention and review only |
 
 [How the boundaries are enforced](../architecture.md#how-the-boundaries-are-enforced)
 describes the checks and what they cannot see.

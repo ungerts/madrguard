@@ -203,10 +203,14 @@ not use, with the reason for each. `cargo clippy --workspace --all-targets --
   that does not exist on every platform also needs `allow-invalid = true` and
   the marker of its platform.
 * An exception is an `#[expect(clippy::disallowed_methods, reason = "...")]` on
-  the smallest item that needs it, never on a crate or module. Only the
-  maintainer decides on exceptions, before the merge. In shipped code, there is
-  one: the function in `main.rs` of `madrguard-server` that reads the
-  configuration file.
+  the smallest function, variable or type that needs it, never on a crate, module
+  or `impl`. The test `forbidden_apis` rejects every other attribute that could
+  hide a violation, such as `allow`, `cfg_attr` or the group `clippy::style`, and
+  every `expect` that is neither a [listed exception](#exceptions) nor in its
+  constant `PERMANENT`, which names the ADR for each.
+* In shipped code, there is one permanent exception: the function in `main.rs` of
+  `madrguard-server` that reads the configuration file (ADR 0020). In test code,
+  there are three, which prepare what a test needs (ADR 0021).
 
 The test `crates/madrguard-cli/tests/module_rules.rs` contains the
 [module rules](#module-rules) and runs with `cargo test --workspace`:
@@ -257,6 +261,31 @@ Where facts about files and links come from is each host's business. The CLI
 answers from the local disk and, if asked, the network; a JavaScript host
 answers from virtual files, editor buffers or its own link checker. The core
 sees only the answers.
+
+#### Exceptions
+
+`crates/madrguard-cli/tests/exceptions/list.toml` lists the temporary exceptions
+from all these rules and describes the form of an entry. ADR 0021 says when an
+exception needs an ADR instead, and
+[CONTRIBUTING.md](../CONTRIBUTING.md#architecture-exceptions) how to request one.
+
+* A dependency with an entry counts as absent, with everything that it brings
+  along. For a module rule, an entry excepts one occurrence of a path in a file.
+  For a forbidden API, it permits one `#[expect]`, which covers everything in its
+  item.
+* An incomplete entry and one that is not needed fail in the architecture checks.
+  For a forbidden API, the latter is an entry without `#[expect]`, or an
+  `#[expect]` without violation, which Clippy reports.
+* An entry has expired from its review date on, as for `review-date` in an ADR
+  (rule MG207). Only `.github/workflows/architecture-exceptions.yml` checks this,
+  after each push to `main`.
+* Some failures cannot be excepted by an entry: a forbidden package that only a
+  permitted dependency brings along, a form of source code that the test of the
+  module rules cannot follow, and a difference between rules and documentation.
+* The tests do not see an attribute that a macro assembles from parts, or one in a
+  file that does not end with `.rs`, is outside `crates` (included with `#[path]`),
+  or is in a directory named `target` or `node_modules`. They do not read `[lints]` in a `Cargo.toml`:
+  the options of `check-architecture.sh` take precedence over it.
 
 ## The two-phase analysis lifecycle
 

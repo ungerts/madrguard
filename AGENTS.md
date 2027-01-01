@@ -61,7 +61,8 @@ Decision Records.
   dependencies between the modules of `madrguard-core`; "Module rules" in
   `docs/architecture.md` mirrors it.
 * Fix a violation of these rules in the code. Only the maintainer decides on
-  exceptions; never add one on your own.
+  exceptions; never add one on your own. If one seems necessary, stop and report
+  what "Architecture exceptions" in `CONTRIBUTING.md` asks for.
 * Tests must not access public websites.
 * Diagnostics, docs and comments are in English.
 * Before creating or changing any `AGENTS.md`, read and follow

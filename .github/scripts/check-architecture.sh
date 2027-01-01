@@ -20,14 +20,17 @@ check() {
 }
 
 # `--quiet` leaves only the violations in the log.
-check "Dependencies, module rules and lists of forbidden APIs" \
+check "Dependencies, module rules, lists of forbidden APIs and exceptions" \
   cargo test --quiet --locked --no-fail-fast -p madrguard-cli \
-  --test dependencies --test module_rules --test forbidden_apis
-# Other lints of Clippy are a matter of the job "Format and Clippy".
+  --test dependencies --test module_rules --test forbidden_apis \
+  --test architecture_exceptions
+# Other lints of Clippy are a matter of the job "Format and Clippy". An exception
+# that is not needed is an unfulfilled expectation.
 check "Forbidden APIs" \
   cargo clippy --quiet --locked --workspace --all-targets --keep-going -- \
   -A clippy::all -D clippy::disallowed_macros \
-  -D clippy::disallowed_methods -D clippy::disallowed_types
+  -D clippy::disallowed_methods -D clippy::disallowed_types \
+  -D unfulfilled_lint_expectations
 check "Core compiles for WebAssembly" \
   cargo check --quiet --locked -p madrguard-core --target wasm32-unknown-unknown
 
