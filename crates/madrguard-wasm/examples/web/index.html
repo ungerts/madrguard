@@ -706,7 +706,8 @@ function drawView(cfg) {
       body = why ? paras(why) : "<p>No justification given.</p>";
       // Whatever the outcome says beside the statement and its reasons.
       let rest = o.text.replace(c.statement.value, "");
-      if (c.justification) rest = rest.replace(c.justification.value, "");
+      // The reasons can be in the statement, in the block after it, or in both.
+      for (const part of c.justification?.value.split("\n\n") || []) rest = rest.replace(part, "");
       body += paras(rest);
     } else body = paras(o.text) || "<p>No option has been chosen yet.</p>";
     html += `<div class="decision${c ? "" : " open"}"${at(c && !madr ? c.title.span : o.span)}><h3>${jump(c ? `<span class="label">Decision</span> ${title(c.title)}` : "Decision")}</h3>${body}</div>`;
