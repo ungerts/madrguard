@@ -51,7 +51,8 @@ SMALL, LARGE = 200, 1000
 # The first runs are slower: the files are not in the cache yet, and a virus scanner
 # examines the new program.
 WARM_UP = 3
-# Not more: some computers become slower under a load of more than a few seconds.
+# Few changes of the language server: in some runs with 60, the values were widely spread,
+# probably because of the computer (docs/quality-measurements.md).
 RUNS = {RUN_TIME: 100, MEMORY: 20, LANGUAGE_SERVER: 30}
 # Everything that `cargo build` reads from the repository.
 SOURCES = ["crates", "Cargo.toml", "Cargo.lock", ".cargo", "rust-toolchain",
@@ -77,18 +78,19 @@ def read_goals(file):
     try:
         text = file.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
-        raise Failure(f"goals and limits: {error}") from error
+        reason = getattr(error, "strerror", None) or error
+        raise Failure(f"goals and limits: {file.name}: {reason}") from error
     if not re.match(r"---\n(?:.*\n)*?status: accepted\n", text):
-        raise Failure(f"{file} is not an accepted ADR. Was it superseded?")
+        raise Failure(f"{file.name} is not an accepted ADR. Was it superseded?")
     goals = {}
     for name in RUNS:
         rows = re.findall(rf"^\| {re.escape(name)} \| (.*) \| (.*) \|$", text, re.MULTILINE)
         if len(rows) != 1:
-            raise Failure(f"{file}: {len(rows)} rows '{name}' instead of one")
+            raise Failure(f"{file.name}: {len(rows)} rows '{name}' instead of one")
         goal, limit = (quantity(cell, file) for cell in rows[0])
         unit = "MB" if name == MEMORY else "ms"
         if (goal[1], limit[1]) != (unit, unit) or not 0 < goal[0] <= limit[0]:
-            raise Failure(f"{file}: goal and limit of '{name}' do not fit: {rows[0]}")
+            raise Failure(f"{file.name}: goal and limit of '{name}' do not fit: {rows[0]}")
         goals[name] = Goal(goal[0], limit[0], unit)
     return goals
 
@@ -97,7 +99,7 @@ def quantity(text, file):
     """'1 s' -> (1000.0, 'ms')."""
     match = re.fullmatch(r"(\d+(?:\.\d+)?) (ms|s|MB)", text)
     if not match:
-        raise Failure(f"{file}: '{text}' is not a number with ms, s or MB")
+        raise Failure(f"{file.name}: '{text}' is not a number with ms, s or MB")
     value, unit = float(match[1]), match[2]
     return (value * 1000, "ms") if unit == "s" else (value, unit)
 

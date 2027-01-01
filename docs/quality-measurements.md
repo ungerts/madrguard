@@ -26,10 +26,14 @@ This is a first measurement for 0.6.0. The final one follows on the commit to be
 * Memory: peak working set, 1 MB = 1,000,000 bytes.
 * Language server: from sending a change of one open ADR to its diagnostics, without the pause for which the server waits after typing.
 
-A second run directly afterwards gave 53.3 ms, 40.5 MB and 190.6 ms. In earlier runs with
-60 instead of 30 changes, single ones took up to 396 ms. In a trial, a fixed calculation
-next to the changes became slower at the same time as they did, which points to the
-computer as the cause and not to the server.
+A second run directly afterwards gave 53.3 ms, 40.5 MB and 190.6 ms.
+
+Three earlier runs with 60 instead of 30 changes had medians of 193 to 213 ms and single
+values up to 396 ms, and the script reported a large spread each time. The number was then
+reduced to 30. In a trial, a fixed calculation next to the changes became slower at the
+same time as they did, which points to the computer and not to the server, but the cause
+was not found. Three later runs with 60 changes on the same computer had medians of 189 to
+191 ms and no value above 207 ms.
 
 Do not compare these values with the older ones below: the inputs are different. Those for
 the language server came from the test `large_project`, which the script replaces.
