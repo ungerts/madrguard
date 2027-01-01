@@ -239,6 +239,9 @@ The same test keeps the parser crates replaceable
   a function. Private fields count too, because an error can return them as its
   `source`. Type aliases and associated types of the crate's types are forbidden
   with any visibility, because they would hide the crate.
+* The test compares names only. A visible item that declares the name of an
+  imported parser type, such as a variant `Event`, fails too; then rename the
+  import (`Event as ParserEvent`).
 * An `impl` may name a type of the crate in its head only if it is for a struct or
   an enum of the same module. Such a type must stay internal; whether it does is
   left to review.
