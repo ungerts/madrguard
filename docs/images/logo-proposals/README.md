@@ -12,13 +12,6 @@ drafts and the reasons for dropping them. The logo is not used anywhere yet.
 | K, L, M | `preview-round-3.png` | L chosen: three options, the chosen one becomes a record |
 | Final L | `../logo/` | Check cut out of the record, stockier legs, indigo and teal |
 
-## Open before publishing
-
-* Name: "MGUARD" is a registered US trademark (no. 3678383, class 9) for
-  security products. Have a possible conflict with "madrguard" assessed.
-* Figurative mark: only brief web searches were done. Run an image search in
-  TMview and the WIPO Global Brand Database.
-
 ## Scripts
 
 `scripts/` holds the generators as they were used. Run them from the repository
